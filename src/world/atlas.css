@@ -49,6 +49,12 @@
 .neighbor-list button svg { color:var(--sea); flex:none; margin-left:auto }
 .neighbor-list button:has(small+small) svg { color:var(--muted) }
 .shared .world-panel .world-status { text-align:center }
+/* Keep the sprite visible when WebKit revalidates the cached sheet on reload. */
+.world-slots .mini-card { position:relative; overflow:hidden; background:none }
+.world-slots .mini-card img {
+  position:absolute; max-width:none; width:201%; height:201%;
+  top:calc(0% - var(--art-y)); left:calc(0% - var(--art-x));
+}
 @container (max-width:380px) {
   .world-heading h2 { font-size:19px }
   .realm-actions { gap:12px }
@@ -57,6 +63,8 @@
 @media(max-width:820px),(max-width:1100px) and (orientation:portrait),(max-width:1100px) and (max-height:540px) {
   .shared #board [data-camera="all"] { padding:8px 11px; top:10px; right:10px; font-size:12px; gap:7px }
   .shared #board [data-camera="all"] b { padding-left:7px }
+  /* WebKit rasterizes nested drop shadows at low resolution during pinch zoom. */
+  .shared #world .capital, .shared #world .capital .keep, .shared #world .claim { filter:none }
   .shared #world:not(.tiny) .capital.major .land-count { display:none }
   .shared #world .capital.major .banner { border-radius:5px }
   .shared #world .capital.major .banner .avatar { display:none }

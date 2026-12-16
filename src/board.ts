@@ -152,7 +152,8 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|
     const close=shared && ids.some(key=>Math.hypot(byId[key].x-x,byId[key].y-y)<PITCH*1.1)
     const conflict=shared && ids.map(key=>byId[key]).find(cell=>
       Math.abs(cell.y-y+(near?1:-1)*PITCH)<PITCH*.6 && Math.abs(cell.x-x)<PITCH*2.3)
-    const shift=conflict ? Math.sign(x-conflict.x)*Math.max(0,2.3-Math.abs(x-conflict.x)/PITCH) : 0
+    const clearance=onPhone.matches ? 2.14 : 2.3
+    const shift=conflict ? Math.sign(x-conflict.x)*Math.max(0,clearance-Math.abs(x-conflict.x)/PITCH) : 0
     return `<button class="capital ${close?'front-line':''} ${shared?.selected===id?'selected':''} ${major(id) ? 'major' : 'minor'} ${near ? 'near' : ''}"
       data-owner="${id}" data-castle="${c.home}" aria-label="${description}" title="${description}" style="--tone:${c.color};--offset:${shift};${position(x, y)}">
       <span class="keep" style="background-position:${sprite(id)}"><i class="castle-pin ${canRaid ? 'eligible' : ''}">${icon(badge,16)}</i></span>
@@ -183,7 +184,7 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|
   world.classList.toggle('west-front', ids.includes('G6'))
   world.classList.toggle('near-home', !shared && raid && ids.includes('F6'))
   world.classList.toggle('near-rival', !shared && raid && ids.includes('I5'))
-  focus = expanded ? {x:760, y:520} : opponent === 2 ? { x: 484, y: 399 } : {x: WIDTH/2, y: HEIGHT/2}
+  focus = expanded ? sharedHome : opponent === 2 ? { x: 484, y: 399 } : {x: WIDTH/2, y: HEIGHT/2}
   if (award) {
     const result = !award.transferred.length ? 'Borders unchanged' : award.loadout?.attacker ?
       creators[victor(award)].handle+' · +3 hexes' : award.outcome === 'win' ? 'Victory · +3 hexes' : 'Defeat · −3 hexes'
@@ -282,6 +283,7 @@ export function centerMap(smooth = true) {
   cameraReady = true
 }
 
+const sharedHome={x:(byId.E6.x+byId.J6.x)/2,y:byId.E6.y}
 function focusOn(center:{x:number;y:number},smooth=true) {
   const tile=onPhone.matches ? Math.min(w/9.5,Math.max(34,h/8.2),56) : Math.max(44,Math.min(65,w/18,h/13))
   const zoom=limit(tile*WIDTH/PITCH/baseW)
@@ -350,7 +352,7 @@ export function initMap(select: (id: CreatorId, castle: boolean) => void, atlas=
     capitals=creators.map(({home})=>[byId[home].x,byId[home].y])
     tiles.setAttribute('viewBox',`0 0 ${WIDTH} ${HEIGHT}`)
     region('.terrain').setAttribute('src','/frontier.webp')
-    focus={x:760,y:520}
+    focus=sharedHome
     const all=document.createElement('button')
     all.dataset.camera='all'
     all.setAttribute('aria-label','View all castles')

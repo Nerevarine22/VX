@@ -17,7 +17,7 @@ const back=`<button class="realm-back" data-action="map">${icon('MapIcon',16)} B
 
 function slotsView(slots:Slot[],editable=false) {
   return `<div class="world-slots">${slots.map(({card,tile,tier,value},i)=>`<div class="${card}">
-    <i class="mini-card"></i>
+    <i class="mini-card"><img alt="" src="/defenses.webp" draggable="false"></i>
     <div><strong>${tile} · ${phases[i]}</strong>
     <p>${modifier(card,tier)}</p>
     ${editable?`<small>${value===null?'Unavailable':fmt(value)} ${labels[card]} · Tier ${tier}</small>`:''}</div>
