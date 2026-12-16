@@ -159,7 +159,7 @@ function sparks(c: Pen, p:Point, age:number, color:string, size:number) {
   c.restore()
 }
 
-export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean) {
+export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean, reticle:'idle'|'aim'|'mouse'='mouse') {
   c.clearRect(0,0,1536,1024)
   torchlight(c,s,reduced)
   const t = reduced ? 0 : s.seconds
@@ -200,7 +200,7 @@ export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean) {
   const faces = [
     ...s.enemies.map(e => ({ y:e.y, paint() {
       if (e.bonus) ring(c,{x:e.x,y:e.y+7},40,e.bonus==='Momentum'?'#92baff':e.bonus==='Reach'?'#92efd7':'#ffb28c')
-      const f = Math.min(1,(s.roomTime-e.spawned)*3.5)
+      const f = reticle!=='mouse' && e.spawned===0 ? 1 : Math.min(1,(s.roomTime-e.spawned)*3.5)
       c.globalAlpha = f
       figure(c,e,e.kind,e.direction,e.stride,e.flash,e.recoil/.28,t,reduced)
       c.globalAlpha = 1
@@ -248,8 +248,20 @@ export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean) {
     c.lineWidth=36; c.strokeRect(0,0,1536,1024)
   }
   // A reticle remains legible over the floor, bosses and every warning color.
+  if (reticle==='idle') return
   c.save()
+  if (reticle==='aim') {
+    c.beginPath()
+    c.moveTo(s.player.x,s.player.y-10)
+    c.lineTo(pointer.x,pointer.y)
+    c.setLineDash([8,12])
+    c.lineWidth=3
+    c.strokeStyle='#a0ffe0a6'
+    c.stroke()
+    c.setLineDash([])
+  }
   c.translate(pointer.x,pointer.y)
+  if (reticle==='aim') c.scale(1.8,1.8)
   c.lineWidth=2; c.strokeStyle='#bcfff3'; c.shadowColor='#072327'; c.shadowBlur=3
   c.beginPath(); c.arc(0,0,13,0,TAU); c.stroke()
   for (let i=0;i<4;i++) { c.rotate(Math.PI/2); c.fillStyle=teal; c.fillRect(-1,10,2,11) }

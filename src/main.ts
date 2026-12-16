@@ -2,13 +2,13 @@ import './style.css'
 import './raid/raid.css'
 import './raid/battle.css'
 import './defense/screen.css'
+import './raid/touch.css'
 import { defenseEditor } from './defense/screen.ts'
 import { metricsFor } from './defense/cache.ts'
 import { dayNumber } from './defense/lineup.ts'
 import { advanceRaidClock, checkpoint, migrate, remainingShield, settleRaid, startRaid } from './raid/state.ts'
 import type { Receipt } from './raid/state.ts'
 import { tiers } from './raid/defense.ts'
-import { touchOnly } from './raid/preview.ts'
 import { exitRaid, play, showReceipt } from './raid/session.ts'
 import { centerMap, initMap, notify, paintMap } from './board.ts'
 import { advance, challenge, lastResult, newGame, scores, settle, startDuel } from './duel.ts'
@@ -18,7 +18,7 @@ import { creators, rivals } from './map.ts'
 import type { CreatorId } from './map.ts'
 import { dialogContent, header, panel } from './panel.ts'
 import type { DialogType } from './panel.ts'
-import { clock, onPhone, region } from './ui.ts'
+import { clock, onPhone, region, touchScreen } from './ui.ts'
 
 const key = 'timeline-tactics.game.v1'
 const dialog = document.querySelector('dialog')!
@@ -148,7 +148,8 @@ grip.addEventListener('click', e => {
   if (!swiped || !e.detail) sheet(grip.getAttribute('aria-expanded') === 'true')
 })
 onPhone.addEventListener('change', () => sheet(false))
-touchOnly.addEventListener('change', () => renderPanel(Date.now()+game.offset))
+matchMedia('(orientation: landscape)').addEventListener('change', () => sheet(false))
+touchScreen.addEventListener('change', () => renderPanel(Date.now()+game.offset))
 
 function select(id: CreatorId, castle = false) {
   if (id===0 && castle && !game.match) return editor.open(0)
@@ -212,7 +213,6 @@ document.addEventListener('click', event => {
       centerMap()
       break
     case 'raid-start': {
-      if (touchOnly.matches) return
       const current = readSave()
       if (current?.raid || current?.report || current?.match || JSON.stringify(current?.territory) !== JSON.stringify(game.territory)) return restore()
       const pending = startRaid(game,now,metricsFor(game.siegeHome ? 0 : game.opponent,now))

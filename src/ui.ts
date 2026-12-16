@@ -2,7 +2,7 @@ import {
   ArrowRight, ArrowRightLeft, ChevronDown, ChevronRight, CircleCheck, CircleHelp,
   Clock3, Crosshair, Eye, FastForward, Flag, FlaskConical, Heart, Hexagon, History,
   Layers, Map as MapIcon, MessageCircle, Minus, Plus, Quote, Repeat2, RotateCcw,
-  ScrollText, Shield, ShieldCheck, Swords, Trophy, Users, X, Castle, Crown, Keyboard, Pause, Play, Footprints, Hourglass, HeartPulse, LockKeyhole, Wind, createElement,
+  ScrollText, Shield, ShieldCheck, Swords, Trophy, Users, X, Castle, Crown, Keyboard, Pause, Play, Footprints, Hourglass, HeartPulse, LockKeyhole, Wind, Move, Maximize, Minimize, Gamepad2, Smartphone, createElement,
 } from 'lucide'
 import { creators } from './map.ts'
 import type { CreatorId } from './map.ts'
@@ -11,7 +11,7 @@ const icons = {
   ArrowRight, ArrowRightLeft, ChevronDown, ChevronRight, CircleCheck, CircleHelp,
   Clock3, Crosshair, Eye, FastForward, Flag, FlaskConical, Heart, Hexagon, History,
   Layers, MapIcon, MessageCircle, Minus, Plus, Quote, Repeat2, RotateCcw,
-  ScrollText, Shield, ShieldCheck, Swords, Trophy, Users, X, Castle, Crown, Keyboard, Pause, Play, Footprints, Hourglass, HeartPulse, LockKeyhole, Wind,
+  ScrollText, Shield, ShieldCheck, Swords, Trophy, Users, X, Castle, Crown, Keyboard, Pause, Play, Footprints, Hourglass, HeartPulse, LockKeyhole, Wind, Move, Maximize, Minimize, Gamepad2, Smartphone,
 }
 
 export function icon(name: keyof typeof icons, size = 18) {
@@ -25,6 +25,7 @@ export const sprite = (id: CreatorId) => `${id % 3 * 50}% ${id > 2 ? 100 : 0}%`
 export const followers = (id: CreatorId) => `${creators[id].followers / 1000}K`
 export const fmt = (n: number) => n.toLocaleString('en-US')
 export const region = (selector: string) => document.querySelector<HTMLElement>(selector)!
+export const touchScreen = matchMedia('(pointer: coarse), (any-pointer: coarse) and (max-width: 1100px), (pointer: none) and (max-width: 600px)')
 export const onPhone = matchMedia('(max-width: 820px), (max-width: 1100px) and (orientation: portrait), (max-width: 1100px) and (max-height: 540px)')
 export const titleCase = (s: string) => s[0].toUpperCase() + s.slice(1)
 

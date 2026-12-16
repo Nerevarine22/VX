@@ -1,14 +1,13 @@
 import { bracket } from '../duel.ts'
 import type { Game } from '../duel.ts'
 import { creators } from '../map.ts'
-import { avatar, icon, clock, coords, followers } from '../ui.ts'
+import { avatar, icon, clock, coords, followers, touchScreen } from '../ui.ts'
 import { tiers, defense } from './defense.ts'
 import { previewRaid } from './state.ts'
 import type { Receipt } from './state.ts'
 import { rooms } from './combat.ts'
 import { strip } from '../defense/screen.ts'
 
-export const touchOnly = matchMedia('(pointer: coarse) and (hover: none), (max-width: 600px) and (pointer: none)')
 const descriptions = {
   Light: 'Fewer archers and two boss attacks.',
   Standard: 'Guards, archers and three boss attacks.',
@@ -20,7 +19,7 @@ export function raidPanel(game: Game, now: number, disclosure: string) {
   const c = creators[id]
   const { tier, stats, shield, reason, stakes } = previewRaid(game,now)
   const previous = game.raidLog.find(r => (r.loadout?.defender ?? r.opponent) === id)
-  const phone = touchOnly.matches
+  const phone = touchScreen.matches
   const guarded = !shield ? '' : `<div class="cooldown">
     <div class="section-title"><h3>${icon('ShieldCheck')} Castle shield</h3><b data-shield>${clock(shield)}</b></div>
     ${previous ? `<p>${previous.outcome === 'win' ? 'Victory · Captured' : 'Defeat · Lost'} ${previous.transferred.join(', ')}.</p>` : ''}
@@ -46,8 +45,8 @@ export function raidPanel(game: Game, now: number, disclosure: string) {
     </div>`)}
     ${strip(game,id,stakes.win,now)}
     <div class="raid-actions">
-      <p class="input-guide">${icon('Keyboard',16)} ${phone ? 'Castle Raid is keyboard/mouse only' : 'WASD to move · Mouse to attack · Space to dodge'}</p>
-      <button class="primary" data-action="raid-start" ${reason || phone ? 'disabled' : ''}>${icon(shield || reason ? 'LockKeyhole' : 'Castle',21)}
+      <p class="input-guide">${icon(phone ? 'Gamepad2' : 'Keyboard',16)} ${phone ? 'Left stick to move · Right to cast · Tap Dodge' : 'WASD to move · Mouse to attack · Space to dodge'}</p>
+      <button class="primary" data-action="raid-start" ${reason ? 'disabled' : ''}>${icon(shield || reason ? 'LockKeyhole' : 'Castle',21)}
        ${shield ? 'Castle shielded' : reason ? 'Raid unavailable' : game.siegeHome ? 'Start raid as '+creators[game.opponent].handle : 'Start raid'}</button>
       <button class="subtle switch-mode" data-action="duel-mode">${icon('Swords',16)} 24-hour duel demo ${icon('ChevronRight',15)}</button>
     </div>

@@ -83,11 +83,22 @@ Until a qualifying baseline exists, the UI shows **Totals on posts published in 
 
 1. Click a castle on the map. On a fresh board, @CrypoTerri at J6 and @kaelverse at D2 share both your border and your 10K–50K follower bracket. Your capital opens Castle Defense. The avatar in the top bar opens your profile.
 2. Review both sets of three connected border tiles. Teal flags mark possible captures and rust shields mark land at risk. Every capital and one founding tile per creator are protected. If either side lacks a legal set, the preview explains why entry is blocked.
-3. Choose **Start raid** to lock the defender, tier and both sets. The defender can be offline. Move with **WASD**, aim and hold **left mouse** to cast, and press **Space** to dodge in your movement direction or toward the cursor while standing still. A dodge recharges in 1.6 seconds. **Esc** pauses or resumes. Conceding counts as defeat and requires confirmation.
+3. Choose **Start raid** to lock the defender, tier and both sets. The defender can be offline. A dodge recharges in 1.6 seconds. Conceding counts as defeat and requires confirmation.
 4. Clear two waves in the Gatehouse and two in Banner Hall. Avoid marked attacks and walk through each lit north gate to regain up to 28 HP. In Crown Keep, defeat the Stag King. Eliminate his reinforcements to break his ward at each third of the health bar.
 5. A win against @CrypoTerri on the initial board takes H5, H6 and H7. A loss gives up G5, G6 and G7. **Return to map** shows the border change. Either outcome shields that castle from raids for 24 hours on the shared mock clock. Use **Advance 1h** or **Advance 24h** to skip ahead.
 
-Combat requires a keyboard and mouse. Touch users can inspect the preview, pan and pinch the map and play the duel demo. Tap or swipe the sheet handle to make more room for the map.
+### Controls
+
+| Action | Phone or tablet | Keyboard and mouse |
+| --- | --- | --- |
+| Move | Drag the left stick | WASD |
+| Cast | Hold the right stick in the center to track the nearest vulnerable target. Drag to aim in a direction | Aim and hold the left mouse button |
+| Dodge | Tap **Dodge** while moving or facing your escape direction. The ring shows recharge time | Space |
+| Pause | Tap the pause icon | Esc |
+
+On a phone, tap a castle and choose **Start raid**. The game requests fullscreen and landscape orientation where available. If the browser declines, turn the phone manually or play in portrait with the sticks below the arena. Combat waits for your first input after entry, rotation and resume. Turn the phone sideways for a wider map with the raid preview next to it. In portrait, tap or swipe the sheet handle for more space.
+
+Moving and casting can be held together. To dodge with two thumbs, keep steering, lift your casting thumb, tap **Dodge** and return to **Cast**. While the boss is warded, centered aiming picks a guard or archer. Both control schemes share the same enemies, damage, cooldowns, room checkpoints and settlement rules.
 
 ### How the garrison is chosen
 
@@ -133,7 +144,7 @@ Raid entry writes a unique run ID and locked stakes before combat. A reload open
 - [Map model](src/map.ts) defines hex adjacency, seed ownership and border selection.
 - [Defense scoring](src/raid/defense.ts) defines seeded profiles and peer medians.
 - [Raid state](src/raid/state.ts) handles migration, entry, room checkpoints, settlement and shields.
-- [Combat simulation](src/raid/combat.ts) advances at 60 fixed steps per second. [Canvas rendering](src/raid/draw.ts), [input and session](src/raid/session.ts) and [raid preview](src/raid/preview.ts) handle presentation and controls.
+- [Combat simulation](src/raid/combat.ts) advances at 60 fixed steps per second. [Canvas rendering](src/raid/draw.ts), [input and session](src/raid/session.ts), [touch controls](src/raid/touch.ts) and [raid preview](src/raid/preview.ts) handle presentation and controls.
 - [Duel rules](src/duel.ts) handle eligibility, challenges, the demo clock and settlement.
 - [Scoring and fixtures](src/engagement.ts) define EngagementProvider, MockEngagementProvider and the scoring window.
 - [Map renderer](src/board.ts), [duel panel](src/panel.ts) and [app entry](src/main.ts) handle the interface.
@@ -146,7 +157,10 @@ npm test
 npm run test:browser
 npm run test:defense
 npm run test:raid
+npm run test:touch
 ```
+
+The [touch suite](tests/raid-touch.mjs) uses multiple touch points in Chromium phone emulation. It starts a raid from the map, rotates the viewport, tests independent stick releases and cancellation, dodges during combat, restores the second room on reload, defeats the boss and checks the final map and shield. It reads the rendered health meters and never writes to the game save. Screenshots go to `test-results/touch`.
 
 The automated PostgreSQL tests use in-memory PGlite and synthetic provider responses. They need no cloud account or credentials. Run browser checks with the development server running on port 4173, or set `TEST_URL=http://127.0.0.1:4174/` for production. The tests use fixtures or the local cache and do not trigger the paid button. They use Playwright with an installed Chromium or Google Chrome. Set `TEST_BROWSER` to choose a channel or `TEST_URL` to point to another local port. Each test uses isolated browser storage. The duel suite covers all outcomes, expiry, touch controls and browser requests. The raid suite plays a Standard victory with mouse and keyboard events and an actual reload in Banner Hall. It also checks a Heavy defeat, eligibility, tier overrides, double-clicks, persistence and shield expiration. Allow a few minutes.
 

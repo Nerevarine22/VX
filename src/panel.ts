@@ -4,7 +4,7 @@ import { bracket, challenge, lastResult, scores } from './duel.ts'
 import type { Game, Result, Side, Stakes } from './duel.ts'
 import { DAY, scenarios, metrics } from './engagement.ts'
 import type { PostScore } from './engagement.ts'
-import { avatar, clock, coords, fmt, followers, icon, titleCase } from './ui.ts'
+import { avatar, clock, coords, fmt, followers, icon, titleCase, touchScreen } from './ui.ts'
 import { explainDefense, raidPanel } from './raid/preview.ts'
 import { remainingShield } from './raid/state.ts'
 
@@ -212,11 +212,12 @@ export function dialogContent(type: DialogType, game: Game, now: number) {
     <p>Tap a territory or open Creators. Rivals need a shared border, the same follower bracket and three connected border hexes on each side.</p>
     <h3>${icon('ShieldCheck')} Castle Defense</h3>
     <p>Choose your home castle E6 or rival J6. Select a defense card and then a phase to swap positions. Lock Defense sets today’s order. Edit tomorrow schedules a change for the next UTC demo day. Starting a raid locks the current lineup and snapshot for that run.</p>
-    <p>Raid preview lets you attack either castle. When E6 defends, you play as @CrypoTerri and your home tiles are at stake. Demo accounts have no verified owners. Only the development refresh button can request paid metrics. Advancing demo time never refreshes them.</p>
+    <p>Raid preview lets you attack either castle. When E6 defends, you play as @CrypoTerri and your home tiles are at stake. Demo accounts have no verified owners. Playing or advancing demo time never refreshes paid metrics.</p>
     <h3>${icon('Castle')} Raid the castle</h3>
     <p>Teal flags mark the three tiles you can take. Rust shields mark the three you can lose. Capitals and one founding hex per creator are protected. The defender can be offline.</p>
-    <p>Move with WASD. Aim and hold the left mouse button to cast. Step outside red floor marks or press Space to dodge. Clear two waves in each hall and walk through the north gate. Defeat the Stag King in the keep.</p>
-    <p>Escape pauses the raid. Reloading restores the most recent room checkpoint. Victory and defeat both give the defending castle a 24-hour shield. The shield only blocks raids.</p>
+    <p>${touchScreen.matches ? 'Drag the left stick to move. Hold the right stick to cast at the nearest enemy or drag to aim. Tap Dodge to dash past danger. Rotate your phone for a wider view.' : 'Move with WASD. Aim and hold the left mouse button to cast. Press Space to dodge.'}</p>
+    <p>Avoid marked attacks, clear the waves and walk through the north gate. In the keep, defeat the guards to break the Stag King’s ward.</p>
+    <p>${touchScreen.matches ? 'Tap Pause to take a break.' : 'Escape pauses the raid.'} Reloading restores the most recent room checkpoint. Victory and defeat both give the defending castle a 24-hour shield. The shield only blocks raids.</p>
     <h3>${icon('Eye')} Preview duel stakes</h3>
     <p>Switch between “You win” and “You lose” to see the three hexes that would change hands. Drag to pan, then pinch or scroll to zoom.</p>
     <h3>${icon('Clock3')} Play a 24-hour duel</h3>

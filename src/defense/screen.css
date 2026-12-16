@@ -161,13 +161,12 @@
   .strip-slots { margin-top:4px }
   .strip-slots >span >span { display:flex; align-items:center; gap:4px }
   .strip-slots small { margin-top:0 }
-  .raid-preview .primary:disabled { display:none }
   .raid-preview .raid-stakes {padding-top:6px;gap:3px}
   .raid-preview .stake-line {padding-block:1px}
   .raid-preview .input-guide {margin:0}
   .raid-preview .switch-mode {margin-top:4px}
   .raid-preview .primary:enabled { margin-top:5px }
-  .raid-preview:has(.primary:enabled) { min-height:392px }
+  .raid-preview:has(.primary:enabled) { min-height:368px }
   .raid-preview:has(.primary:disabled) { min-height:322px }
   .raid-preview .garrison small {display:none}
 }

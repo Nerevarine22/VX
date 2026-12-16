@@ -192,8 +192,8 @@ async function testLegacyAndMixedPlay() {
 
 async function testPhone() {
   const page = await open(390,844,true)
-  assert.ok(await page.locator('[data-action="raid-start"]').isDisabled())
-  assert.match(await page.locator('.input-guide').innerText(),/keyboard\/mouse only/)
+  assert.ok(await page.locator('[data-action="raid-start"]').isEnabled())
+  assert.match(await page.locator('.input-guide').innerText(),/Left stick.*Right.*Dodge/)
   await shot(page,'test-results/raid-phone')
   await tap(page,'[data-action="duel-mode"]')
   await shot(page,'screenshots/phone')

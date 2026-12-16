@@ -103,7 +103,6 @@
 }
 @media (max-width:820px) and (max-height:799px) and (orientation:portrait) {
   .raid-preview { min-height:274px; gap:5px }
-  .raid-preview .primary:disabled { display:none }
   .raid-preview .subtle { margin-top:2px }
   .raid-preview .input-guide { margin-bottom:2px }
 }
