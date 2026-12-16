@@ -19,7 +19,7 @@ export function strip(game:Game,id:CreatorId,cells:string[],now:number) {
   const {active,locked}=lineup(game.schedules?.[id],now+game.offset)
   const data=metricsFor(id,now)
   const slots=buildSlots(active,cells,data,bracket(id))
-  return `<button class="defense-strip" data-action="castle-defense">
+  return `<button class="defense-strip" data-action="castle-defense" aria-label="Castle Defense · ${slots.map(s=>s.card+' '+s.tile+' Tier '+s.tier).join(', ')}">
     <span class="section-title"><strong>${icon(locked?'LockKeyhole':'ShieldCheck',16)} Castle Defense</strong>
       <small>${data.source} · ${locked?'Locked':'Edit'} ${icon('ChevronRight',14)}</small></span>
     <span class="strip-slots">${slots.map(s=>`<span class="${s.card}" title="${modifier(s.card,s.tier)}">

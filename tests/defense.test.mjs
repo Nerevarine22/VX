@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fixture,day,hour } from '../src/defense/metrics.ts'
 import { assign,buildSlots,defaultOrder,level,lineup,lock,stale,thresholds } from '../src/defense/lineup.ts'
 import { newGame } from '../src/duel.ts'
-import { schedule,startRaid,advanceRaidClock,settleRaid,checkpoint,remainingShield,previewRaid,migrate } from '../src/raid/state.ts'
+import { schedule,startRaid,advanceRaidClock,settleRaid,checkpoint,previewRaid } from '../src/raid/state.ts'
 import { createCombat,step,STEP,waveCount } from '../src/raid/combat.ts'
 import { count, protectedTiles } from '../src/map.ts'
 const t=Date.UTC(2026,11,16,13)
@@ -79,16 +79,15 @@ for(const home of [false,true]) for(const result of ['win','loss']) test('locked
   assert.equal(loadout.slots[2].tier,3)
   assert.equal(loadout.snapshot.values.viewCount,data.values.viewCount)
   g=checkpoint(g,id,cp(1))
-  g=migrate(JSON.parse(JSON.stringify(g)))
   assert.deepEqual(g.raid.loadout,loadout)
   g=checkpoint(g,id,cp(2))
-  const done=settleRaid(g,id,result,t+600,cp(2))
+  const done=settleRaid(g,id,result,cp(2))
   assert.equal(count(done.territory,0),home===(result==='win') ? 15:21)
   assert.equal(done.raidLog.length,1)
   assert.deepEqual(done.raidLog[0].transferred,stakes[result])
-  assert.strictEqual(settleRaid(done,id,result,t+900,cp(2)),done)
+  assert.strictEqual(settleRaid(done,id,result,cp(2)),done)
   for(const tile of protectedTiles) assert.equal(done.territory[tile],start.territory[tile])
-  assert.equal(remainingShield(done,defender,t+600),day)
-  assert.equal(remainingShield(done,home?1:0,t+600),0)
-  assert.ok(previewRaid({...done,report:false},t+800).reason)
+  assert.equal(previewRaid(start).reason,'')
+  assert.deepEqual(start.territory,newGame().territory)
+  assert.equal(start.raidLog.length,0)
 })

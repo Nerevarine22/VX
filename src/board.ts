@@ -3,7 +3,7 @@ import type { CellId, CreatorId, Cell, Territory } from './map.ts'
 import { challenge, lastResult } from './duel.ts'
 import type { Game, Result, Side } from './duel.ts'
 import { avatar, icon, onPhone, region, sprite } from './ui.ts'
-import { previewRaid, remainingShield } from './raid/state.ts'
+import { previewRaid } from './raid/state.ts'
 import type { Receipt } from './raid/state.ts'
 type Award = Pick<Result, 'outcome' | 'opponent' | 'transferred'> & Pick<Receipt,'loadout'>
 const victor = (a:Award)=>a.outcome==='win' ? a.loadout?.attacker ?? 0 : a.loadout?.defender ?? a.opponent
@@ -100,7 +100,7 @@ export function paintMap(game: Game, side: Side, award?: Award) {
   if (!award) region('#notice').classList.remove('show')
   const { territory, opponent } = game
   const raid = game.mode === 'raid' && !game.match
-  const preview = raid ? previewRaid(game,Date.now()) : challenge(territory, opponent)
+  const preview = raid ? previewRaid(game) : challenge(territory, opponent)
   const done = lastResult(game) ?? award
   const ids = done ? done.transferred : game.match ? game.match.stakes[side] : preview.reason ? [] :
     raid ? [...preview.stakes.win,...preview.stakes.loss] : preview.stakes[side]
@@ -126,14 +126,13 @@ export function paintMap(game: Game, side: Side, award?: Award) {
     const c = creators[id]
     const [x, y] = capitals[id]
     const n = count(territory, id)
-    const shield = remainingShield(game,id,Date.now()) > 0
-    const canRaid = id && !shield && !challenge(territory,id).reason
-    const badge = shield ? 'ShieldCheck' : id === 0 ? 'Crown' : canRaid ? 'Castle' : 'LockKeyhole'
-    const description = `${c.handle}, ${n} hexes · ${c.home} · ${!id ? 'Your capital' : shield ? 'Castle shielded' : 'Preview castle raid'}`
+    const canRaid = id && !challenge(territory,id).reason
+    const badge = id === 0 ? 'Crown' : canRaid ? 'Castle' : 'LockKeyhole'
+    const description = `${c.handle}, ${n} hexes · ${c.home} · ${!id ? 'Your capital' : 'Preview castle raid'}`
     const near = ids.some(key => Math.abs(byId[key].x - x) < 158 && Math.abs(byId[key].y - y - 52) < 82)
     return `<button class="capital ${major(id) ? 'major' : 'minor'} ${near ? 'near' : ''}"
       data-owner="${id}" data-castle="${c.home}" aria-label="${description}" title="${description}" style="--tone:${c.color};${position(x, y)}">
-      <span class="keep" style="background-position:${sprite(id)}"><i class="castle-pin ${shield ? 'protected' : canRaid ? 'eligible' : ''}">${icon(badge,16)}</i></span>
+      <span class="keep" style="background-position:${sprite(id)}"><i class="castle-pin ${canRaid ? 'eligible' : ''}">${icon(badge,16)}</i></span>
       <span class="banner">${avatar(id)}<span class="handle">${c.handle}</span>
         <span class="land-count">${icon('Hexagon', 14)}${n}</span>
       </span></button>`
@@ -144,15 +143,18 @@ export function paintMap(game: Game, side: Side, award?: Award) {
     return `<span class="claim ${raid ? gain ? 'capture' : 'risk' : ''}" style="${position(cell.x, cell.y)}">${icon(raid ? gain ? 'Flag' : 'Shield' : 'Swords', 26)}<b>${key}</b></span>`
   }).join('')
   region('#legend').innerHTML = (raid ? [
-    ['Capture','#88ffdf'],['At risk','#ffa485'],['Shielded','#d3dadb']
+    ['Capture','#88ffdf'],['At risk','#ffa485']
   ] : [
     ['You', creators[0].color], ['Opponent', creators[opponent].color], ['Contested', '#ffbd54'], ['Neutral', '#bbbdb5']
   ]).map(([label, color]) => `<span style="--tone:${color}">${icon(label === 'Capture' ? 'Flag' : label === 'At risk' ? 'Shield' : label === 'Shielded' ? 'ShieldCheck' : 'Hexagon', 15)}${label}</span>`).join('')
   world.classList.toggle('north-front', opponent === 2 && ids.includes('D3'))
   world.classList.toggle('west-front', ids.includes('G6'))
   focus = opponent === 2 ? { x: 484, y: 399 } : {x: WIDTH/2, y: HEIGHT/2}
-  if (award) notify(!award.transferred.length ? 'Borders unchanged' : award.loadout?.attacker ?
-    creators[victor(award)].handle+' · +3 hexes' : award.outcome === 'win' ? 'Victory · +3 hexes' : 'Defeat · −3 hexes')
+  if (award) {
+    const result = !award.transferred.length ? 'Borders unchanged' : award.loadout?.attacker ?
+      creators[victor(award)].handle+' · +3 hexes' : award.outcome === 'win' ? 'Victory · +3 hexes' : 'Defeat · −3 hexes'
+    notify((award.loadout ? 'Practice · ' : '') + result)
+  }
   if (award || !cameraReady) centerMap(false)
   else updateCamera()
 }
@@ -210,7 +212,9 @@ function moveTo(target: Camera, smooth = true) {
 export function centerMap(smooth = true) {
   w = board.clientWidth
   h = board.clientHeight
-  baseW = Math.max(w, h*(onPhone.matches ? 1.32 : 1.23))
+  // Tall phones need both castle markers and their banners inside the
+  // viewport even when the compact sheet gives the board extra height.
+  baseW = onPhone.matches ? Math.max(w, Math.min(h*1.32, w*1.75)) : Math.max(w, h*1.23)
   baseH = Math.max(h, Math.min(w*.575,h*3))
   const zoom = onPhone.matches && w < 660 ? Math.max(1.02, w * 1.73 / baseW) : 1.042
   const target = onPhone.matches || w < 760 ? focus : {x: WIDTH/2, y: HEIGHT/2}

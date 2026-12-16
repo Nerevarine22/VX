@@ -80,7 +80,7 @@ async function checkControls() {
   console.log('PASS portrait, independent release, pointer cancellation, rotation, pause and three-finger dodge')
 }
 
-async function clearCastle() {
+async function clearCastle(before) {
   let [move,cast,dodge]=await controls()
   let room=-1,waypoint=0,checkpoint=false,gotBoss=false,steps=0,lastDash=Date.now()
   const route=[[474,650],[557,344],[984,337],[1045,664],[763,815]]
@@ -97,11 +97,9 @@ async function clearCastle() {
     }
     if (room===1 && !checkpoint) {
       await touch('End')
-      const saved=(await save()).raid
-      assert.equal(saved.checkpoint.room,1)
-      await page.reload()
+      await tap('#pause')
       await el('#resume').waitFor()
-      assert.deepEqual((await save()).raid,saved)
+      assert.deepEqual(await save(),before)
       assert.equal((await inspect()).room,1)
       await tap('#resume')
       await el('#raid-guide').waitFor()
@@ -109,7 +107,7 @@ async function clearCastle() {
       ;[move,cast,dodge]=await controls()
       await touch('Start',move,cast)
       checkpoint=true
-      console.log('PASS touch checkpoint retains locked defense, health and stakes')
+      console.log('PASS second room pauses and resumes without saving a checkpoint')
       continue
     }
     const dist=t=>Math.hypot(t.x-player.x,t.y-player.y)
@@ -143,21 +141,22 @@ async function clearCastle() {
   await el('[data-action=raid-return]').waitFor()
   await wait(320)
   await shot('outcome')
-  const result=await save()
   assert.ok(checkpoint && gotBoss)
-  assert.equal(result.raidLog[0].outcome,'win')
-  assert.deepEqual(result.raidLog[0].transferred,['H5','H6','H7'])
-  assert.equal(result.raid,null)
-  await page.reload()
-  await el('[data-action=raid-return]').waitFor()
-  assert.deepEqual(await save(),result)
+  assert.equal(await el('.raid-card h2').textContent(),'Victory')
+  assert.match(await el('.receipt strong').textContent(),/H5 · H6 · H7/)
+  assert.deepEqual(await save(),before)
   await tap('[data-action=raid-return]')
   await wait(920)
   assert.equal(await el('.cell[data-owner="0"]').count(),21)
-  assert.equal((await save()).raidLog.length,1)
-  assert.ok(await el('[data-action=raid-start]').isDisabled())
   await shot('map-win')
-  console.log('PASS mobile victory, one settlement after reload, +3 hexes, shield active')
+  await el('.claim.capture').first().waitFor()
+  assert.equal(await el('.cell[data-owner="0"]').count(),18)
+  assert.deepEqual(await save(),before)
+  await tap('[data-action=raid-start]')
+  await el('#raid-guide').waitFor()
+  assert.equal((await inspect()).room,0)
+  assert.equal((await inspect()).hp,'100 / 100')
+  console.log('PASS mobile victory, one temporary capture, instant replay with original holdings')
 }
 
 try {
@@ -165,9 +164,11 @@ try {
   await page.goto(url)
   await page.evaluate(()=>document.fonts.ready)
   await tap('[data-castle=J6]')
+  const before=await save()
   await tap('[data-action=raid-start]')
+  assert.equal(before.raid,null)
   await checkControls()
-  await clearCastle()
+  await clearCastle(before)
   assert.deepEqual(errors,[])
   assert.deepEqual(unexpected,[])
   console.log('PASS no browser errors, API or external requests')

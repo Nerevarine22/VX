@@ -72,7 +72,15 @@
 .raid-card p { justify-content:center; color:var(--muted); font-size:13px; margin:12px 0 17px; line-height:1.65 }
 .raid-card .primary { height:48px; font-size:16px; margin-top:18px }
 .raid-card .primary:disabled { opacity:.6 }
-.concede { margin-top:21px; color:var(--rust); font-size:13px; padding:5px 7px }
+.practice-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px }
+.practice-actions button { display:flex; align-items:center; justify-content:center; gap:7px; font-size:13px; min-height:45px }
+.practice-actions button:not(.primary) { color:#e0e8e4; background:#212c2f; border:1px solid #4c5b5e; border-radius:6px }
+.practice-actions button:not(.primary):hover { border-color:var(--sea) }
+.raid-card .practice-actions .primary { margin:0; height:auto; font-size:14px }
+@media (max-width:365px) {
+  .practice-actions button { font-size:12px; gap:4px }
+  .practice-actions button svg { display:none }
+}
 .report-seal { display:grid; margin:0 auto 20px; width:62px; height:62px; border:1px solid var(--accent); border-radius:50%; place-items:center; color:var(--accent) }
 .receipt { border-block:1px solid #434b49; margin:20px 0; padding:18px 0; font-size:14px }
 .receipt strong { color:var(--accent) }

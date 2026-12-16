@@ -1,7 +1,7 @@
 import { bracket } from '../duel.ts'
 import type { Game } from '../duel.ts'
 import { creators } from '../map.ts'
-import { avatar, icon, clock, coords, followers, touchScreen } from '../ui.ts'
+import { avatar, icon, clock, coords, followers, onPhone, touchScreen } from '../ui.ts'
 import { tiers, defense } from './defense.ts'
 import { previewRaid } from './state.ts'
 import type { Receipt } from './state.ts'
@@ -17,41 +17,42 @@ const descriptions = {
 export function raidPanel(game: Game, now: number, disclosure: string) {
   const id = game.siegeHome ? 0 : game.opponent
   const c = creators[id]
-  const { tier, stats, shield, reason, stakes } = previewRaid(game,now)
-  const previous = game.raidLog.find(r => (r.loadout?.defender ?? r.opponent) === id)
+  const { tier, stats, reason, stakes } = previewRaid(game)
+  const compact = onPhone.matches
   const phone = touchScreen.matches
-  const guarded = !shield ? '' : `<div class="cooldown">
-    <div class="section-title"><h3>${icon('ShieldCheck')} Castle shield</h3><b data-shield>${clock(shield)}</b></div>
-    ${previous ? `<p>${previous.outcome === 'win' ? 'Victory · Captured' : 'Defeat · Lost'} ${previous.transferred.join(', ')}.</p>` : ''}
-    <p>Raid another neighbor or advance the demo clock.</p></div>`
+  const name = game.siegeHome ? 'Raid as '+creators[game.opponent].handle : 'Start raid'
   return `<section class="match raid-preview">
     <div class="panel-title"><h2>${icon('Castle',24)}Castle Raid</h2>
       <button data-action="help" aria-label="How to play">${icon('CircleHelp',20)}</button></div>
     <button class="defender opponent" data-action="creators" aria-label="Choose defender" style="--rival:${c.color}">
       <span class="defender-art"></span>
       <span class="defender-id">${avatar(id)}<span><strong>${c.handle} ${icon('ChevronDown',15)}</strong>
-      <small>${followers(id)} followers · ${bracket(id)} bracket</small></span></span>
+      <small>${followers(id)}${compact ? '' : ' followers'} · ${bracket(id)} bracket</small></span></span>
     </button>
-    <button class="garrison" data-action="defense">
-      <span class="section-title"><strong>${icon('Shield',18)} ${tier} garrison</strong>
+    <button class="garrison" data-action="defense" aria-label="${tier} garrison details">
+      <span class="section-title"><strong>${icon('Shield',18)} ${tier}${compact ? '' : ' garrison'}</strong>
         <span>${game.override ? 'Demo tier' : stats.ratio.toFixed(2)+'× mock peers'} ${icon('ChevronRight',15)}</span></span>
       <small>${game.siegeHome?'Demo attacker · '+creators[game.opponent].handle:descriptions[tier]}</small>
     </button>
-    ${guarded || (reason ? `<div class="blocked"><h3>${icon('LockKeyhole')} Raid unavailable</h3><p>${reason} Your bracket is ${bracket(0)}.</p></div>` :
+    ${reason ? `<div class="blocked"><h3>${icon('LockKeyhole')} Raid unavailable</h3><p>${reason} Your bracket is ${bracket(0)}.</p></div>` :
       `<div class="stakes raid-stakes">
-      <div class="section-title"><h3>Territory at stake</h3><span>${icon('ShieldCheck',15)} 24h shield</span></div>
+      <div class="section-title"><h3>Territory at stake</h3><span>${icon('Repeat2',15)} Practice · No saves</span></div>
       <div class="stake-line capture">${icon('Flag')}<strong>Capture +3</strong><span class="coords">${coords(stakes.win)}</span></div>
       <div class="stake-line risk">${icon('Shield')}<strong>At risk −3</strong><span class="coords">${coords(stakes.loss)}</span></div>
-    </div>`)}
+    </div>`}
     ${strip(game,id,stakes.win,now)}
     <div class="raid-actions">
-      <p class="input-guide">${icon(phone ? 'Gamepad2' : 'Keyboard',16)} ${phone ? 'Left stick to move · Right to cast · Tap Dodge' : 'WASD to move · Mouse to attack · Space to dodge'}</p>
-      <button class="primary" data-action="raid-start" ${reason ? 'disabled' : ''}>${icon(shield || reason ? 'LockKeyhole' : 'Castle',21)}
-       ${shield ? 'Castle shielded' : reason ? 'Raid unavailable' : game.siegeHome ? 'Start raid as '+creators[game.opponent].handle : 'Start raid'}</button>
-      <button class="subtle switch-mode" data-action="duel-mode">${icon('Swords',16)} 24-hour duel demo ${icon('ChevronRight',15)}</button>
+      ${compact ? '' : `<p class="input-guide">${icon(phone ? 'Gamepad2' : 'Keyboard',16)} ${phone ? 'Left stick to move · Right to cast · Tap Dodge' : 'WASD to move · Mouse to attack · Space to dodge'}</p>`}
+      ${compact && reason ? `<button class="primary" data-action="creators">${icon('Users',20)} Choose rival</button>` :
+      `<button class="primary" data-action="raid-start" ${reason ? 'disabled' : ''}>${icon(reason ? 'LockKeyhole' : 'Castle',21)}
+        ${reason ? 'Raid unavailable' : name}${compact && !game.siegeHome ? '<small>Practice</small>' : ''}</button>`}
+      ${compact ? '' : `<button class="subtle switch-mode" data-action="duel-mode">${icon('Swords',16)} 24-hour duel demo ${icon('ChevronRight',15)}</button>`}
     </div>
-  </section>
-  <section id="demo" class="raid-demo">
+  </section>${compact ? '' : raidControls(game,disclosure)}`
+}
+
+export function raidControls(game: Game, disclosure = '') {
+  return `<section id="demo" class="raid-demo">
     <div class="section-title"><h3>${icon('FlaskConical',17)} Demo Controls</h3>
       <button class="reset" data-action="reset">${icon('RotateCcw',14)} Reset demo</button></div>
     <div class="scenario"><span>Garrison</span>
@@ -63,7 +64,7 @@ export function raidPanel(game: Game, now: number, disclosure: string) {
       <button data-action="raid-hour">${icon('Clock3',16)} Advance 1h</button>
       <button data-action="raid-day">${icon('FastForward',16)} Advance 24h</button>
     </div>
-    <p class="disclosure">${disclosure}</p>
+    ${disclosure ? `<p class="disclosure">${disclosure}</p>` : ''}
   </section>`
 }
 
@@ -92,7 +93,10 @@ export function reportScreen(r: Receipt) {
       <div>${avatar(attacker)}${creators[attacker].handle}<b>${r.before} → ${r.before+change}</b>${icon('Hexagon',16)}</div>
       <div>${avatar(defender)}${enemy}<b>${r.enemyBefore} → ${r.enemyBefore-change}</b>${icon('Hexagon',16)}</div>
     </div>
-    <p>${icon('ShieldCheck',16)} Defender granted a 24-hour shield</p>
-    <button class="primary" data-action="raid-return">${icon('MapIcon',18)} Return to map</button>
+    <p>Practice only · Your saved map stays the same.</p>
+    <div class="practice-actions">
+      <button data-action="raid-return">${icon('MapIcon',17)} Return to map</button>
+      <button class="primary" data-action="raid-replay">${icon('RotateCcw',17)} Play again</button>
+    </div>
   </section>`
 }

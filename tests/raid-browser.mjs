@@ -35,7 +35,7 @@ const inspect = () => page.evaluate(() => {
     dodge:document.querySelector('#availability').textContent,
   }
 })
-async function run() {
+async function run(before,reachTier) {
   const start = Date.now()
   let room = -1, checkpoint = false, bossShot = false, bossTell = 0, steps = 0, lastDash = 0
   let waypoint = 0, bossTime = 0, marks = 0
@@ -53,11 +53,10 @@ async function run() {
       waypoint = 0
       if (room===0) assert.equal(await page.locator('.foe[data-bonus="Reach"]').count(),0)
       if (room===2) {
-        const locked=(await save()).raid.loadout
-        assert.equal(locked.slots[2].card,'Reach')
-        assert.equal(await page.locator('.foe.archer[data-bonus="Reach"]').count(),locked.slots[2].tier)
+        assert.match(await page.locator('#phase-bonus').textContent(),/H7 · Reach/)
+        assert.equal(await page.locator('.foe.archer[data-bonus="Reach"]').count(),reachTier)
         assert.equal(await page.locator('.foe.king').count(),1)
-        console.log('PASS Reach moved to the boss encounter',locked.slots[2])
+        console.log('PASS Reach moved to the boss encounter',reachTier)
       }
     }
     if (room === 1 && !checkpoint) {
@@ -65,13 +64,11 @@ async function run() {
       await steer('')
       await wait(1200)
       await shot('test-results/banner-hall')
-      const locked = (await save()).raid
-      assert.equal(locked.checkpoint.room,1)
-      await page.reload()
+      await page.keyboard.press('Escape')
       await page.locator('#resume').waitFor()
-      assert.deepEqual((await save()).raid,locked)
+      assert.deepEqual(await save(),before)
       assert.equal((await inspect()).room,1)
-      console.log('PASS refresh restored room 2 with the same ID, stakes, HP and garrison')
+      console.log('PASS no persisted checkpoint in room 2')
       await click('#resume')
       checkpoint = true
       await page.mouse.move(570,370)
@@ -114,34 +111,25 @@ async function run() {
   await steer('')
   if (await page.locator('#combat').count()) await shot('test-results/timeout')
   await page.locator('[data-action=raid-return]').waitFor()
-  const result = await save()
-  assert.ok(checkpoint)
-  assert.ok(bossShot)
-  console.log('Settlement',result.raidLog[0])
-  assert.equal(result.raidLog[0].outcome,'win')
-  assert.deepEqual(result.raidLog[0].transferred,['H5','H6','H7'])
-  assert.equal(result.raid,null)
-  assert.equal(result.raidLog.length,1)
+  assert.ok(checkpoint && bossShot)
+  assert.match(await page.locator('.raid-card h2').textContent(),/Victory/)
+  assert.match(await page.locator('.receipt strong').textContent(),/H5 · H6 · H7/)
+  assert.deepEqual(await save(),before)
   await wait(290)
   await shot('test-results/victory')
-  await page.reload()
-  await page.locator('[data-action=raid-return]').waitFor()
-  assert.deepEqual(await save(),result)
-  await page.locator('[data-action=raid-return]').dblclick()
+  await click('[data-action=raid-return]')
   await page.mouse.move(1,1)
-  await wait(1930)
+  await wait(1200)
   assert.match(await page.locator('#notice').textContent(),/Victory/)
-  await shot('screenshots/map-after-capture')
+  await shot('test-results/map-after-practice')
   assert.equal(await page.locator('.cell[data-owner="0"]').count(),21)
-  assert.ok(await page.locator('[data-action=raid-start]').isDisabled())
-  await page.reload()
-  assert.equal((await save()).raidLog.length,1)
-  assert.equal(await page.locator('.cell[data-owner="0"]').count(),21)
-  await click('[data-action=raid-hour]')
-  assert.ok(await page.locator('[data-action=raid-start]').isDisabled())
-  await click('[data-action=raid-day]')
   assert.ok(await page.locator('[data-action=raid-start]').isEnabled())
-  console.log('PASS settlement, repeated return, refresh, map and shield expiration')
+  await page.reload()
+  await page.locator('.claim.capture').first().waitFor()
+  assert.deepEqual(await save(),before)
+  assert.equal(await page.locator('.cell[data-owner="0"]').count(),18)
+  assert.ok(await page.locator('[data-action=raid-start]').isEnabled())
+  console.log('PASS temporary capture, original board on reload, no cooldown')
 }
 try {
   for (const dir of ['screenshots','test-results']) mkdirSync(dir,{recursive:true})
@@ -160,10 +148,12 @@ try {
   await click('[data-do="preview"]')
   await wait(320)
   assert.match(await page.locator('.strip-slots').textContent(),/ReachH7/)
+  const before=await save()
+  const tier=Number((await page.locator('.strip-slots .Reach small').innerText()).slice(-1))
   await click('[data-action=raid-start]')
   await page.locator('#combat').waitFor()
-  assert.equal((await save()).raid.tier,'Standard')
-  await run()
+  assert.match(await page.locator('.enemy-info').textContent(),/Standard/)
+  await run(before,tier)
   assert.deepEqual(apiCalls,[])
   assert.deepEqual([...origins],[new URL(url).origin])
   assert.deepEqual(errors,[])

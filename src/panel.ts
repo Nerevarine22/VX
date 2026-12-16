@@ -4,21 +4,21 @@ import { bracket, challenge, lastResult, scores } from './duel.ts'
 import type { Game, Result, Side, Stakes } from './duel.ts'
 import { DAY, scenarios, metrics } from './engagement.ts'
 import type { PostScore } from './engagement.ts'
-import { avatar, clock, coords, fmt, followers, icon, titleCase, touchScreen } from './ui.ts'
-import { explainDefense, raidPanel } from './raid/preview.ts'
-import { remainingShield } from './raid/state.ts'
+import { avatar, clock, coords, fmt, followers, icon, onPhone, titleCase, touchScreen } from './ui.ts'
+import { explainDefense, raidControls, raidPanel } from './raid/preview.ts'
 
 export const disclosure = 'Demo profiles and brackets · Account ownership unverified.'
 
 export function header(game: Game) {
   const progress = game.xp % 1000
   return `<div class="brand"><img src="/crest.svg" alt="" /> <h1>Timeline Tactics</h1></div>
-    <nav aria-label="Game">
+    ${onPhone.matches ? `<button class="open-menu" data-action="menu" aria-label="Game menu" aria-haspopup="dialog">${icon('Menu',23)}</button>` :
+    `<nav aria-label="Game">
       <button data-action="home" class="current" aria-current="page">${icon('MapIcon', 19)}<span>World map</span></button>
       ${!game.match?`<button data-action="castle-defense" aria-label="Castle Defense" title="Edit home castle defense">${icon('ShieldCheck',19)}<span>Castle Defense</span></button>`:''}
       <button data-action="creators" aria-label="Creators">${icon('Users',19)}<span>Creators</span></button>
       <button data-action="history" aria-label="Battle log">${icon('History',19)}<span>Battle log</span></button>
-    </nav>
+    </nav>`}
     <div class="player-stats">
       <div class="total" aria-label="Your territory">${icon('Hexagon',20)}<b>${count(game.territory, 0)}</b> Hexes</div>
       <button class="identity" data-action="profile" aria-label="Your profile and XP">
@@ -178,17 +178,29 @@ function creatorList(game: Game) {
     <p class="rule">${game.match ? 'Finish the current round before choosing another opponent.' : 'Choose a neighbor in your follower bracket.'}</p>
     <div class="roster">${rivals.map(id => {
       const {reason} = challenge(game.territory, id)
-      const shield = game.mode === 'raid' && remainingShield(game,id,Date.now())
       return `<button data-pick="${id}" ${reason || game.match ? 'disabled' : ''} class="${reason ? 'locked' : ''}">
-        ${avatar(id)}<span>${info(id)}<small>${reason || (shield ? 'Castle shield · '+clock(shield) : 'Eligible · Shared border')}</small></span>
+        ${avatar(id)}<span>${info(id)}<small>${reason || 'Eligible · Shared border'}</small></span>
         ${!reason && !game.match ? icon('ChevronRight',19) : ''}</button>`
     }).join('')}</div>`
 }
 
-export type DialogType = 'creators' | 'history' | 'help' | 'profile' | 'activity' | 'defense'
+function gameMenu(game:Game) {
+  const raid = !game.match && game.mode === 'raid'
+  return `<div class="game-menu">
+    ${raid ? `<button data-action="duel-mode">${icon('Swords')} 24-hour duel</button>`
+      : !game.match || lastResult(game) ? `<button data-action="raid-mode">${icon('Castle')} Castle Raid</button>` : ''}
+    ${!game.match ? `<button data-action="castle-defense">${icon('ShieldCheck')} Castle Defense</button>` : ''}
+    <button data-action="creators">${icon('Users')} Creators</button>
+    <button data-action="history">${icon('History')} Battle log</button>
+    <button data-action="help">${icon('CircleHelp')} How to play</button>
+  </div>${raid ? raidControls(game) : ''}`
+}
+
+export type DialogType = 'menu' | 'creators' | 'history' | 'help' | 'profile' | 'activity' | 'defense'
 export function dialogContent(type: DialogType, game: Game, now: number) {
-  const title = {creators: 'Creators', history: 'Battle Log', help: 'How to Play', profile: 'Your Realm', activity: 'Post Activity', defense: 'Garrison Tier'}[type]
+  const title = {menu: 'Game menu', creators: 'Creators', history: 'Battle Log', help: 'How to Play', profile: 'Your Realm', activity: 'Post Activity', defense: 'Garrison Tier'}[type]
   let body = ''
+  if (type === 'menu') body = gameMenu(game)
   if (type === 'creators') body = creatorList(game)
   if (type === 'defense') body = explainDefense(game)
   if (type === 'history') {
@@ -196,8 +208,8 @@ export function dialogContent(type: DialogType, game: Game, now: number) {
       `<div class="history-row ${r.outcome}">${avatar(r.opponent)}<span><strong>${headings[r.outcome]} · ${creators[r.opponent].handle}</strong>
       <small>${r.outcome === 'tie' ? 'No transfer' : (r.outcome === 'win' ? '+3' : '−3') + ' hexes · ' + r.transferred.join(' ')} · +${r.xp} XP</small></span>
       <b>${fmt(r.yours)} – ${fmt(r.theirs)}</b></div>`).join('') :
-      (game.raidLog.length ? '' : '<p>Finish a raid or duel to record the territory change here.</p>')
-    if (game.raidLog.length) body = '<h3>Castle raids</h3>' + game.raidLog.map(r =>
+      (game.raidLog.length ? '' : '<p>Finished duels appear here. Practice raids are not saved.</p>')
+    if (game.raidLog.length) body = '<h3>Previous castle raids</h3>' + game.raidLog.map(r =>
       `<div class="history-row ${r.outcome}">${avatar(r.loadout?.attacker ?? 0)}<span><strong>${headings[r.outcome]} · ${creators[r.loadout?.attacker ?? 0].handle}</strong>
       <small>vs ${creators[r.loadout?.defender ?? r.opponent].handle} · ${r.transferred.join(' ')}</small></span><b>${r.outcome === 'win' ? '+3' : '−3'} hexes</b></div>`
     ).join('') + (game.history.length ? '<h3>Border duels</h3>' : '') + body
@@ -217,12 +229,12 @@ export function dialogContent(type: DialogType, game: Game, now: number) {
     <p>Teal flags mark the three tiles you can take. Rust shields mark the three you can lose. Capitals and one founding hex per creator are protected. The defender can be offline.</p>
     <p>${touchScreen.matches ? 'Drag the left stick to move. Hold the right stick to cast at the nearest enemy or drag to aim. Tap Dodge to dash past danger. Rotate your phone for a wider view.' : 'Move with WASD. Aim and hold the left mouse button to cast. Press Space to dodge.'}</p>
     <p>Avoid marked attacks, clear the waves and walk through the north gate. In the keep, defeat the guards to break the Stag King’s ward.</p>
-    <p>${touchScreen.matches ? 'Tap Pause to take a break.' : 'Escape pauses the raid.'} Reloading restores the most recent room checkpoint. Victory and defeat both give the defending castle a 24-hour shield. The shield only blocks raids.</p>
+    <p>${touchScreen.matches ? 'Tap Pause to take a break.' : 'Escape pauses the raid.'} Raids are practice runs. Pause to restart or go back to the map. Play again after any result. The border change is temporary, and reloading ends the run.</p>
     <h3>${icon('Eye')} Preview duel stakes</h3>
     <p>Switch between “You win” and “You lose” to see the three hexes that would change hands. Drag to pan, then pinch or scroll to zoom.</p>
     <h3>${icon('Clock3')} Play a 24-hour duel</h3>
     <p>Select a demo scenario before starting. Each like, reply, repost and quote on a mock post published during the duel earns one point. Only engagement received by the deadline counts.</p>
-    <p>Advance 1h moves the clock an hour. Resolve now jumps to the deadline. The higher score takes three hexes. A draw leaves both borders unchanged. Reset demo restores the starting map and clears your local duel log.</p>
+    <p>Advance 1h moves the clock an hour. Resolve now jumps to the deadline. The higher score takes three hexes. A draw leaves both borders unchanged. Reset demo restores the starting map and clears local progress, including defense lineups.</p>
     </div>`
   if (type === 'activity' && game.match) {
     const { feed: posts, yours, theirs } = scores(game.match, now)

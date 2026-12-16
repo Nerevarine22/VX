@@ -3,11 +3,11 @@ import './raid/raid.css'
 import './raid/battle.css'
 import './defense/screen.css'
 import './raid/touch.css'
+import './phone.css'
 import { defenseEditor } from './defense/screen.ts'
 import { metricsFor } from './defense/cache.ts'
 import { dayNumber } from './defense/lineup.ts'
-import { advanceRaidClock, checkpoint, migrate, remainingShield, settleRaid, startRaid } from './raid/state.ts'
-import type { Receipt } from './raid/state.ts'
+import { advanceRaidClock, checkpoint, migrate, settleRaid, startRaid } from './raid/state.ts'
 import { tiers } from './raid/defense.ts'
 import { exitRaid, play, showReceipt } from './raid/session.ts'
 import { centerMap, initMap, notify, paintMap } from './board.ts'
@@ -37,11 +37,16 @@ function readSave(): Game | null {
 }
 
 function writeSave(value: Game) {
-  try { localStorage.setItem(key, JSON.stringify(value)); return true }
-  catch { region('#storage').hidden = false; return false }
+  try { localStorage.setItem(key, JSON.stringify(value)) }
+  catch { region('#storage').hidden = false }
 }
 
 let game = readSave() ?? newGame()
+// Only game is durable. The run, checkpoints and result live on a separate
+// board, so no interaction (including replay) can save a practice transfer.
+let practice: Game | null = null
+let mapTimer = 0
+let externalChange = false
 let shownDay = dayNumber(Date.now()+game.offset)
 const editor=defenseEditor(()=>game,commit,g=>{
   commit(g)
@@ -75,62 +80,80 @@ function renderPanel(now: number) {
   }
 }
 
-let shields = ''
-function shieldIds() {
-  return ([0,...rivals] as CreatorId[]).filter(id => remainingShield(game,id,Date.now()) > 0).join(',')
-}
-
-function render(animate = false, receipt?: Receipt) {
+function render(animate = false, result?: Game) {
+  clearTimeout(mapTimer)
   const now = Date.now() + game.offset
   shownDay=dayNumber(now)
-  shields = shieldIds()
-  region('#masthead').innerHTML = header(game)
-  paintMap(game, side, receipt ?? (animate ? lastResult(game) ?? undefined : undefined))
+  region('#masthead').innerHTML = header(result ?? game)
+  paintMap(result ?? game, side, result?.raidLog[0] ?? (animate ? lastResult(game) ?? undefined : undefined))
   renderPanel(now)
   if (openDialog && dialog.open) showDialog(openDialog)
   lastTally = game.match ? JSON.stringify(scores(game.match, now)) : ''
 }
 
-function commit(next: Game, receipt?: Receipt) {
+function commit(next: Game) {
   const resolved = !lastResult(game) && !!lastResult(next)
   game = next
   writeSave(game)
-  render(resolved,receipt)
+  render(resolved)
 }
 
-function launch(fromSave: boolean) {
-  const run = game.raid!
+function launch() {
+  const now = Date.now()
+  const pending = startRaid(game,now,metricsFor(game.siegeHome ? 0 : game.opponent,now))
+  const run = pending.raid
+  if (!run) return
+  clearTimeout(mapTimer)
+  practice = pending
   if (dialog.open) dialog.close()
-  play(run,fromSave,{
-    save(value) {
-      const current = readSave()
-      if (current?.raid?.id !== run.id) return restore()
-      game = checkpoint(current,run.id,value)
-      writeSave(game)
+  play(run,{
+    checkpoint(value) {
+      if (practice) practice = checkpoint(practice,run.id,value)
     },
     finish(outcome,value) {
-      const current = readSave()
-      if (current?.raid?.id !== run.id) return restore()
-      commit(settleRaid(current,run.id,outcome,Date.now(),value))
-      if (game.report) showReceipt(game.raidLog[0])
+      if (practice?.raid?.id !== run.id) return
+      practice = settleRaid(practice,run.id,outcome,value)
+      if (practice.report) showReceipt(practice.raidLog[0])
     },
   })
 }
 
 function restore() {
   editor.close()
-  exitRaid()
+  externalChange = false
   game = readSave() ?? newGame()
   side = game.scenario === 'loss' ? 'loss' : 'win'
   render()
-  if (game.raid) launch(true)
-  else if (game.report) showReceipt(game.raidLog[0])
+}
+
+function returnToMap(event: MouseEvent) {
+  const result = practice
+  practice = null
+  exitRaid()
+  sheet(false)
+  arena.scrollTop = 0
+  // Ignore a second tap that would hit a castle behind the dismissed overlay.
+  if (event.detail) {
+    const swallowRepeat = (next: MouseEvent) => {
+      if (next.detail && Math.hypot(next.clientX-event.clientX,next.clientY-event.clientY) < 8) {
+        next.stopImmediatePropagation()
+        next.preventDefault()
+      }
+    }
+    document.addEventListener('click',swallowRepeat,{ capture:true, once:true })
+    setTimeout(() => document.removeEventListener('click',swallowRepeat,true),400)
+  }
+  if (externalChange) return restore()
+  if (!result?.report) return render()
+  // Show the border animation once, then put the original stakes back.
+  render(false,result)
+  mapTimer = window.setTimeout(() => render(),2400)
 }
 
 function sheet(collapse: boolean) {
   region('#duel').classList.toggle('collapsed', collapse)
   grip.setAttribute('aria-expanded', String(!collapse))
-  grip.setAttribute('aria-label', collapse ? 'Expand duel panel' : 'Collapse duel panel')
+  grip.setAttribute('aria-label', collapse ? 'Expand game panel' : 'Collapse game panel')
 }
 
 let startY = 0
@@ -147,7 +170,7 @@ grip.addEventListener('pointerup', e => {
 grip.addEventListener('click', e => {
   if (!swiped || !e.detail) sheet(grip.getAttribute('aria-expanded') === 'true')
 })
-onPhone.addEventListener('change', () => sheet(false))
+onPhone.addEventListener('change', () => { sheet(false); render() })
 matchMedia('(orientation: landscape)').addEventListener('change', () => sheet(false))
 touchScreen.addEventListener('change', () => renderPanel(Date.now()+game.offset))
 
@@ -178,7 +201,12 @@ document.addEventListener('click', event => {
   const button = (event.target as Element).closest('button')
   if (!button || button.disabled) return
   const { action, scenario, side: preview, pick, tier } = button.dataset
-  if (game.raid || (game.report && action !== 'raid-return')) return
+  if (practice) {
+    if (action === 'raid-replay') launch()
+    if (action === 'raid-return') returnToMap(event)
+    return
+  }
+  if (openDialog === 'menu' && ['duel-mode','raid-mode','castle-defense','reset'].includes(action ?? '')) dialog.close()
   if (tier && !game.match) {
     commit({ ...game, override:tiers.find(t => t === tier) ?? null })
     return
@@ -203,43 +231,17 @@ document.addEventListener('click', event => {
   const now = Date.now()
   switch (action) {
     case 'home': centerMap(); break
-    case 'castle-defense': editor.open(button.closest('nav') || game.siegeHome ? 0 : game.opponent); break
+    case 'castle-defense': editor.open(button.closest('nav, .game-menu') || game.siegeHome ? 0 : game.opponent); break
     case 'close': dialog.close(); break
-    case 'profile': case 'help': case 'creators': case 'history': case 'activity': case 'defense':
+    case 'menu': case 'profile': case 'help': case 'creators': case 'history': case 'activity': case 'defense':
       showDialog(action); break
     case 'duel-mode': case 'raid-mode':
-      if (!game.match) commit({ ...game, siegeHome:false, mode:action === 'duel-mode' ? 'duel' : 'raid' })
+      sheet(false)
+      if (!game.match || lastResult(game)) commit({ ...game, siegeHome:false, match:null, mode:action === 'duel-mode' ? 'duel' : 'raid' })
       arena.scrollTop = 0
       centerMap()
       break
-    case 'raid-start': {
-      const current = readSave()
-      if (current?.raid || current?.report || current?.match || JSON.stringify(current?.territory) !== JSON.stringify(game.territory)) return restore()
-      const pending = startRaid(game,now,metricsFor(game.siegeHome ? 0 : game.opponent,now))
-      if (!pending.raid || !writeSave(pending)) return
-      game = pending
-      launch(false)
-      break
-    }
-    case 'raid-return': {
-      if (!game.report) return
-      exitRaid()
-      // Ignore a second click through the dismissed button, without
-      // delaying the selection of another castle or a clock control.
-      if (event.detail) {
-        const swallowRepeat = (next: MouseEvent) => {
-          if (next.detail && Math.hypot(next.clientX-event.clientX,next.clientY-event.clientY) < 8) {
-            next.stopImmediatePropagation()
-            next.preventDefault()
-          }
-        }
-        document.addEventListener('click',swallowRepeat,{ capture:true, once:true })
-        setTimeout(() => document.removeEventListener('click',swallowRepeat,true),400)
-      }
-      commit({ ...game, report:false },game.raidLog[0])
-      arena.scrollTop = 0
-      break
-    }
+    case 'raid-start': launch(); break
     case 'raid-hour': case 'raid-day':
       commit(advanceRaidClock(game,action === 'raid-hour' ? HOUR : DAY)); break
     case 'start':
@@ -260,11 +262,9 @@ document.addEventListener('click', event => {
 })
 
 function tick() {
-  if (game.raid || game.report) return
+  if (practice) return
   editor.tick()
-  if (shieldIds() !== shields || shownDay!==dayNumber(Date.now()+game.offset)) render()
-  const shield = arena.querySelector<HTMLElement>('[data-shield]')
-  if (shield) shield.textContent = clock(remainingShield(game,game.siegeHome ? 0 : game.opponent,Date.now()))
+  if (shownDay!==dayNumber(Date.now()+game.offset)) render()
   const match = game.match
   if (!match || lastResult(game)) return
   const now = Date.now()
@@ -284,12 +284,11 @@ function tick() {
 
 window.addEventListener('storage', e => {
   if (e.key !== key) return
-  restore()
+  if (practice) externalChange = true
+  else restore()
 })
 
 initMap(select)
 commit(settle(game, Date.now()))
-if (game.raid) launch(true)
-else if (game.report) showReceipt(game.raidLog[0])
 window.setInterval(tick, 1000)
 document.addEventListener('visibilitychange', tick)

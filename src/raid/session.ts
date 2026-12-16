@@ -38,16 +38,17 @@ export function showReceipt(r: Receipt) {
   display(true)
   battle.style.backgroundImage = 'url('+backdrops[r.checkpoint.room].src+')'
   battle.innerHTML = `<div class="battle-overlay report">${reportScreen(r)}</div>`
-  region('[data-action="raid-return"]').focus({ preventScroll: true })
+  region('[data-action="raid-replay"]').focus({ preventScroll: true })
 }
 
 interface Handlers {
-  save: (value: Checkpoint) => void
+  checkpoint: (value: Checkpoint) => void
   finish: (result: Side, value: Checkpoint) => void
 }
 
-export function play(run: Run, fromSave: boolean, handlers: Handlers) {
-  exitRaid()
+export function play(run: Run, handlers: Handlers) {
+  // Restart in place so a phone keeps fullscreen and its orientation lock.
+  cleanup?.()
   display(true)
   const {attacker,defender,slots}=run.loadout ?? {attacker:0,defender:run.opponent,slots:[]}
   const s = createCombat(run.tier,run.checkpoint,slots)
@@ -55,7 +56,7 @@ export function play(run: Run, fromSave: boolean, handlers: Handlers) {
   const pressed = new Set<string>()
   const events = new AbortController()
   const options = { signal: events.signal }
-  let paused = fromSave, waiting = touchScreen.matches && !fromSave
+  let paused = false, waiting = touchScreen.matches
   let mouseId:number|null=null
   let frame = 0, previous = 0, lag = 0, loaded = false, stopped = false, pendingShot = false
   cleanup = () => {
@@ -210,32 +211,27 @@ export function play(run: Run, fromSave: boolean, handlers: Handlers) {
     battle.classList.add('awaiting-input')
     paint()
   }
-  function pause(reason: 'manual' | 'checkpoint' | 'concede') {
+  function pause() {
     paused = true
     clearInput()
     veil.hidden = false
-    const confirm = reason === 'concede'
     veil.innerHTML = `<section class="raid-card">
       <div class="eyebrow">${rooms[s.room]} · ${run.tier}</div>
-      <h2>${confirm ? 'Concede raid?' : reason === 'checkpoint' ? 'Resume raid' : 'Raid paused'}</h2>
-      <p>${confirm ? 'Defeat transfers '+run.stakes.loss.join(', ')+' to '+creators[defender].handle+'.'
-        : reason === 'checkpoint' ? 'Room checkpoint restored · '+s.hp+' HP' : clock(s.seconds*1000).slice(3)+' · '+s.hp+' HP'}</p>
-      <p>${touchScreen.matches ? 'Left stick to move · Hold Cast to auto-aim<br>Drag to aim · Tap Dodge to dash' : 'WASD to move · Hold click to cast · Space to dodge'}</p>
+      <h2>Raid paused</h2>
+      <p>${clock(s.seconds*1000).slice(3)} · ${s.hp} HP · Practice only</p>
       <button class="primary" id="resume">${icon('Play',16)} Resume raid</button>
-      <button class="concede" id="concede">${confirm ? 'Confirm defeat · Lose 3 hexes' : 'Concede raid'}</button>
-      </section>`
+      <div class="practice-actions">
+        <button data-action="raid-replay">${icon('RotateCcw',16)} Restart</button>
+        <button data-action="raid-return">${icon('MapIcon',16)} Back to map</button>
+      </div>
+    </section>`
     region('#resume').onclick = resume
-    region('#concede').onclick = () => confirm ? finish('loss') : pause('concede')
   }
   function resume() {
     paused = false
     previous = lag = 0
     veil.hidden = true
-    if (touchScreen.matches) {
-      if (fromSave) void enterFullscreen(battle)
-      fromSave=false
-      prepareTouch()
-    }
+    if (touchScreen.matches) prepareTouch()
   }
   function loop(stamp:number) {
     if (stopped) return
@@ -255,7 +251,7 @@ export function play(run: Run, fromSave: boolean, handlers: Handlers) {
           return
         }
         if (s.room !== before) {
-          handlers.save(snapshot(s))
+          handlers.checkpoint(snapshot(s))
           roomView()
         }
       }
@@ -283,12 +279,12 @@ export function play(run: Run, fromSave: boolean, handlers: Handlers) {
   canvas.addEventListener('pointerup',releaseMouse,options)
   canvas.addEventListener('pointercancel',releaseMouse,options)
   canvas.addEventListener('lostpointercapture',releaseMouse,options)
-  region('#pause').onclick = () => pause('manual')
+  region('#pause').onclick = () => pause()
   window.addEventListener('keydown', e => {
     if (e.code === 'Escape' && !e.repeat) {
       e.preventDefault()
       if (paused) resume()
-      else pause('manual')
+      else pause()
       return
     }
     if (paused || !keys.includes(e.code) || e.ctrlKey || e.metaKey) return
@@ -298,8 +294,8 @@ export function play(run: Run, fromSave: boolean, handlers: Handlers) {
     if (e.code === 'Space' && !e.repeat) input.dodge = true
   },options)
   window.addEventListener('keyup', e => { pressed.delete(e.code) },options)
-  window.addEventListener('blur', () => { if (!paused) pause('manual') },options)
-  document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) pause('manual') },options)
+  window.addEventListener('blur', () => { if (!paused) pause() },options)
+  document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) pause() },options)
   const resize=new ResizeObserver(()=>{
     // Match the stage's device pixels, keeping the simulation in 1536 × 1024 units.
     const width=touchScreen.matches ? Math.min(1536,Math.max(768,Math.ceil(canvas.clientWidth*devicePixelRatio/3)*3)) : 1536
@@ -328,10 +324,9 @@ export function play(run: Run, fromSave: boolean, handlers: Handlers) {
     battle.classList.toggle('touch-raid',touchScreen.matches)
     showFullscreenButton()
     begin()
-    pause('manual')
+    pause()
   },options)
-  if (paused) pause('checkpoint')
-  else if (touchScreen.matches) void enterFullscreen(battle)
+  if (touchScreen.matches) void enterFullscreen(battle)
   ready.then(() => {
     if (stopped) return
     loaded = true

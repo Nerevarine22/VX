@@ -6,7 +6,6 @@ import type { Summary } from '../defense/metrics.ts'
 import type { Game, Side, Stakes } from '../duel.ts'
 import { count, legalTrio, transfer } from '../map.ts'
 import type { CreatorId } from '../map.ts'
-import { DAY } from '../engagement.ts'
 import { defense } from './defense.ts'
 import type { Tier } from './defense.ts'
 
@@ -24,7 +23,7 @@ export interface Run {
   tier: Tier
   stakes: Stakes
   checkpoint: Checkpoint
-  // Older in-progress raids have no defense cards and keep their original fight.
+  // Historical battle log entries can predate defense cards.
   loadout?: Loadout
 }
 export interface Receipt extends Run {
@@ -32,7 +31,6 @@ export interface Receipt extends Run {
   transferred: string[]
   before: number
   enemyBefore: number
-  shieldUntil: number
 }
 export interface RaidFields {
   siegeHome?: boolean
@@ -47,7 +45,9 @@ export interface RaidFields {
 // Same storage key and original board. A v1 duel already in progress stays
 // open. If a newly reserved cell was staked, replace only that unsafe trio.
 export function migrate(saved: Game): Game {
-  const game = { ...newGame(), ...saved }
+  // The old board, past results, duel and defense editor still belong to the
+  // player. A pending raid or a result overlay must never take over on load.
+  const game = { ...newGame(), ...saved, raid: null, report: false }
   if (game.match) {
     game.mode = 'duel'
     if (!lastResult(game)) {
@@ -62,21 +62,15 @@ export function migrate(saved: Game): Game {
   return game
 }
 
-export function remainingShield(game: Game, id: CreatorId, now: number) {
-  const last = game.raidLog.find(r => (r.loadout?.defender ?? r.opponent) === id)
-  return Math.max(0, (last?.shieldUntil ?? 0) - (now + game.offset))
-}
-
-export function previewRaid(game: Game, now: number) {
+export function previewRaid(game: Game) {
   const info = challenge(game.territory, game.opponent)
   const defender = game.siegeHome ? 0 : game.opponent
   const attacker = game.siegeHome ? game.opponent : 0
   const stakes = game.siegeHome ? {win:info.stakes.loss,loss:info.stakes.win} : info.stakes
-  const shield = remainingShield(game,defender,now)
   const stats = defense(defender)
   const reason = game.raid || game.report ? 'Finish your current raid first.' :
-    game.match ? 'Finish the duel first.' : shield ? 'Castle shield active.' : info.reason
-  return { ...info, defender, attacker, stakes, reason, stats, shield, tier: game.override ?? stats.tier }
+    game.match ? 'Finish the duel first.' : info.reason
+  return { ...info, defender, attacker, stakes, reason, stats, tier: game.override ?? stats.tier }
 }
 
 export function schedule(game:Game, id:CreatorId, cards:Card[], now:number):Game {
@@ -86,16 +80,18 @@ export function schedule(game:Game, id:CreatorId, cards:Card[], now:number):Game
   return {...game,schedules:{...game.schedules,[id]:entry}}
 }
 
+// IDs only need to distinguish attempts within this tab. No secure context
+// or writable browser storage is needed for practice on a local network.
+let attempt = 0
 export function startRaid(game: Game, now: number, source?:Summary): Game {
-  const { stakes, tier, reason, defender, attacker } = previewRaid(game,now)
+  const { stakes, tier, reason, defender, attacker } = previewRaid(game)
   if (reason) return game
   const time=now+game.offset
-  const {active,locked}=lineup(game.schedules?.[defender],time)
+  const {active}=lineup(game.schedules?.[defender],time)
   const snapshot=structuredClone(source ?? fixture(defender,now))
   const slots=buildSlots(active,stakes.win,snapshot,bracket(defender))
-  const prepared=locked ? game : schedule(game,defender,active,now)
-  return { ...prepared, mode: 'raid', raid: {
-    id: crypto.randomUUID(), started: now + game.offset, opponent: game.opponent, tier, stakes,
+  return { ...game, mode: 'raid', raid: {
+    id: 'practice-'+(++attempt), started: time, opponent: game.opponent, tier, stakes,
     loadout:{attacker,defender,day:dayNumber(time),slots,snapshot},
     checkpoint: { room: 0, hp: 100, seconds: 0, kills: 0 },
   }}
@@ -106,9 +102,9 @@ export function checkpoint(game: Game, id: string, next: Checkpoint): Game {
   return { ...game, raid: { ...game.raid, checkpoint: { ...next } } }
 }
 
-// The receipt is the shield clock and settlement key. Ownership, checkpoint
-// removal and result display are written in the very same localStorage value.
-export function settleRaid(game: Game, id: string, outcome: Side, now: number, final: Checkpoint): Game {
+// Settle only the temporary practice board. The caller retains the original
+// board for the next attempt and never commits this result to the save.
+export function settleRaid(game: Game, id: string, outcome: Side, final: Checkpoint): Game {
   const { raid, raidLog, territory } = game
   if (!raid || raid.id !== id || raidLog.some(r => r.id === id)) return game
   if (outcome === 'win' && (raid.checkpoint.room !== 2 || final.room !== 2)) return game
@@ -120,7 +116,7 @@ export function settleRaid(game: Game, id: string, outcome: Side, now: number, f
   const next = transfer(territory,from,to,stakes[outcome])
   const receipt: Receipt = {
     ...raid, checkpoint: { ...final }, outcome, before: count(territory,attacker), enemyBefore: count(territory,defender),
-    transferred: next === territory ? [] : stakes[outcome], shieldUntil: now + game.offset + DAY,
+    transferred: next === territory ? [] : stakes[outcome],
   }
   return { ...game, territory: next, raid: null, raidLog: [receipt, ...raidLog], report: true }
 }

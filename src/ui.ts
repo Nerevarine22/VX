@@ -2,7 +2,7 @@ import {
   ArrowRight, ArrowRightLeft, ChevronDown, ChevronRight, CircleCheck, CircleHelp,
   Clock3, Crosshair, Eye, FastForward, Flag, FlaskConical, Heart, Hexagon, History,
   Layers, Map as MapIcon, MessageCircle, Minus, Plus, Quote, Repeat2, RotateCcw,
-  ScrollText, Shield, ShieldCheck, Swords, Trophy, Users, X, Castle, Crown, Keyboard, Pause, Play, Footprints, Hourglass, HeartPulse, LockKeyhole, Wind, Move, Maximize, Minimize, Gamepad2, Smartphone, createElement,
+  ScrollText, Shield, ShieldCheck, Swords, Trophy, Users, X, Castle, Crown, Keyboard, Pause, Play, Footprints, Hourglass, HeartPulse, LockKeyhole, Wind, Move, Menu, Maximize, Minimize, Gamepad2, Smartphone, createElement,
 } from 'lucide'
 import { creators } from './map.ts'
 import type { CreatorId } from './map.ts'
@@ -11,7 +11,7 @@ const icons = {
   ArrowRight, ArrowRightLeft, ChevronDown, ChevronRight, CircleCheck, CircleHelp,
   Clock3, Crosshair, Eye, FastForward, Flag, FlaskConical, Heart, Hexagon, History,
   Layers, MapIcon, MessageCircle, Minus, Plus, Quote, Repeat2, RotateCcw,
-  ScrollText, Shield, ShieldCheck, Swords, Trophy, Users, X, Castle, Crown, Keyboard, Pause, Play, Footprints, Hourglass, HeartPulse, LockKeyhole, Wind, Move, Maximize, Minimize, Gamepad2, Smartphone,
+  ScrollText, Shield, ShieldCheck, Swords, Trophy, Users, X, Castle, Crown, Keyboard, Pause, Play, Footprints, Hourglass, HeartPulse, LockKeyhole, Wind, Move, Menu, Maximize, Minimize, Gamepad2, Smartphone,
 }
 
 export function icon(name: keyof typeof icons, size = 18) {
