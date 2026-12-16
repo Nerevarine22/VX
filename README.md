@@ -82,7 +82,7 @@ Until a qualifying baseline exists, the UI shows **Totals on posts published in 
 ## Castle Raid
 
 1. Click a castle on the map. On a fresh board, @CrypoTerri at J6 and @kaelverse at D2 share both your border and your 10K–50K follower bracket. Your capital opens **My defense**. To view your profile, use the top bar avatar on desktop or the game menu on mobile.
-2. Review both sets of three connected border tiles. Teal flags mark possible captures and rust shields mark land at risk. Every capital and one founding tile per creator are protected. If either side lacks a legal set, the preview explains why entry is blocked.
+2. Review both sets of three connected border tiles. The fill shows the current owner. A dashed gold outline marks each tile at stake. A win captures the three tiles marked with flags. A loss costs the three marked with shields. Hover over a tile or tap a marked one to check ownership in the header. Every capital and one founding tile per creator are protected. If either side lacks a legal set, the preview explains why entry is blocked.
 3. Choose **Start raid** to lock the defender, tier and both sets. The defender can be offline. A dodge recharges in 1.6 seconds. Pause to restart immediately or leave the raid.
 4. Clear two waves in the Gatehouse and two in Banner Hall. Avoid marked attacks and walk through each lit north gate to regain up to 28 HP. In Crown Keep, defeat the Stag King. Eliminate his reinforcements to break his ward at each third of the health bar.
 5. A win against @CrypoTerri on the initial board takes H5, H6 and H7. A loss gives up G5, G6 and G7. **Return to map** briefly shows the border change before restoring the original map. **Play again** starts a new attempt immediately after either result. Practice raids have no cooldown.
@@ -158,6 +158,7 @@ npm run test:browser
 npm run test:defense
 npm run test:raid
 npm run test:practice
+npm run test:frontier
 npm run test:touch
 npm run test:frames
 ```

@@ -7,19 +7,32 @@
 .capital.minor .castle-pin, .far .castle-pin { width: 21px; height: 21px; right: 0% }
 .capital.minor .castle-pin svg, .far .castle-pin svg { width: 13px }
 .castle-pin.eligible, .capital:hover .castle-pin { color: #101b1b; background: var(--tone); border-color: #f7edda }
-.capture { --claim: #89ffe1; --under: #095a50 }
-.risk { --claim: #ffab8e; --under: #893725 }
-.raid-tile path { vector-effect: non-scaling-stroke; stroke-linejoin: round }
-.raid-tile path:first-child { stroke: #121719; stroke-width: 5px; fill: var(--under); fill-opacity: .85 }
-.raid-tile path + path { stroke: var(--claim); stroke-width: 2.5px; fill: var(--claim); fill-opacity: .12 }
-.raiding .claim { filter: drop-shadow(0 2px 2px #071112ad); color: #fff9ed }
-.raiding .claim svg { color: var(--claim); fill: color-mix(in srgb, var(--claim) 24%, transparent); width: clamp(15px, calc(var(--tile)*.34),30px) }
+/* Preserve both the terrain and the province border under all six stakes. */
+.raid-tile path { vector-effect:non-scaling-stroke; stroke-linejoin:round; fill:none }
+.raid-tile .stake-shadow { stroke:#100f0ac9; stroke-width:4px }
+.raid-tile .stake-rim { stroke:#ffd47a; stroke-width:2.2px; stroke-dasharray:6 4; stroke-linecap:round }
+#board .raiding ~ #legend .at-stake svg { stroke-dasharray:5 4; fill:none }
+.raiding .claim { filter:drop-shadow(0 1px 2px #070c0f); color:#fffaf1; text-shadow:0 1px 3px #070c0f }
+.raiding .claim svg { width:clamp(15px, calc(var(--tile)*.34),30px); stroke-width:2.6; fill:#0e222179 }
+.raiding .claim.capture svg { fill:#ffcf70; stroke:#fff0c8; stroke-width:2 }
 .raiding .claim b { font-size: clamp(11px, calc(var(--tile)*.215),18px) }
 .raiding.west-front .capital[data-owner="0"] { translate: 0 calc(var(--tile)*.26) }
 .raiding .capital .keep { margin-bottom: 2px }
 .capital[data-castle="J6"] .keep { translate: calc(var(--tile)*-.7) 0 }
 .capital[data-castle="D10"] .keep { translate: calc(var(--tile)*-.36) 0 }
 .raiding.north-front .capital[data-owner="0"] { translate: 0 calc(var(--tile)*.21) }
+
+/* Keep the button's transparent corners off neighboring cells when its
+   banner is wider than the castle. The banner remains clickable. */
+.raiding .capital { width:var(--keep) }
+.near-rival .capital[data-castle="J6"] .keep { translate:calc(var(--tile)*-.31) 0; scale:.9 }
+.near-home .capital[data-castle="E6"] .banner {
+  translate:min(0px,calc(var(--tile)*.69 - 50%)) 0;
+}
+#world.far.near-home:not(.tiny) .capital[data-castle="E6"] .banner {
+  gap:0; padding-inline:5px; font-size:10.5px; border-radius:4px;
+}
+#world.far.near-home:not(.tiny) .capital[data-castle="E6"] :is(.avatar,.land-count) { display:none }
 
 #arena:has(.raid-preview) { min-height:562px }
 .raid-preview {
@@ -50,9 +63,11 @@
 .raid-stakes { display:flex; gap:10px }
 .stake-line {
   display:grid; grid-template-columns:auto 1fr; gap:7px; flex:1;
-  background:color-mix(in srgb,var(--claim) 6%,transparent); border-radius:6px;
-  color:var(--claim); font-size:13px; padding:11px 14px;
+  background:color-mix(in srgb,var(--tone) 8%,transparent); border-radius:6px;
+  color:var(--tone); font-size:13px; padding:11px 12px;
 }
+.stake-line svg { stroke-width:2.3; color:var(--text) }
+.stake-line.capture svg { fill:#ffcf70; stroke:#fff0c8; stroke-width:2 }
 .stake-line .coords { grid-column:1/-1; justify-content:start; gap:12px }
 .stake-line .coords span { color:var(--text); font-size:14px; background:none; border:none; padding:0 }
 .defense-strip { text-align:left }

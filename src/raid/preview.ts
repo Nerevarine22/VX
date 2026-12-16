@@ -1,7 +1,7 @@
 import { bracket } from '../duel.ts'
 import type { Game } from '../duel.ts'
 import { creators } from '../map.ts'
-import { avatar, icon, clock, coords, followers, onPhone } from '../ui.ts'
+import { avatar, icon, clock, coords, followers, onPhone, raidMarks, type RaidMark } from '../ui.ts'
 import { tiers, defense } from './defense.ts'
 import { previewRaid } from './state.ts'
 import type { Receipt } from './state.ts'
@@ -9,10 +9,18 @@ import { rooms } from './combat.ts'
 import { strip } from '../defense/screen.ts'
 
 export function raidPanel(game: Game, now: number) {
-  const { defender:id, tier, reason, stakes } = previewRaid(game)
+  const { defender:id, attacker, tier, reason, stakes } = previewRaid(game)
   const c = creators[id]
   const home=game.siegeHome
   const compact=onPhone.matches
+  const line=(key:RaidMark)=>{
+    const mark=raidMarks[key]
+    const owner=creators[key==='capture'?id:attacker]
+    const tiles=key==='capture'?stakes.win:stakes.loss
+    return `<div class="stake-line ${key}" style="--tone:${owner.color}" role="group" aria-label="${mark.label} · ${owner.handle}">
+      ${icon(mark.icon,16)}<strong>${compact?mark.compact:mark.label}</strong><span class="coords">${coords(tiles)}</span>
+    </div>`
+  }
   return `<section class="match raid-preview">
     <div class="panel-title"><h2>${home?'Test your defense':'Castle raid'}</h2>
       <button data-action="help" aria-label="How to play">${icon('CircleHelp',19)}</button></div>
@@ -28,10 +36,7 @@ export function raidPanel(game: Game, now: number) {
     </div>
     ${reason?`<div class="blocked"><h3>${icon('LockKeyhole')} Raid unavailable</h3><p>${reason} Your bracket is ${bracket(0)}.</p>
         <button class="choose-rival" data-action="creators">Choose another rival ${icon('ChevronRight',16)}</button></div>`:
-      `<div class="raid-stakes">
-        <div class="stake-line capture">${icon('Flag',16)}<strong>Capture</strong><span class="coords">${coords(stakes.win)}</span></div>
-        <div class="stake-line risk">${icon('Shield',16)}<strong>At risk</strong><span class="coords">${coords(stakes.loss)}</span></div>
-      </div>
+      `<div class="raid-stakes">${line('capture')}${line('risk')}</div>
       ${strip(game,id,stakes.win,now)}`}
     <div class="raid-actions">
       <button class="primary" data-action="raid-start" ${reason?'disabled':''}>${icon(reason?'LockKeyhole':'Swords',21)}

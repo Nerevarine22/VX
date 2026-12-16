@@ -12,6 +12,7 @@ export const disclosure = 'Demo profiles and brackets · Account ownership unver
 export function header(game: Game) {
   const phone=onPhone.matches
   return `<button class="brand" data-action="home" aria-label="Center map"><img src="/crest.svg" alt="" /> <h1>Timeline Tactics</h1></button>
+    <div id="inspector" hidden></div>
     <div class="player-stats">
       ${phone?'':`<button class="identity" data-action="profile" aria-label="Your profile and XP">${avatar(0)}
         <span>Lv. ${Math.floor(game.xp/1000)+1}</span>${icon('Hexagon',16)} ${count(game.territory,0)}</button>`}
@@ -218,7 +219,7 @@ export function dialogContent(type: DialogType, game: Game, now: number) {
     <p>Open My defense. Choose a room with Change. Use adds a spare card. Swap trades cards with another room. Lock defense saves today’s three choices. Test my defense lets you attack your own castle. Edit tomorrow schedules changes for the next demo day.</p>
     <p>Raid preview lets you attack either castle. When E6 defends, you play as @CrypoTerri and your home tiles are at stake. Demo accounts have no verified owners. Playing or advancing demo time never refreshes paid metrics.</p>
     <h3>${icon('Castle')} Raid the castle</h3>
-    <p>Teal flags mark the three tiles you can take. Rust shields mark the three you can lose. Capitals and one founding hex per creator are protected. The defender can be offline.</p>
+    <p>Land keeps its owner’s color. A dashed gold outline marks the six tiles at stake. Win to capture the three tiles marked with flags. Lose and the other castle takes the three marked with shields. Select a marked tile to see who owns it. Capitals and one founding hex per creator are protected. The defender can be offline.</p>
     <p>${touchScreen.matches ? 'Move with the left stick. Your hero fires automatically. Drag Aim for manual targeting. Tap Dodge to escape attacks. Use the minus button to zoom out.' : 'Move with WASD. Aim and hold the left mouse button to cast. Press Space to dodge.'}</p>
     <p>Avoid marked attacks, clear the waves and walk through the north gate. In the keep, defeat the guards to break the Stag King’s ward.</p>
     <p>${touchScreen.matches ? 'Tap Pause to take a break.' : 'Escape pauses the raid.'} Raids are practice runs. Pause to restart or go back to the map. Play again after any result. The border change is temporary, and reloading ends the run.</p>

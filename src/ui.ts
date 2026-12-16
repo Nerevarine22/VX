@@ -18,6 +18,14 @@ export function icon(name: keyof typeof icons, size = 18) {
   return createElement(icons[name], { width: size, height: size, 'stroke-width': 1.8, 'aria-hidden': 'true' }).outerHTML
 }
 
+// A raid marker describes the outcome for the attacker. The province color
+// always belongs to the current owner, including when testing your own castle.
+export const raidMarks = {
+  capture: { icon:'Flag', label:'Capture on win', compact:'Capture' },
+  risk: { icon:'Shield', label:'Lose on defeat', compact:'At risk' },
+} as const
+export type RaidMark = keyof typeof raidMarks
+
 export function avatar(id: CreatorId) {
   return `<span class="avatar" data-portrait="${creators[id].home}" style="--tone:${creators[id].color};background-position:${sprite(id)}" aria-hidden="true"></span>`
 }

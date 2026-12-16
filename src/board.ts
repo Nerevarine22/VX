@@ -2,7 +2,7 @@ import { byId, cells, count, creators, HEIGHT, PITCH, protectedTiles, WIDTH } fr
 import type { CellId, CreatorId, Cell, Territory } from './map.ts'
 import { challenge, lastResult } from './duel.ts'
 import type { Game, Result, Side } from './duel.ts'
-import { avatar, icon, onPhone, region, sprite } from './ui.ts'
+import { avatar, icon, onPhone, raidMarks, region, sprite, type RaidMark } from './ui.ts'
 import { previewRaid } from './raid/state.ts'
 import type { Receipt } from './raid/state.ts'
 type Award = Pick<Result, 'outcome' | 'opponent' | 'transferred'> & Pick<Receipt,'loadout'>
@@ -13,7 +13,8 @@ const world = region('#world')
 const tiles = region('#tiles')
 const banners = region('#banners')
 const claims = region('#claims')
-const inspector = region('#inspector')
+let inspectTimer = 0
+let inspected: SVGPathElement | null = null
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const position = (x: number, y: number) => `left:${100 * x / WIDTH}%;top:${100 * y / HEIGHT}%`
 const xy = (point: readonly number[]) => point.map(n => n.toFixed(2)).join(' ')
@@ -64,7 +65,7 @@ const defs = `<defs>
   </pattern>
 </defs>`
 
-function highlights(ids: CellId[], award?: Award, capture?: CellId[]) {
+function highlights(ids: CellId[], award: Award | undefined, marks: Map<CellId, RaidMark>) {
   return ids.map((id, i) => {
     const cell = byId[id]
     const path = hex(cell)
@@ -73,8 +74,9 @@ function highlights(ids: CellId[], award?: Award, capture?: CellId[]) {
       return `<g class="transfer" style="--delay:${i*.16}s;--winner:${color}">
         <path class="transfer-core" d="${path}"/><path class="transfer-ring" d="${path}"/></g>`
     }
-    if (capture) return `<g class="raid-tile ${capture.includes(id) ? 'capture' : 'risk'}">
-      <path d="${path}"/><path d="${path}" transform="translate(${cell.x*.08} ${cell.y*.08}) scale(.92)"/>
+    if (marks.has(id)) return `<g class="raid-tile ${marks.get(id)}" data-tile="${id}"
+        transform="translate(${cell.x*.14} ${cell.y*.14}) scale(.86)">
+      <path class="stake-shadow" d="${path}"/><path class="stake-rim" d="${path}"/>
     </g>`
     return `<g class="disputed">
       <path d="${path}" class="underlay"/>
@@ -104,6 +106,12 @@ export function paintMap(game: Game, side: Side, award?: Award) {
   const done = lastResult(game) ?? award
   const ids = done ? done.transferred : game.match ? game.match.stakes[side] : preview.reason ? [] :
     raid ? [...preview.stakes.win,...preview.stakes.loss] : preview.stakes[side]
+  const marks = new Map<CellId, RaidMark>()
+  if (raid && !done && !preview.reason) {
+    for (const id of preview.stakes.win) marks.set(id,'capture')
+    for (const id of preview.stakes.loss) marks.set(id,'risk')
+  }
+  clearInspector()
   world.classList.toggle('raiding',raid)
   const major = (id: number) => id === 0 || id === opponent
   const winner = award && award.outcome !== 'tie' ? victor(award) : -1
@@ -116,10 +124,11 @@ export function paintMap(game: Game, side: Side, award?: Award) {
       <path class="mesh-shadow" d="${grid}"/>
       <path class="mesh-line" d="${grid}"/>
     </g>
-    ${done && !award ? '' : highlights(ids, award, raid ? preview.stakes.win : undefined)}
+    ${done && !award ? '' : highlights(ids, award, marks)}
     <g clip-path="url(#land)">${cells.map(cell => {
       const owner = territory[cell.id]
-      return `<path class="cell" data-cell="${cell.id}" ${owner === undefined ? '' : `data-owner="${owner}"`} d="${hex(cell)}"/>`
+      const mark = marks.get(cell.id)
+      return `<path class="cell" ${mark ? `data-stake="${mark}"` : ''} data-cell="${cell.id}" ${owner === undefined ? '' : `data-owner="${owner}"`} d="${hex(cell)}"/>`
     }).join('')}</g>`
 
   banners.innerHTML = order.map(id => {
@@ -139,16 +148,23 @@ export function paintMap(game: Game, side: Side, award?: Award) {
   }).join('')
   claims.innerHTML = done ? '' : ids.map(key => {
     const cell = byId[key]
-    const gain = preview.stakes.win.includes(key)
-    return `<span class="claim ${raid ? gain ? 'capture' : 'risk' : ''}" style="${position(cell.x, cell.y)}">${icon(raid ? gain ? 'Flag' : 'Shield' : 'Swords', 26)}<b>${key}</b></span>`
+    const mark = marks.get(key)
+    return `<span class="claim ${mark ?? ''}" style="${position(cell.x, cell.y)}">${icon(mark ? raidMarks[mark].icon : 'Swords', 26)}<b>${key}</b></span>`
   }).join('')
-  region('#legend').innerHTML = (raid ? [
-    ['Capture','#88ffdf'],['At risk','#ffa485']
+  const legend = raid ? [
+    ['Your land', creators[game.siegeHome ? opponent : 0].color],
+    ['Enemy land', creators[game.siegeHome ? 0 : opponent].color],
+    ...(marks.size ? [['At stake', '#ffcf70']] : [])
   ] : [
     ['You', creators[0].color], ['Opponent', creators[opponent].color], ['Contested', '#ffbd54'], ['Neutral', '#bbbdb5']
-  ]).map(([label, color]) => `<span style="--tone:${color}">${icon(label === 'Capture' ? 'Flag' : label === 'At risk' ? 'Shield' : label === 'Shielded' ? 'ShieldCheck' : 'Hexagon', 15)}${label}</span>`).join('')
+  ]
+  region('#legend').innerHTML = legend.map(([label, color]) =>
+    `<span style="--tone:${color}" class="${label === 'At stake' ? 'at-stake' : ''}">${icon('Hexagon', 15)}${label}</span>`
+  ).join('')
   world.classList.toggle('north-front', opponent === 2 && ids.includes('D3'))
   world.classList.toggle('west-front', ids.includes('G6'))
+  world.classList.toggle('near-home', raid && ids.includes('F6'))
+  world.classList.toggle('near-rival', raid && ids.includes('I5'))
   focus = opponent === 2 ? { x: 484, y: 399 } : {x: WIDTH/2, y: HEIGHT/2}
   if (award) {
     const result = !award.transferred.length ? 'Borders unchanged' : award.loadout?.attacker ?
@@ -246,6 +262,32 @@ function compassRose() {
   </svg>`
 }
 
+// Keep inspection inside the header, outside the pannable playfield.
+function clearInspector() {
+  if (!inspected) return
+  clearTimeout(inspectTimer)
+  inspected.classList.remove('inspected')
+  inspected = null
+  region('#inspector').hidden = true
+}
+
+function inspectTile(path: SVGPathElement, temporary = false) {
+  if (!temporary && inspected === path) return
+  clearInspector()
+  inspected = path
+  if (temporary) path.classList.add('inspected')
+  const inspector = region('#inspector')
+  const { cell, owner, stake } = path.dataset
+  const creator = owner === undefined ? null : creators[Number(owner) as CreatorId]
+  const mark = stake ? raidMarks[stake as RaidMark] : null
+  const status = mark ? mark.label : protectedTiles.has(cell!) ? 'Protected' : ''
+  inspector.style.setProperty('--tone', creator?.color ?? '#bbbdb5')
+  inspector.innerHTML = `<strong>${icon('Hexagon',15)} ${cell} · ${creator?.handle ?? 'Neutral'}</strong>
+    ${status ? `<span>${icon(mark?.icon ?? 'LockKeyhole',14)} ${status}</span>` : ''}`
+  inspector.hidden = false
+  if (temporary) inspectTimer = window.setTimeout(clearInspector, 2800)
+}
+
 export function initMap(select: (id: CreatorId, castle: boolean) => void) {
   region('#compass').innerHTML = compassRose()
   const tools = region('#map-tools')
@@ -274,28 +316,19 @@ export function initMap(select: (id: CreatorId, castle: boolean) => void) {
   }
   board.addEventListener('pointerdown', e => {
     if (e.button !== 0 || !(e.target as Element).closest('#world')) return
+    clearInspector()
     cancelAnimationFrame(frame)
     const pt: [number, number] = [e.clientX, e.clientY]
     if (!points.size) { dragged = false; initial = pt }
     points.set(e.pointerId, pt)
     if (points.size > 1) dragged = true
   })
-  let tooltipWidth=0, hoverPath:HTMLElement|null=null
   board.addEventListener('pointermove', e => {
-    const path = (e.target as Element).closest<HTMLElement>('[data-cell]')
-    if (e.pointerType === 'mouse' && path && !points.size) {
-      const rect = board.getBoundingClientRect()
-      if (path!==hoverPath || inspector.hidden) {
-        hoverPath=path
-        const id = path.dataset.owner
-        inspector.hidden = false
-        const land = id === undefined ? 'Neutral' : creators[Number(id) as CreatorId].handle
-        inspector.textContent = path.dataset.cell+'  ·  '+land+(protectedTiles.has(path.dataset.cell!) ? ' · Protected':'')
-        tooltipWidth=inspector.offsetWidth
-      }
-      inspector.style.left = Math.min(rect.width - tooltipWidth - 10, e.clientX-rect.left+16) + 'px'
-      inspector.style.top = Math.max(6, e.clientY-rect.top-42) + 'px'
-    } else if (!inspector.hidden) inspector.hidden = true
+    if (e.pointerType === 'mouse' && !points.size) {
+      const path = (e.target as Element).closest<SVGPathElement>('[data-cell]')
+      if (path) inspectTile(path)
+      else clearInspector()
+    }
     if (!points.has(e.pointerId)) return
     const [cx,cy,d] = geometry()
     if (!dragged && Math.hypot(e.clientX-initial[0],e.clientY-initial[1]) < 5) return
@@ -311,7 +344,7 @@ export function initMap(select: (id: CreatorId, castle: boolean) => void) {
       zoomAt(nd/d, nx-rect.left, ny-rect.top, false)
     } else updateCamera()
   })
-  board.addEventListener('pointerleave', () => { inspector.hidden = true })
+  board.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') clearInspector() })
   const release = (e: PointerEvent) => {
     points.delete(e.pointerId)
     if (!points.size) board.classList.remove('dragging')
@@ -320,16 +353,19 @@ export function initMap(select: (id: CreatorId, castle: boolean) => void) {
   window.addEventListener('pointercancel', release)
   board.addEventListener('wheel', e => {
     e.preventDefault()
-    inspector.hidden = true
+    clearInspector()
     const rect = board.getBoundingClientRect()
     zoomAt(Math.exp(-Math.min(200, Math.max(-200, e.deltaY))*.00165), e.clientX-rect.left, e.clientY-rect.top, false)
   }, {passive:false})
   board.addEventListener('click', e => {
     if ((dragged && e.detail) || e.detail > 1) return
-    const node = (e.target as Element).closest<HTMLElement>('[data-owner],[data-cell]')
+    const target = e.target as Element
+    const marked = target.closest<SVGPathElement>('[data-stake]')
+    if (marked) return inspectTile(marked, true)
+    const node = target.closest<HTMLElement>('[data-owner],[data-cell]')
     if (node?.dataset.owner) select(Number(node.dataset.owner) as CreatorId, !!node.dataset.castle || creators[Number(node.dataset.owner) as CreatorId].home === node.dataset.cell)
     else if (node?.dataset.cell) notify(`${node.dataset.cell} · Neutral land`)
-    inspector.hidden = true
+    clearInspector()
   })
   new ResizeObserver(() => centerMap(false)).observe(board)
 }

@@ -36,6 +36,8 @@
 .clean .mesh, .clean #banners { opacity: 0; visibility: hidden }
 .cell { fill: transparent; transition: fill .14s; stroke: transparent }
 .cell[data-owner] { cursor: pointer }
+.cell[data-stake] { -webkit-tap-highlight-color:transparent }
+.cell.inspected { stroke:#fff; stroke-width:2px; vector-effect:non-scaling-stroke }
 @media (hover: hover) {
   .cell:hover { fill: #faffff22; stroke: #ffffffe0; stroke-width: 2 }
 }
@@ -149,7 +151,7 @@
 }
 #map-tools, #legend { position: absolute; bottom: 22px; display: flex }
 #map-tools { right: 20px; align-items: center; flex-direction: column; gap: 9px }
-#map-tools > *, #legend, #inspector, #notice {
+#map-tools > *, #legend, #notice {
   background: #10191bed;
   box-shadow: 0 2px 9px #04090d55, inset 0 0 0 1px #eef4e608;
   border-radius: 7px;
@@ -168,10 +170,28 @@
 #legend { left: 22px; gap: 20px; padding: 12px 16px; align-items: center; pointer-events: none }
 #legend span { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 530 }
 #legend svg { color: var(--tone); fill: color-mix(in srgb,var(--tone) 36%,transparent); stroke-width: 2.4 }
-#legend span:last-child svg { fill: transparent }
-#inspector, #notice { z-index: 3; position: absolute; padding: 8px 12px; pointer-events: none; font-size: 12px; font-weight: 570; white-space: nowrap }
-#inspector { animation: tooltip .35s both }
-@keyframes tooltip { 0%,70% { opacity: 0 } 100% { opacity: 1 } }
+#world:not(.raiding) ~ #legend span:last-child svg { fill: transparent }
+#notice { z-index: 3; position: absolute; padding: 8px 12px; pointer-events: none; font-size: 12px; font-weight: 570; white-space: nowrap }
+#inspector:not([hidden]) {
+  display:flex; align-items:center; gap:12px; white-space:nowrap;
+  font-size:13px; line-height:1.35; color:var(--text); pointer-events:none;
+}
+#inspector strong,#inspector span { display:flex; align-items:center; gap:6px }
+#inspector strong svg { color:var(--tone); fill:color-mix(in srgb,var(--tone) 38%,transparent) }
+#inspector span { color:#e4dbc8; border-left:1px solid var(--line); padding-left:12px; font-size:12px }
+@media (max-width:1020px) {
+  #inspector:not([hidden]) { flex-direction:column; align-items:start; gap:2px; font-size:12px }
+  #inspector span { border:0; padding-left:0; font-size:11px }
+}
+@media (max-width:820px), (max-width:1100px) and (orientation:portrait), (max-width:1100px) and (max-height:540px) {
+  #masthead:has(#inspector:not([hidden])) .brand { display:none }
+  #inspector:not([hidden]) { margin-right:auto }
+}
+@media (max-width:380px) {
+  #inspector:not([hidden]) { font-size:11px }
+  #inspector strong,#inspector span { gap:4px }
+  #inspector svg { width:12px }
+}
 #notice { top: 18px; left: 50%; transform: translate(-50%, -8px); opacity: 0; transition: .25s; padding: 12px 18px; font-size: 14px }
 #notice.show { opacity: 1; transform: translate(-50%,0) }
 .transfer-core { fill: #fcb44d; stroke: #ffdc81; stroke-width: 3; animation: capture 1.45s var(--delay) both }
@@ -244,7 +264,7 @@
   #world.far:not(.tiny) .capital.major .land-count { display: none }
 }
 @media (min-width: 821px) and (max-width: 960px) {
-  #legend span:last-child { display: none }
+  #world:not(.raiding) ~ #legend span:last-child { display: none }
   #legend { gap: 9px }
 }
 @media (max-width: 520px) and (max-height: 740px) {

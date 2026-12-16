@@ -80,7 +80,8 @@
   .raid-preview .switch-mode { min-height:34px }
   .raiding .claim svg { width:15px }
   .raiding .claim b { font-size:10px }
-  .raiding .raid-tile path+path { stroke-width:1.65px }
+  .raiding .raid-tile .stake-shadow { stroke-width:2.8px }
+  .raiding .raid-tile .stake-rim { stroke-width:1.5px; stroke-dasharray:3 3.5 }
   .raiding .capital .castle-pin { width:18px; height:18px; right:2px }
   .raiding .capital .castle-pin svg { width:11px }
   #board:has(.raiding) #legend { display:none }
@@ -116,7 +117,7 @@
     .stake-line .coords { gap:4px }
   }
   @container (width < 348px) {
-    .raid-preview .stake-line>svg { display:none }
-    .stake-line .coords { gap:5px }
+    .raid-preview .stake-line>svg { width:12px }
+    .stake-line .coords { gap:3px }
   }
 }
