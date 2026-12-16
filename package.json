@@ -1,0 +1,26 @@
+{
+  "name": "timeline-tactics",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "metrics:daily": "node server/daily.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "test:defense": "node tests/defense-browser.mjs",
+    "test:raid": "node tests/raid-browser.mjs && node tests/raid-loss.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/cinzel": "^5.2.0",
+    "@fontsource-variable/inter": "^5.2.0",
+    "lucide": "^0.552.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.55.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.2"
+  }
+}

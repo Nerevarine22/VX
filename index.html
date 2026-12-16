@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#13191b" />
+    <meta name="description" content="Raid a neighboring castle or play a 24-hour duel for three border hexes in Timeline Tactics. Offline demo with fictional profiles and metrics." />
+    <link rel="icon" href="/crest.svg" />
+    <link rel="preload" href="/terrain.webp" as="image" />
+    <title>Timeline Tactics</title>
+  </head>
+  <body>
+    <header id="masthead"></header>
+    <main>
+      <section id="board" aria-label="Territory map">
+        <div id="world">
+          <img class="terrain" src="/terrain.webp" alt="" draggable="false" />
+          <svg id="tiles" viewBox="0 0 1536 1024" preserveAspectRatio="none" aria-label="Hexagonal territories"></svg>
+          <div id="banners"></div>
+          <div id="claims"></div>
+        </div>
+        <div class="map-shade"></div>
+        <div id="compass" aria-hidden="true"></div>
+        <div id="legend"></div>
+        <div id="map-tools"></div>
+        <div id="inspector" hidden></div>
+        <div id="notice" role="status"></div>
+      </section>
+      <aside id="duel" aria-label="Castle and duel panel">
+        <button id="grip" aria-label="Collapse duel panel" aria-expanded="true"></button>
+        <div id="arena"></div>
+      </aside>
+    </main>
+    <section id="battle" aria-label="Castle raid" hidden></section>
+    <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+    <dialog id="fortress" aria-label="Castle Defense"></dialog>
+    <div id="storage" role="alert" hidden>Local saving is unavailable in this browser.</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

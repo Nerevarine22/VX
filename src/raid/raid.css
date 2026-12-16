@@ -1,0 +1,109 @@
+.keep { position: relative }
+.castle-pin {
+  position: absolute; right: 4%; top: 22%; width: 26px; height: 26px; border-radius: 50%;
+  color: #eee8d9; background: #172022; border: 1px solid var(--tone); box-shadow: 0 2px 5px #000b;
+  display: grid; place-items: center;
+}
+.capital.minor .castle-pin, .far .castle-pin { width: 21px; height: 21px; right: 0% }
+.capital.minor .castle-pin svg, .far .castle-pin svg { width: 13px }
+.castle-pin.eligible, .capital:hover .castle-pin { color: #101b1b; background: var(--tone); border-color: #f7edda }
+.castle-pin.protected { color: #152127; background: #cddfea; border-color: #edf6f9 }
+.capture { --claim: #89ffe1; --under: #095a50 }
+.risk { --claim: #ffab8e; --under: #893725 }
+.raid-tile path { vector-effect: non-scaling-stroke; stroke-linejoin: round }
+.raid-tile path:first-child { stroke: #121719; stroke-width: 5px; fill: var(--under); fill-opacity: .85 }
+.raid-tile path + path { stroke: var(--claim); stroke-width: 2.5px; fill: var(--claim); fill-opacity: .12 }
+.raiding .claim { filter: drop-shadow(0 2px 2px #071112ad); color: #fff9ed }
+.raiding .claim svg { color: var(--claim); fill: color-mix(in srgb, var(--claim) 24%, transparent); width: clamp(15px, calc(var(--tile)*.34),30px) }
+.raiding .claim b { font-size: clamp(11px, calc(var(--tile)*.215),18px) }
+.raiding.west-front .capital[data-owner="0"] { translate: 0 calc(var(--tile)*.26) }
+.raiding .capital .keep { margin-bottom: 2px }
+.capital[data-castle="J6"] .keep { translate: calc(var(--tile)*-.7) 0 }
+.capital[data-castle="D10"] .keep { translate: calc(var(--tile)*-.36) 0 }
+.raiding.north-front .capital[data-owner="0"] { translate: 0 calc(var(--tile)*.21) }
+.raid-preview { gap: clamp(9px,1.65cqh,24px) }
+.raid-preview .defender {
+  display: flex; flex-direction: column; position: relative; text-align: left;
+  overflow: hidden; border-radius: 7px; border: 1px solid #434b4b;
+  background: #111719; flex-shrink: 0;
+}
+.raid-preview .defender:hover { border-color: var(--rival) }
+.defender-art {
+  display: block; width: 100%; height: clamp(56px,10.5cqh,132px);
+  background: var(--gate-art) center 1% / 119% auto;
+  box-shadow: inset 0 -15px 25px -14px #080c0f;
+  border-bottom: 1px solid #474843;
+}
+.defender-id { display: flex; gap: 14px; padding: 10px 16px 13px; align-items: center; width: 100% }
+.defender-id .avatar { --size: clamp(51px,7.8cqh,74px); margin-top: -27px; z-index: 1 }
+.defender-id strong, .defender-id small, .garrison strong, .garrison .section-title > span, .stake-line,
+.raid-stakes .section-title > span, .input-guide, .duel-menu, .raid-card p, .receipt div { display: flex; align-items: center; gap: 8px }
+.defender-id strong { font-size: clamp(15px,4.3cqw,18px); letter-spacing: -.02em; justify-content: space-between }
+.defender-id > span:last-child { flex: 1 }
+.defender-id small, .garrison small, .cooldown p, .raid-stakes .section-title > span { color: var(--muted); font-size: clamp(11px,3.18cqw,13px); margin-top: 4px }
+.garrison { text-align: left; padding: 2px 0 }
+.garrison strong { font-size: 15px }
+.garrison strong svg, .garrison .section-title > span { color: var(--sea) }
+.garrison .section-title > span { font-size: 12px; gap: 3px; font-weight: 550 }
+.garrison:hover strong { color: var(--sea) }
+.garrison small { display: block; margin-top: 7px; line-height: 1.45 }
+.raid-stakes .section-title > span { margin: 0; gap: 5px }
+.raid-stakes .section-title { margin-bottom: clamp(6px,1.35cqh,18px) }
+.stake-line { gap: 10px; padding: clamp(4px,.85cqh,10px) 0; font-size: 13px }
+.stake-line > svg { color: var(--claim) }
+.stake-line .coords { margin-left: auto; gap: 6px }
+.stake-line .coords span { font-size: 12px; font-weight: 660; color: var(--claim); padding: 4px 8px; background: color-mix(in srgb,var(--claim) 8%,transparent); border: 1px solid color-mix(in srgb,var(--claim) 22%,transparent); border-radius: 5px }
+.input-guide { color: var(--muted); justify-content: center; gap: 6px; font-size: clamp(10.5px,2.85cqw,13px); margin: 0 0 10px }
+.switch-mode { margin: clamp(11px,1.9cqh,24px) auto 0; color: #c6cecb; font-weight: 510; font-size: 13px }
+.raid-actions .primary:disabled { color: #b3bfbe; background: #2b3637; border-color: #455453; box-shadow: none }
+.raid-demo .scenario { gap: 10px }
+.raid-demo .scenario button { font-size: 11.5px; padding: 0 3px }
+.cooldown { padding: 16px 15px; border-radius: 6px; background: #192a30; border: 1px solid #425961 }
+.cooldown h3, .cooldown b { color: #bcdcef; font-variant-numeric: tabular-nums }
+.cooldown p, .raid-preview .blocked p { margin-top: 7px; line-height: 1.5 }
+.duel-menu { justify-content: space-between }
+.duel-menu .subtle { color: var(--sea) }
+@container (height < 705px) {
+  .defender-art { height: 56px }
+  .defender-id { padding-block: 8px }
+  .raid-stakes { padding-top: 12px }
+  .raid-preview .stake-line { padding-block: 4px }
+  .raid-preview .blocked { padding: 9px }
+  .raid-preview .garrison small { margin-top: 4px }
+  .cooldown { padding: 10px 14px }
+}
+@media (max-width:820px), (max-width:1100px) and (orientation:portrait), (max-width:1100px) and (max-height:540px) {
+  .raid-preview { min-height: 308px; gap: 8px }
+  .raid-preview .defender { border: none; background: none; overflow: visible }
+  .defender-art { display: none }
+  .defender-id { padding: 2px 3px; gap: 12px }
+  .defender-id .avatar { --size: 36px; margin: 0 }
+  .defender-id strong, .garrison strong { font-size: 13px }
+  .defender-id small { margin-top: 3px; font-size: 11px }
+  .garrison small { display: none }
+  .raid-stakes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 8px }
+  .raid-stakes .section-title { margin: 0; grid-column: span 2 }
+  .stake-line { font-size: 11px; gap: 5px; flex-wrap: wrap }
+  .stake-line svg { width: 15px }
+  .stake-line .coords { gap: 5px; width: 100%; justify-content: start }
+  .stake-line .coords span { font-size: 11px; padding: 2px 7px }
+  .input-guide { font-size: 11px; margin-bottom: 7px }
+  .switch-mode { margin-top: 8px; padding: 3px }
+  .duel-menu .subtle { margin-right: 5px }
+  #duel.collapsed .duel-menu { display: flex }
+  .raid-preview .primary:disabled { height: 32px; font-size: 13px }
+  .raid-preview .primary:disabled svg { width: 16px }
+  .raid-demo .scenario button { font-size: 10.5px }
+  .raiding .claim svg { width: 15px }
+  .raiding .claim b { font-size: 10px }
+  .raiding .raid-tile path + path { stroke-width: 1.65px }
+  .raiding .capital .castle-pin { width: 18px; height: 18px; right: 2px }
+  .raiding .capital .castle-pin svg { width: 11px }
+  #board:has(.raiding) #legend span:nth-child(2) { display: flex }
+}
+@media (max-width:820px) and (max-height:799px) and (orientation:portrait) {
+  .raid-preview { min-height:274px; gap:5px }
+  .raid-preview .primary:disabled { display:none }
+  .raid-preview .subtle { margin-top:2px }
+  .raid-preview .input-guide { margin-bottom:2px }
+}

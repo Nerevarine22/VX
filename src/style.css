@@ -1,0 +1,152 @@
+@import './board.css';
+@import './panel.css';
+@import './dialogs.css';
+
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: Cinzel;
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('@fontsource-variable/cinzel/files/cinzel-latin-wght-normal.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: dark;
+  font-family: Inter, system-ui, sans-serif;
+  background: #101617;
+  color: #f2efe4;
+  --title: Cinzel, Georgia, serif;
+  --text: #f2efe4;
+  --muted: #b1bab9;
+  --dim: #98a4a4;
+  --sea: #77d8c6;
+  --rust: #f5987d;
+  --line: #354042;
+  --header: clamp(68px, 8.4vh, 82px);
+  --sidebar: clamp(354px, 27.3vw, 438px);
+  --padding: clamp(22px, 1.85vw, 33px);
+  -webkit-font-smoothing: antialiased;
+  font-synthesis: none;
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, p { margin: 0 }
+body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden }
+button, input { font: inherit; color: inherit }
+button {
+  background: transparent;
+  cursor: pointer;
+  border: none;
+  padding: 0;
+  transition: color .16s, background-color .16s, border-color .16s, opacity .16s, transform .16s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid #a2eee2; outline-offset: 2px }
+button:disabled { cursor: default }
+button:active:not(:disabled):not(.capital) { transform: translateY(1px) }
+button svg { pointer-events: none }
+strong, b { font-weight: 650 }
+svg { flex-shrink: 0; display: block }
+h1, h2 { font: 650 24px/1.22 var(--title); letter-spacing: .015em }
+h3 { font-size: 15px; font-weight: 620; letter-spacing: -.018em }
+.avatar {
+  background: #1c2626 url('/portraits.webp') no-repeat;
+  background-size: 300% 200%;
+  display: block;
+  height: var(--size,40px);
+  width: var(--size,40px);
+  flex: none;
+  border-radius: 100%;
+  box-shadow: 0 0 0 2px #12191b, 0 0 0 3px var(--tone);
+}
+.avatar[data-portrait="E6"], .avatar[data-portrait="J6"] { background-size:cover; image-rendering:auto }
+.avatar[data-portrait="E6"] { background-image:var(--portrait-E6,url('/avatars/fabriziodegeno.jpg')) }
+.avatar[data-portrait="J6"] { background-image:var(--portrait-J6,url('/avatars/CrypoTerri.jpg')) }
+#masthead {
+  background: #12181a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 0 clamp(22px,2.1vw,40px);
+  height: var(--header);
+  border-bottom: 1px solid #4b5453;
+  z-index: 5;
+  flex-shrink: 0;
+  box-shadow: 0 2px 12px #0004;
+}
+.brand, nav, nav button, .identity, .player-stats, .xp-line, .total { display: flex; align-items: center }
+.brand { gap: 13px; flex-shrink: 0 }
+.brand img { width: 40px }
+.brand h1 { font-size: clamp(21px,1.86vw,31px); font-weight: 670; letter-spacing: .025em; padding-top: 3px }
+nav { gap: clamp(24px,2.6vw,46px); height: 100% }
+nav button { height: 100%; gap: 9px; font-size: 14px; font-weight: 520; position: relative; color: #bfc5c2; white-space: nowrap }
+nav button.current { color: var(--sea) }
+nav button.current:after { content: ''; position: absolute; bottom: -1px; left: -4px; right: -4px; height: 3px; background: var(--sea) }
+nav button:hover { color: var(--text) }
+.identity { gap: 14px; text-align: left; --size: 39px }
+.identity strong { font-size: 14px; letter-spacing: -.018em; line-height: 1.3; display: block }
+.identity:hover strong { color: var(--sea) }
+.xp-line { gap: 9px; white-space: nowrap; color: var(--sea); font-size: 11px; margin-top: 5px; font-weight: 600 }
+.xp-line span:last-child { color: var(--muted); font-size: 10.5px; font-weight: 460 }
+.xp-track { width: clamp(50px,4.6vw,88px); height: 4px; background: #374143; border-radius: 2px; overflow: hidden }
+.xp-track i { display: block; background: var(--sea); height: 100% }
+.total { color: #c9cfca; font-size: 13px; gap: 5px; border-right: 1px solid var(--line); padding-right: clamp(16px,1.65vw,32px); margin-right: clamp(20px,1.9vw,36px); height: 34px }
+.total svg { color: var(--sea); fill: #23514d; margin-right: 4px }
+.total b { color: var(--text); font-size: 17px }
+main { display: flex; flex: 1; min-height: 0 }
+#storage { background: #602e26; position: fixed; z-index: 20; bottom: 0; left: 0; padding: 8px; font-size: 13px }
+@media (max-width: 1160px) {
+  #masthead { gap: 16px; padding-inline: 18px }
+  nav { gap: 21px }
+  nav button { font-size: 13px; gap: 6px }
+  .total { display: none }
+  .brand { gap: 10px }
+  .brand img { width: 35px }
+}
+@media (max-width: 945px) {
+  .identity .xp-line { gap: 5px }
+  .identity .xp-track { width: 37px }
+  .identity .xp-line span:last-child { font-size: 9px }
+  nav { gap: 14px }
+  nav button { font-size: 12px }
+  .identity { --size: 32px; gap: 10px }
+}
+@media (max-width: 820px), (max-width: 1100px) and (orientation: portrait), (max-width: 1100px) and (max-height: 540px) {
+  :root { --header: 56px; --padding: 18px }
+  #masthead { gap: 13px; padding: 0 16px }
+  .brand { gap: 8px; margin-right: auto }
+  .brand h1 { font-size: clamp(16px,4.65vw,22px) }
+  .brand img { width: 29px }
+  nav { gap: 5px }
+  nav button { justify-content: center; width: 36px; height: 40px }
+  nav button.current, nav button span, .identity > span:last-child { display: none }
+  .identity { --size: 30px }
+  main { flex-direction: column }
+}
+@media (max-width: 370px) {
+  #masthead { gap: 7px; padding-inline: 11px }
+  .brand { gap: 6px }
+  nav { gap: 0 }
+  nav button { width: 32px }
+}
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 1100px) {
+  :root { --header: 46px }
+  .brand h1 { font-size: 19px }
+  .brand img { width: 26px }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-delay: 0s !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

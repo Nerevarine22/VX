@@ -1,0 +1,7 @@
+.env*
+data/
+tests/
+screenshots/
+test-results/
+*.sqlite*
+*.log

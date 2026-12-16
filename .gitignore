@@ -1,0 +1,11 @@
+node_modules/
+dist/
+test-results/
+*.log
+.env*
+!.env.example
+data/
+*.sqlite*
+.vercel/
+screenshots/local/
+screenshots/boss-fight.png

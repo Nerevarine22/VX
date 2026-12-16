@@ -1,0 +1,279 @@
+/* Four paintings share an atlas. All numbers, assignments and tier badges are live HTML. */
+.Reach { --art-x:0%; --art-y:0%; --ink:#84e5d1 }
+.Conversation { --art-x:100%; --art-y:0%; --ink:#ffad83 }
+.Signal { --art-x:0%; --art-y:100%; --ink:#dfb9ff }
+.Momentum { --art-x:100%; --art-y:100%; --ink:#a6ceff }
+.card-art:before, .mini-card {
+  background: url('/defenses.webp') var(--art-x) var(--art-y) / 201% 201% no-repeat;
+}
+.mini-card { display:block; width:43px; height:36px; flex:none; border:1px solid #ffffff47; border-radius:4px }
+#fortress {
+  max-width:none; width:min(1090px,96vw); max-height:96dvh; padding:0;
+  border:1px solid #757562; background:#141b1d; border-radius:11px; color:var(--text);
+  scrollbar-width:thin; scrollbar-color:#506063 #151c1e; box-shadow:0 22px 75px #040608b0;
+  overscroll-behavior:contain; font-size:13px;
+}
+#fortress[open] { animation:appear .18s ease-out }
+#fortress::backdrop { background:#050a0fbc; backdrop-filter:blur(5px) }
+.fortress-frame { --pad:clamp(18px,2.1vw,32px); --space:clamp(15px,2.3dvh,26px) }
+.fortress-head,.fortress-head h2,.castle-tabs,.castle-tabs button,.def-close,.source-info,.def-secondary,.deck-head,.card-count,.rank,.equipped,.front-head,.def-slot,.def-footer,.def-day,.day-tabs,.phase-effect { display:flex; align-items:center }
+.fortress-head {
+  justify-content:space-between; padding:var(--space) var(--pad); gap:18px; position:relative; isolation:isolate;
+  border-bottom:1px solid #595648; background:#101617;
+}
+.fortress-head:before {
+  content:''; position:absolute; inset:0; z-index:-1; opacity:.5;
+  background:var(--gate-art) no-repeat center 5% / 75% auto; mask-image:linear-gradient(90deg,transparent 18%,black 46%,transparent 81%);
+}
+.fortress-head h2 { font-size:clamp(22px,2.1vw,30px); gap:12px }
+.fortress-head h2 svg { color:var(--sea) }
+.fortress-head p { color:#bdc5c2; margin-top:6px; font-size:12px }
+.castle-tabs { gap:8px; margin-left:auto }
+.castle-tabs button { --size:32px; background:#101719eb; border:1px solid #435053; gap:11px; padding:11px 15px; font-size:13px; border-radius:6px; font-weight:620; text-align:left }
+.castle-tabs small { display:block; color:var(--muted); margin-top:4px; font-weight:450; font-size:11px }
+.castle-tabs button[aria-pressed=true] { background:#183230f5; border-color:var(--sea); color:#a6f6e7 }
+.def-close { justify-content:center; height:35px; width:35px; border-radius:50%; color:#cccfca; border:1px solid #434f4c }
+.source-info { justify-content:space-between; gap:14px; flex-wrap:wrap; padding:14px var(--pad); background:#192224; border-bottom:1px solid #364142 }
+.source-info small, .source-info p, .source-info span { font-size:12px }
+.def-meta > div { color:#c0cac8; font-size:12px; display:flex; align-items:center; gap:10px }
+.def-meta em { color:var(--rust); font-style:normal }
+.def-meta p { margin-top:7px; color:#e0e5df }
+.source { display:inline-flex; gap:6px; align-items:center; font-weight:650; color:var(--sea) }
+.source:before { content:''; border-radius:50%; width:7px; height:7px; background:currentColor }
+.source.Mock { color:#c3bbeb }
+.source.Cached { color:#a9cae9 }
+.coverage-toggle { color:var(--text); text-align:left }
+.coverage-toggle small { display:flex; gap:4px; align-items:center; margin-top:7px; color:var(--sea) }
+.refresh-group { text-align:center; display:flex; flex-direction:column; align-items:center }
+.refresh-group small { font-size:10.5px; margin-top:6px; color:var(--muted) }
+.coverage-detail { flex:0 0 100%; display:grid; gap:6px; color:#bdc8c6; border-top:1px solid var(--line); padding-top:10px }
+.coverage-detail strong { color:var(--text) }
+.def-secondary { gap:8px; color:#e2e8e3; border:1px solid #53605e; background:#242f31; font-weight:550; border-radius:5px; padding:9px 14px; font-size:12px; justify-content:center; white-space:nowrap }
+.def-secondary:disabled { color:#a5b0ae; border-color:#424e4e }
+.def-secondary:hover:not(:disabled), .def-close:hover, .castle-tabs button:hover:not(:disabled) { border-color:var(--sea); color:var(--sea) }
+.armory { padding:var(--space) var(--pad) calc(var(--space) + 4px) }
+.deck-head, .front-head { margin-bottom:14px; gap:15px }
+.deck-head h3,.front-head h3 { font:650 19px/1.2 var(--title) }
+.deck-head span { color:var(--muted); font-size:12px; margin-left:auto }
+.card-row, .slot-row { display:grid; grid-template-columns:repeat(4,1fr); gap:clamp(11px,1.2vw,18px) }
+.def-card {
+  border:1px solid color-mix(in srgb,var(--ink) 43%,#1b1e21); border-radius:8px; background:#192124;
+  text-align:left; overflow:hidden; position:relative; display:flex; flex-direction:column; min-width:0;
+  transition:transform .18s ease,border-color .18s ease;
+}
+.def-card:hover:enabled { transform:translateY(-3px); border-color:var(--ink) }
+.def-card[aria-pressed=true],.def-slot[aria-pressed=true] { outline:2px solid var(--ink); outline-offset:3px; border-color:var(--ink) }
+.card-art { width:100%; height:clamp(104px,16.9dvh,165px); position:relative; display:block; overflow:hidden; border-bottom:1px solid #ffffff32 }
+.card-art:before { content:''; position:absolute; width:100%; aspect-ratio:1.5; height:auto; min-height:100%; top:50%; transform:translateY(-50%); left:0 }
+.rank { position:absolute; top:9px; right:9px; background:#0c1116e8; border:1px solid #dce6da59; border-radius:4px; padding:5px 8px; color:#f0ecdf; font-size:11px; font-weight:650; gap:5px }
+.rank i { background:#475150; width:6px; height:6px; transform:rotate(45deg) }
+.rank i.lit { background:var(--ink) }
+.rank i:last-child { margin-right:4px }
+.card-info { width:100%; display:grid; padding:14px 16px; gap:8px; flex:1 }
+.card-info strong { font:650 clamp(15px,1.26vw,19px)/1.15 var(--title); color:var(--ink) }
+.card-count { gap:6px; font-size:12px; color:#bec8c6 }
+.card-count b { color:var(--text); font-size:17px; font-variant-numeric:tabular-nums }
+.card-effect { font-size:13px; color:#f0f0e8; font-weight:540 }
+.card-cuts { color:#aab6b4; font-size:11px }
+.equipped { width:100%; padding:9px; justify-content:center; gap:6px; border-top:1px solid #ffffff1c; color:var(--ink); font-size:12px; font-weight:580; background:color-mix(in srgb,var(--ink) 6%,#121718) }
+.front-head { margin-top:calc(4px + var(--space)); min-height:30px }
+.def-day { font-size:12px; color:var(--muted); gap:5px }
+.day-tabs { gap:6px; margin-left:auto; border:1px solid var(--line); border-radius:5px; padding:3px; font-size:12px }
+.day-tabs button { padding:5px 10px; color:var(--muted) }
+.day-tabs button[aria-pressed=true] { background:#2d4242; color:var(--sea); border-radius:3px }
+.slot-row { grid-template-columns:repeat(3,1fr) }
+.def-slot {
+  display:flex; gap:14px; padding:13px 16px; color:var(--text); background:#1a2326; border:1px solid #465252; text-align:left;
+  border-radius:6px; position:relative; overflow:hidden; min-height:82px; isolation:isolate;
+}
+.def-slot:before { content:''; position:absolute; inset:0; z-index:-1; opacity:.52; background:var(--gate-art) center 4% / cover; mask-image:linear-gradient(90deg,transparent 15%,#0003 42%,black) }
+.def-slot:nth-child(2):before { background-image:var(--hall-art); background-position:center 22% }
+.def-slot:nth-child(3):before { background-image:var(--keep-art); background-position:center 8% }
+.def-slot:hover:enabled,.targeting .def-slot { border-color:var(--sea) }
+.targeting .def-slot { border-style:dashed }
+.hex-stamp { --shape:polygon(50% 0,98% 25%,98% 75%,50% 100%,2% 75%,2% 25%); display:grid; color:var(--ink); place-items:center; width:46px; height:51px; background:var(--ink); clip-path:var(--shape); position:relative; isolation:isolate; font-size:15px; font-weight:730 }
+.hex-stamp:before { content:''; inset:2px; background:color-mix(in srgb,var(--ink) 13%,#0a1519); position:absolute; clip-path:var(--shape); z-index:-1 }
+.def-slot small { font-weight:560; font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:#e1e5db }
+.def-slot strong { display:block; margin-top:5px; font-size:15px; color:var(--ink); text-shadow:0 2px 4px #04090c }
+.def-slot b { font-size:11px; margin-left:3px; padding:2px 4px; background:#0d1518a6; border-radius:3px }
+.def-slot svg { margin-left:auto; filter:drop-shadow(0 1px 4px black) }
+.def-slot:disabled svg { display:none }
+.def-footer { justify-content:space-between; gap:24px; padding:17px var(--pad); background:#101617; border-top:1px solid #434d4d }
+.def-footer .primary { width:auto; min-width:195px; height:44px; padding:0 20px; font-size:15px }
+.def-status { color:#c6d0cb; font-size:12px; line-height:1.5; flex:1 }
+.defense-strip { display:block; text-align:left; padding-block:8px; border-block:1px solid var(--line) }
+.defense-strip strong,.defense-strip small,.strip-slots,.strip-slots > span { display:flex; align-items:center; gap:5px }
+.defense-strip strong { font-size:13px; color:var(--text) }
+.defense-strip small { font-size:11px; color:var(--sea) }
+.defense-strip:hover strong { color:var(--sea) }
+.strip-slots { margin-top:9px; justify-content:space-between }
+.strip-slots small { color:#c4cbca; margin-top:3px; font-size:10px }
+.strip-slots b { color:var(--ink); font-size:11px }
+.strip-slots .mini-card { width:clamp(24px,8.5cqw,38px); height:clamp(25px,8.5cqw,38px) }
+#phase-bonus { position:absolute; right:2vw; top:calc(2.5dvh + 76px); pointer-events:none }
+.phase-effect { padding:7px 12px 7px 8px; background:#101719ec; border:1px solid #81807494; border-radius:6px; gap:10px }
+.phase-effect strong { display:block; font-size:13px; color:var(--ink) }
+.phase-effect small { display:block; margin-top:4px; font-size:12px }
+.phase-effect .mini-card { width:52px; height:39px; border-color:var(--ink) }
+.raid-preview { gap:clamp(6px,1.05cqh,16px) }
+.raid-preview .raid-stakes { padding-top:8px }
+.raid-preview .defender-art { height:clamp(42px,8.1cqh,92px) }
+.raid-preview .raid-stakes .section-title { margin-bottom:5px }
+.raid-preview .stake-line { padding-block:4px }
+.raid-preview .input-guide { margin-bottom:7px }
+.raid-preview .switch-mode { margin-top:10px }
+@container (height < 755px) {
+  .raid-preview .defender-art,.raid-preview .garrison small {display:none}
+  .raid-preview .defender-id .avatar { --size:38px; margin:0 }
+  .raid-preview .defender-id { padding:10px }
+  .raid-preview .stake-line {padding-block:2px}
+}
+@media (min-width:821px) and (max-width:1250px) {
+  nav button[data-action="home"] span, nav button[data-action="history"] span { display:none }
+  nav { gap:18px }
+}
+@media (max-height:800px) {
+  .fortress-frame { --space:14px }
+  .card-art {height:116px}
+  .card-info { padding:10px 13px; gap:5px }
+  .def-slot { min-height:66px; padding:8px 14px }
+  .def-footer,.source-info { padding-block:11px }
+  .front-head, .deck-head { margin-bottom:9px }
+  .front-head { margin-top:12px }
+}
+@media (max-width:950px) {
+  .def-slot {padding:9px;gap:8px}
+  .def-slot svg {display:none}
+  .castle-tabs button {font-size:11px; padding:10px}
+  .card-info {padding:10px;gap:6px}
+  .fortress-frame {--pad:16px}
+  .defense-strip .mini-card {display:none}
+}
+@media (max-width:820px), (max-width:1100px) and (orientation:portrait), (max-width:1100px) and (max-height:540px) {
+  #masthead {gap:7px;padding-inline:12px}
+  #masthead nav { gap:0 }
+  #masthead nav button { width:31px }
+  .raid-preview .defender-id { padding:2px }
+  .raid-preview .defender-id .avatar { --size:31px }
+  .raid-preview { min-height:344px; gap:6px }
+  .raid-preview .defense-strip {padding-block:5px}
+  .raid-preview .defense-strip .mini-card { display:none }
+  .strip-slots { margin-top:4px }
+  .strip-slots >span >span { display:flex; align-items:center; gap:4px }
+  .strip-slots small { margin-top:0 }
+  .raid-preview .primary:disabled { display:none }
+  .raid-preview .raid-stakes {padding-top:6px;gap:3px}
+  .raid-preview .stake-line {padding-block:1px}
+  .raid-preview .input-guide {margin:0}
+  .raid-preview .switch-mode {margin-top:4px}
+  .raid-preview .primary:enabled { margin-top:5px }
+  .raid-preview:has(.primary:enabled) { min-height:392px }
+  .raid-preview:has(.primary:disabled) { min-height:322px }
+  .raid-preview .garrison small {display:none}
+}
+@media (max-width:760px) {
+  #fortress {width:min(98vw,590px); max-height:98dvh}
+  .fortress-frame {--pad:14px;--space:14px}
+  .fortress-head,.source-info,.deck-head,.front-head,.def-footer { flex-wrap:wrap; gap:10px }
+  .fortress-head p { margin-top:3px; font-size:11px }
+  .castle-tabs { order:3; width:100%; overflow-x:auto; padding-bottom:3px }
+  .castle-tabs button {flex:1; --size:26px; padding:9px; gap:7px; font-size:11px}
+  .castle-tabs small { margin-top:1px }
+  .source-info { padding-block:10px }
+  .def-meta {width:100%}
+  .def-meta p,.def-meta >div { font-size:11px }
+  .def-meta p { line-height:1.45 }
+  .refresh-group small {font-size:10px}
+  .def-secondary { padding:7px 10px; font-size:11px }
+  .deck-head span {margin-left:0; font-size:11px; line-height:1.4}
+  .deck-head h3,.front-head h3 {font-size:16px}
+  .card-row {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .card-art {height:clamp(74px,23vw,120px)}
+  .rank {font-size:10px;padding:3px;right:4px;top:4px}
+  .rank i {display:none}
+  .card-info {padding:8px;gap:5px}
+  .card-info strong {font-size:14px}
+  .card-count,.card-effect { font-size:11px }
+  .card-cuts { font-size:10px }
+  .card-count b { font-size:14px }
+  .equipped { font-size:11px; padding:6px }
+  .day-tabs {margin-left:0}
+  .slot-row {grid-template-columns:1fr; gap:7px}
+  .def-slot {min-height:55px; padding:6px 12px;gap:12px}
+  .def-slot svg { display:block }
+  .def-slot .hex-stamp {width:37px;height:41px;font-size:13px}
+  .def-slot strong {font-size:14px;margin-top:3px}
+  .def-footer { position:sticky;bottom:0; z-index:2; padding-block:9px }
+  .def-status { order:-1;flex-basis:100%;font-size:11px }
+  .def-footer .primary { min-width:0; flex:1; font-size:13px; padding-inline:6px;height:36px }
+  #phase-bonus {top:calc(50% + 39vw + 5px);right:12px}
+  .phase-effect { padding:5px 8px }
+  .phase-effect .mini-card {display:none}
+  .phase-effect strong,.phase-effect small {font-size:10px;margin:0}
+}
+@media (max-width:376px) {
+  #masthead nav button {width:25px}
+  #masthead .brand h1 {font-size:15px}
+  #masthead .brand img {width:23px}
+  .card-info strong {font-size:12px}
+  .strip-slots small {font-size:9px}
+  .strip-slots b {font-size:10px}
+}
+@media (max-width:760px) and (max-height:1080px) {
+  .fortress-frame {--pad:12px;--space:10px}
+  .fortress-head { gap:7px; padding-block:9px }
+  .fortress-head h2 { font-size:18px;gap:6px }
+  .fortress-head h2 svg {width:20px}
+  .fortress-head p {font-size:10px;margin:0}
+  .castle-tabs { padding-bottom:0; gap:6px }
+  .castle-tabs button {padding:6px 9px;font-size:10px;--size:22px}
+  .castle-tabs small { font-size:10px }
+  .source-info {gap:6px;padding-block:8px}
+  .source-info small,.source-info span,.source-info p {font-size:10.5px}
+  .source-info .refresh-group small {font-size:9.5px;margin-top:4px}
+  .source-info .def-meta p {margin-top:3px}
+  .source-info .def-secondary {padding:5px 9px}
+  .coverage-toggle small {margin-top:4px}
+  .deck-head {gap:4px;margin-bottom:8px}
+  .deck-head span {font-size:10.5px}
+  .card-art {height:clamp(52px,8.3dvh,98px)}
+  .card-info {padding:6px 8px;gap:3px}
+  .card-cuts {font-size:9.5px}
+  .card-count,.card-effect {font-size:10.5px}
+  .card-count svg {width:13px}
+  .equipped {padding:4px;font-size:10.5px}
+  .front-head {margin:7px 0 5px; gap:6px; min-height:24px}
+  .def-day {font-size:10.5px}
+  .day-tabs {padding:1px;gap:3px; margin-left:auto}
+  .day-tabs button {padding:4px 7px;font-size:10.5px}
+  .front-head:has(.day-tabs) .def-day {display:none}
+  .slot-row {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .def-slot {flex-direction:column; padding:7px 0;gap:3px;text-align:center}
+  .def-slot:before {mask-image:linear-gradient(0deg,transparent 20%,black);background-size:auto 170%}
+  .def-slot .hex-stamp {width:31px;height:34px;font-size:11px}
+  .def-slot svg {display:none}
+  .def-slot small {font-size:9.5px;letter-spacing:0}
+  .def-slot strong {font-size:10.5px}
+  .def-slot b {font-size:9.5px;padding:1px;margin:0}
+  .def-footer {gap:6px;padding-block:7px}
+  .def-footer .def-status {font-size:10.5px}
+  .def-footer .primary {height:33px;font-size:12px}
+}
+@media (max-width:820px) {
+  .raid-preview:has(.primary:disabled) { min-height:306px; gap:5px }
+  #arena:has(.raid-preview) #demo { padding-block:9px 8px; gap:7px }
+  .raid-preview .defender-id strong,.raid-preview .defender-id small {line-height:1.15}
+}
+@media (max-width:1050px) {
+  #phase-bonus { top:calc(2.5dvh + 65px) }
+  .phase-effect {padding:6px 8px; gap:7px}
+  .phase-effect strong {font-size:11px}
+  .phase-effect small {font-size:10px}
+  .phase-effect .mini-card {width:39px;height:30px}
+}
+@media (max-aspect-ratio:1/1) {
+  #phase-bonus {top:auto; bottom:max(116px,calc(50% + 39vw + 17px));right:2vw}
+}
+@media (max-width:610px) {
+  #phase-bonus {left:12px; right:auto; bottom:9px}
+}

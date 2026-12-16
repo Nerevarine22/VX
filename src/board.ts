@@ -1,0 +1,319 @@
+import { byId, cells, count, creators, HEIGHT, PITCH, protectedTiles, WIDTH } from './map.ts'
+import type { CellId, CreatorId, Cell, Territory } from './map.ts'
+import { challenge, lastResult } from './duel.ts'
+import type { Game, Result, Side } from './duel.ts'
+import { avatar, icon, onPhone, region, sprite } from './ui.ts'
+import { previewRaid, remainingShield } from './raid/state.ts'
+import type { Receipt } from './raid/state.ts'
+type Award = Pick<Result, 'outcome' | 'opponent' | 'transferred'> & Pick<Receipt,'loadout'>
+const victor = (a:Award)=>a.outcome==='win' ? a.loadout?.attacker ?? 0 : a.loadout?.defender ?? a.opponent
+
+const board = region('#board')
+const world = region('#world')
+const tiles = region('#tiles')
+const banners = region('#banners')
+const claims = region('#claims')
+const inspector = region('#inspector')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const position = (x: number, y: number) => `left:${100 * x / WIDTH}%;top:${100 * y / HEIGHT}%`
+const xy = (point: readonly number[]) => point.map(n => n.toFixed(2)).join(' ')
+const hex = (cell: Cell) => `M${cell.corners.map(xy).join('L')}Z`
+const coastline = 'M45 0L84 63 142 135 83 180 205 275 94 357 167 480 118 565 233 721 172 855 288 1024H1536V0Z'
+
+// Only exterior edges receive the heavy region stroke. The terrain remains a
+// separate image underneath the grid, so neither labels nor ownership are baked in.
+function province(territory: Territory, owner: CreatorId, selected: boolean, animate: boolean) {
+  const { color, fill } = creators[owner]
+  const owned = cells.filter(c => territory[c.id] === owner)
+  const shape = owned.map(hex).join('')
+  let outline = ''
+  for (const cell of owned) {
+    cell.neighbors.forEach((neighbor, i) => {
+      if (territory[neighbor] !== owner) {
+        outline += `M${xy(cell.corners[i])}L${xy(cell.corners[(i+1)%6])}`
+      }
+    })
+  }
+  return `<g class="province ${selected ? 'major' : 'minor'} ${animate ? 'conquered' : ''}" style="--tone:${color}">
+    <clipPath id="inside-${owner}"><path d="${shape}"/></clipPath>
+    <path fill="${fill}" class="wash" d="${shape}"/>
+    <g clip-path="url(#inside-${owner})" fill="none" stroke-linecap="round">
+      <path stroke="${fill}" stroke-opacity=".35" stroke-width="21" d="${outline}"/>
+      <path stroke="${color}" stroke-opacity=".15" stroke-width="11" d="${outline}"/>
+    </g>
+    <path class="edge-shadow" d="${outline}"/>
+    <path class="edge" d="${outline}"/>
+  </g>`
+}
+
+function mesh(territory: Territory) {
+  let grid = ''
+  for (const c of cells) {
+    for (let i = 0; i < 3; i++) {
+      if (territory[c.id] === territory[c.neighbors[i]]) {
+        grid += `M${xy(c.corners[i])}L${xy(c.corners[i+1])}`
+      }
+    }
+  }
+  return grid
+}
+const defs = `<defs>
+  <clipPath id="land"><path d="${coastline}"/></clipPath>
+  <pattern id="hatch" patternUnits="userSpaceOnUse" width="11" height="11" patternTransform="rotate(35)">
+    <path d="M0 0V11" stroke="#ffd17b" stroke-width="3" opacity=".34"/>
+  </pattern>
+</defs>`
+
+function highlights(ids: CellId[], award?: Award, capture?: CellId[]) {
+  return ids.map((id, i) => {
+    const cell = byId[id]
+    const path = hex(cell)
+    if (award) {
+      const color = creators[victor(award)].color
+      return `<g class="transfer" style="--delay:${i*.16}s;--winner:${color}">
+        <path class="transfer-core" d="${path}"/><path class="transfer-ring" d="${path}"/></g>`
+    }
+    if (capture) return `<g class="raid-tile ${capture.includes(id) ? 'capture' : 'risk'}">
+      <path d="${path}"/><path d="${path}" transform="translate(${cell.x*.08} ${cell.y*.08}) scale(.92)"/>
+    </g>`
+    return `<g class="disputed">
+      <path d="${path}" class="underlay"/>
+      <path d="${path}" fill="url(#hatch)"/>
+      <path d="${path}" class="rim"/>
+      <path d="${path}" class="inset" transform="translate(${cell.x*.095} ${cell.y*.095}) scale(.905)"/>
+    </g>`
+  }).join('')
+}
+
+const capitals = [[488, 520], [1036, 520], [400, 204], [1184, 230], [428, 794], [1152, 799]]
+let focus = {x: WIDTH/2, y: HEIGHT/2}
+let noticeTimer = 0
+export function notify(message: string) {
+  const notice = region('#notice')
+  clearTimeout(noticeTimer)
+  notice.textContent = message
+  notice.classList.add('show')
+  noticeTimer = window.setTimeout(() => notice.classList.remove('show'), 2300)
+}
+
+export function paintMap(game: Game, side: Side, award?: Award) {
+  if (!award) region('#notice').classList.remove('show')
+  const { territory, opponent } = game
+  const raid = game.mode === 'raid' && !game.match
+  const preview = raid ? previewRaid(game,Date.now()) : challenge(territory, opponent)
+  const done = lastResult(game) ?? award
+  const ids = done ? done.transferred : game.match ? game.match.stakes[side] : preview.reason ? [] :
+    raid ? [...preview.stakes.win,...preview.stakes.loss] : preview.stakes[side]
+  world.classList.toggle('raiding',raid)
+  const major = (id: number) => id === 0 || id === opponent
+  const winner = award && award.outcome !== 'tie' ? victor(award) : -1
+  const grid = mesh(territory)
+  // Selected provinces render above their quieter neighbors.
+  const order = [1, 2, 3, 4, 5].filter(id => id !== opponent).concat([opponent, 0]) as CreatorId[]
+  tiles.innerHTML = `${defs}
+    ${order.map(id => province(territory, id, major(id), id === winner)).join('')}
+    <g clip-path="url(#land)" class="mesh" fill="none">
+      <path class="mesh-shadow" d="${grid}"/>
+      <path class="mesh-line" d="${grid}"/>
+    </g>
+    ${done && !award ? '' : highlights(ids, award, raid ? preview.stakes.win : undefined)}
+    <g clip-path="url(#land)">${cells.map(cell => {
+      const owner = territory[cell.id]
+      return `<path class="cell" data-cell="${cell.id}" ${owner === undefined ? '' : `data-owner="${owner}"`} d="${hex(cell)}"/>`
+    }).join('')}</g>`
+
+  banners.innerHTML = order.map(id => {
+    const c = creators[id]
+    const [x, y] = capitals[id]
+    const n = count(territory, id)
+    const shield = remainingShield(game,id,Date.now()) > 0
+    const canRaid = id && !shield && !challenge(territory,id).reason
+    const badge = shield ? 'ShieldCheck' : id === 0 ? 'Crown' : canRaid ? 'Castle' : 'LockKeyhole'
+    const description = `${c.handle}, ${n} hexes · ${c.home} · ${!id ? 'Your capital' : shield ? 'Castle shielded' : 'Preview castle raid'}`
+    const near = ids.some(key => Math.abs(byId[key].x - x) < 158 && Math.abs(byId[key].y - y - 52) < 82)
+    return `<button class="capital ${major(id) ? 'major' : 'minor'} ${near ? 'near' : ''}"
+      data-owner="${id}" data-castle="${c.home}" aria-label="${description}" title="${description}" style="--tone:${c.color};${position(x, y)}">
+      <span class="keep" style="background-position:${sprite(id)}"><i class="castle-pin ${shield ? 'protected' : canRaid ? 'eligible' : ''}">${icon(badge,16)}</i></span>
+      <span class="banner">${avatar(id)}<span class="handle">${c.handle}</span>
+        <span class="land-count">${icon('Hexagon', 14)}${n}</span>
+      </span></button>`
+  }).join('')
+  claims.innerHTML = done ? '' : ids.map(key => {
+    const cell = byId[key]
+    const gain = preview.stakes.win.includes(key)
+    return `<span class="claim ${raid ? gain ? 'capture' : 'risk' : ''}" style="${position(cell.x, cell.y)}">${icon(raid ? gain ? 'Flag' : 'Shield' : 'Swords', 26)}<b>${key}</b></span>`
+  }).join('')
+  region('#legend').innerHTML = (raid ? [
+    ['Capture','#88ffdf'],['At risk','#ffa485'],['Shielded','#d3dadb']
+  ] : [
+    ['You', creators[0].color], ['Opponent', creators[opponent].color], ['Contested', '#ffbd54'], ['Neutral', '#bbbdb5']
+  ]).map(([label, color]) => `<span style="--tone:${color}">${icon(label === 'Capture' ? 'Flag' : label === 'At risk' ? 'Shield' : label === 'Shielded' ? 'ShieldCheck' : 'Hexagon', 15)}${label}</span>`).join('')
+  world.classList.toggle('north-front', opponent === 2 && ids.includes('D3'))
+  world.classList.toggle('west-front', ids.includes('G6'))
+  focus = opponent === 2 ? { x: 484, y: 399 } : {x: WIDTH/2, y: HEIGHT/2}
+  if (award) notify(!award.transferred.length ? 'Borders unchanged' : award.loadout?.attacker ?
+    creators[victor(award)].handle+' · +3 hexes' : award.outcome === 'win' ? 'Victory · +3 hexes' : 'Defeat · −3 hexes')
+  if (award || !cameraReady) centerMap(false)
+  else updateCamera()
+}
+
+interface Camera { x: number; y: number; zoom: number }
+let camera: Camera = {x: 0, y: 0, zoom: 1}
+let cameraReady = false
+let frame = 0
+let w = 0, h = 0, baseW = 0, baseH = 0
+
+function updateCamera() {
+  const W = baseW*camera.zoom, H = baseH*camera.zoom
+  camera.x = Math.max(w-W, Math.min(0, camera.x))
+  camera.y = Math.max(h-H, Math.min(0, camera.y))
+  world.style.width = W + 'px'
+  world.style.height = H + 'px'
+  world.style.transform = `translate3d(${Math.round(camera.x)}px,${Math.round(camera.y)}px,0)`
+  world.style.setProperty('--tile', Math.min(W/WIDTH,H/HEIGHT) * PITCH + 'px')
+  world.classList.toggle('far', W < 905 || w < 780)
+  world.classList.toggle('tiny', W < 554)
+  for (const node of banners.children) {
+    const el = node as HTMLElement
+    const id = Number(el.dataset.owner)
+    const [x, y] = capitals[id]
+    const anchorX = x*W/WIDTH + camera.x
+    const anchorY = y*H/HEIGHT + camera.y
+    const margin = W < 554 ? 24 : el.classList.contains('minor') ? 80 : id === 0 ? 66 : 52
+    el.classList.toggle('offscreen', anchorX < margin || anchorX > w-margin || anchorY < 35 || anchorY > h-55)
+  }
+  region('[data-camera="in"]').toggleAttribute('disabled', camera.zoom >= 3.5)
+  region('[data-camera="out"]').toggleAttribute('disabled', camera.zoom <= 1.001)
+}
+
+function moveTo(target: Camera, smooth = true) {
+  cancelAnimationFrame(frame)
+  if (!smooth || reduced.matches) {
+    camera = target
+    return updateCamera()
+  }
+  const start = performance.now()
+  const from = {...camera}
+  const run = (now: number) => {
+    const f = 1 - (1 - Math.min(1, (now-start) / 235)) ** 3
+    camera = {
+      x: from.x + (target.x - from.x)*f,
+      y: from.y + (target.y - from.y)*f,
+      zoom: from.zoom + (target.zoom - from.zoom)*f,
+    }
+    updateCamera()
+    if (f < 1) frame = requestAnimationFrame(run)
+  }
+  frame = requestAnimationFrame(run)
+}
+
+export function centerMap(smooth = true) {
+  w = board.clientWidth
+  h = board.clientHeight
+  baseW = Math.max(w, h*(onPhone.matches ? 1.32 : 1.23))
+  baseH = Math.max(h, Math.min(w*.575,h*3))
+  const zoom = onPhone.matches && w < 660 ? Math.max(1.02, w * 1.73 / baseW) : 1.042
+  const target = onPhone.matches || w < 760 ? focus : {x: WIDTH/2, y: HEIGHT/2}
+  const labelSpace = w < 520 && target.x === WIDTH/2 ? 8 : 0
+  const lift = h < 245 && w < 520 ? 13 : 0
+  moveTo({x: w/2 - baseW*zoom*target.x/WIDTH + labelSpace, y: h/2 - baseH*zoom*target.y/HEIGHT - lift, zoom}, smooth)
+  cameraReady = true
+}
+
+const limit = (zoom: number) => Math.min(3.5, Math.max(1, zoom))
+function zoomAt(factor: number, x: number, y: number, smooth = true) {
+  const zoom = limit(camera.zoom * factor)
+  const ratio = zoom / camera.zoom
+  moveTo({ x: x - (x-camera.x) * ratio, y: y - (y-camera.y) * ratio, zoom }, smooth)
+}
+
+function compassRose() {
+  return `<svg viewBox="-46 -60 92 108" fill="none" stroke="currentColor" stroke-width=".9">
+    <text y="-44" text-anchor="middle" fill="currentColor" stroke="none" font-size="14">N</text>
+    <circle r="29"/><circle r="25" stroke-width=".6"/>
+    ${Array.from({length:32}, (_,i) => `<path transform="rotate(${11.25*i})" d="M0 -26v${i%2 ? -2 : -5}"/>`).join('')}
+    ${[45,135,225,315,0,90,180,270].map((angle, i) => `<g transform="rotate(${angle}) scale(${i<4?.64:1})"><path fill="#142024" d="M-7 0L0 -40 7 0Z"/><path fill="currentColor" d="M-7 0L0 -40V0Z"/></g>`).join('')}
+    <circle fill="#182024" r="5"/><circle fill="currentColor" r="2"/>
+  </svg>`
+}
+
+export function initMap(select: (id: CreatorId, castle: boolean) => void) {
+  region('#compass').innerHTML = compassRose()
+  const tools = region('#map-tools')
+  tools.innerHTML = `
+    <button data-camera="grid" aria-label="Toggle grid and labels" aria-pressed="true" title="Toggle grid and labels">${icon('Layers', 20)}</button>
+    <div>
+      <button data-camera="in" aria-label="Zoom in" title="Zoom in">${icon('Plus', 21)}</button>
+      <button data-camera="out" aria-label="Zoom out" title="Zoom out">${icon('Minus', 21)}</button>
+    </div>
+    <button data-camera="center" aria-label="Recenter map" title="Recenter map">${icon('Crosshair', 20)}</button>`
+  tools.addEventListener('click', e => {
+    const target = (e.target as Element).closest('button')
+    switch (target?.dataset.camera) {
+      case 'in': zoomAt(1.28, w/2, h/2); break
+      case 'out': zoomAt(1/1.28, w/2, h/2); break
+      case 'grid': target.setAttribute('aria-pressed', String(!world.classList.toggle('clean'))); break
+      case 'center': centerMap(); break
+    }
+  })
+  const points = new Map<number, [number, number]>()
+  let initial: [number, number] = [0,0]
+  let dragged = false
+  const geometry = () => {
+    const [a, b] = [...points.values()]
+    return b ? [(a[0]+b[0])/2, (a[1]+b[1])/2, Math.hypot(a[0]-b[0], a[1]-b[1])] : [a[0], a[1], 0]
+  }
+  board.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !(e.target as Element).closest('#world')) return
+    cancelAnimationFrame(frame)
+    const pt: [number, number] = [e.clientX, e.clientY]
+    if (!points.size) { dragged = false; initial = pt }
+    points.set(e.pointerId, pt)
+    if (points.size > 1) dragged = true
+  })
+  board.addEventListener('pointermove', e => {
+    const rect = board.getBoundingClientRect()
+    const path = (e.target as Element).closest<HTMLElement>('[data-cell]')
+    if (e.pointerType === 'mouse' && path && !points.size) {
+      const id = path.dataset.owner
+      inspector.hidden = false
+      inspector.textContent = `${path.dataset.cell}  ·  ${id === undefined ? 'Neutral' : creators[Number(id) as CreatorId].handle}`
+      if (protectedTiles.has(path.dataset.cell!)) inspector.textContent += ' · Protected'
+      inspector.style.left = Math.min(rect.width - inspector.offsetWidth - 10, e.clientX-rect.left+16) + 'px'
+      inspector.style.top = Math.max(6, e.clientY-rect.top-42) + 'px'
+    } else inspector.hidden = true
+    if (!points.has(e.pointerId)) return
+    const [cx,cy,d] = geometry()
+    if (!dragged && Math.hypot(e.clientX-initial[0],e.clientY-initial[1]) < 5) return
+    dragged = true
+    board.setPointerCapture(e.pointerId)
+    board.classList.add('dragging')
+    points.set(e.pointerId, [e.clientX,e.clientY])
+    const [nx,ny,nd] = geometry()
+    camera.x += nx-cx
+    camera.y += ny-cy
+    if (d && nd) zoomAt(nd/d, nx-rect.left, ny-rect.top, false)
+    else updateCamera()
+  })
+  board.addEventListener('pointerleave', () => { inspector.hidden = true })
+  const release = (e: PointerEvent) => {
+    points.delete(e.pointerId)
+    if (!points.size) board.classList.remove('dragging')
+  }
+  window.addEventListener('pointerup', release)
+  window.addEventListener('pointercancel', release)
+  board.addEventListener('wheel', e => {
+    e.preventDefault()
+    inspector.hidden = true
+    const rect = board.getBoundingClientRect()
+    zoomAt(Math.exp(-Math.min(200, Math.max(-200, e.deltaY))*.00165), e.clientX-rect.left, e.clientY-rect.top, false)
+  }, {passive:false})
+  board.addEventListener('click', e => {
+    if ((dragged && e.detail) || e.detail > 1) return
+    const node = (e.target as Element).closest<HTMLElement>('[data-owner],[data-cell]')
+    if (node?.dataset.owner) select(Number(node.dataset.owner) as CreatorId, !!node.dataset.castle || creators[Number(node.dataset.owner) as CreatorId].home === node.dataset.cell)
+    else if (node?.dataset.cell) notify(`${node.dataset.cell} · Neutral land`)
+    inspector.hidden = true
+  })
+  new ResizeObserver(() => centerMap(false)).observe(board)
+}
