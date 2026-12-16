@@ -11,7 +11,7 @@ try {
 } catch { /* In-memory invites still work in private browsing. */ }
 if (/^#invite=[\w-]{43}$/.test(location.hash)) {
   token=location.hash.slice(8)
-  history.replaceState(null,'',location.pathname+'?world')
+  history.replaceState(null,'',location.pathname+location.search)
 }
 export const invited=()=>Boolean(token)
 export function setInvite(value:string) {

@@ -15,7 +15,7 @@
     "test:world": "node tests/world-browser.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:vercel": "npm run build && node server/build-vercel.mjs",
+    "build:vercel": "tsc --noEmit && node server/build-vercel.mjs",
     "db:import": "node server/import.mjs",
     "preview": "vite preview",
     "metrics:daily": "node server/daily.mjs",

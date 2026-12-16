@@ -1,7 +1,6 @@
 import { build } from 'vite'
 
-// Test distribution on the Worker itself. The regular Vercel build remains
-// opt-in via VITE_WORLD_URL and otherwise keeps the current practice game.
+// Serve the same map from workers.dev and keep existing private links valid.
 process.env.VITE_WORLD_URL='self'
 process.env.VITE_WORLD_REGION='frontier'
 await build({build:{outDir:'.wrangler/world-site',emptyOutDir:true}})

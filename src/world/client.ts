@@ -150,7 +150,13 @@ function leave() {
   redraw()
 }
 async function join(value?:string) {
-  if (value!==undefined) setInvite(value.trim())
+  if (value!==undefined) {
+    // Accept a private link copied from the launcher as well as a bare invite.
+    // Never make a request to an address supplied in the form.
+    const code=value.trim().match(/^(?:https:\/\/[^#\s]+#invite=)?([\w-]{43})$/)?.[1]
+    if (!code) throw Error('Paste the private castle link or code.')
+    setInvite(code)
+  }
   const data=await command('session')
   seat=data.seat!
   update(data)

@@ -40,7 +40,7 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,draft?:Car
       ${import.meta.env.VITE_LOCAL_SEATS?`<div class="seat-picker"><h3>Choose a local castle</h3>
         ${[0,1].map(id=>`<button data-action="seat" data-seat="${id}">${icon('Castle',17)} Play as ${creators[id].handle}</button>`).join('')}</div>`:
       `<form id="world-join"><label for="invite">Have a castle invite?</label>
-        <div><input id="invite" type="password" name="invite" autocomplete="off" required placeholder="Private code"><button type="submit">Join</button></div>
+        <div><input id="invite" type="password" name="invite" autocomplete="off" required placeholder="Private link or code"><button type="submit">Join</button></div>
       </form>`}
       <p class="fine-print">Test world · Demo identities · Two playable castles</p>`
   }

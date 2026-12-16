@@ -3,15 +3,16 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import QRCode from 'qrcode'
 import { creators } from '../src/map.ts'
+import { appOrigin, workerOrigin } from './hosts.mjs'
 
-const origin=new URL(process.argv[2])
-if (origin.protocol!=='https:' || origin.origin!==process.argv[2] || !origin.hostname.endsWith('.workers.dev')) throw Error('Use the exact test Worker origin, no trailing slash.')
+const origin=process.argv[2]??appOrigin
+if (![appOrigin,workerOrigin].includes(origin)) throw Error('Only the configured game origins accept invitations.')
 const tokens=JSON.parse(readFileSync('data/world-invites.json','utf8'))
 if(tokens.length!==2 || tokens.some(t=>!/^[\w-]{43}$/.test(t))) throw Error('Check invitations')
 let cards=''
 for(const seat of [0,1]){
   const c=creators[seat]
-  const link=origin.origin+'/?world#invite='+tokens[seat]
+  const link=origin+'/#invite='+tokens[seat]
   const qr=await QRCode.toDataURL(link,{width:264,margin:4,errorCorrectionLevel:'M'})
   cards+=`<section style="--tone:${c.color}"><h2>${c.handle}</h2>
     <img width="222" height="222" src="${qr}" alt="Private invite QR for castle ${c.home}">

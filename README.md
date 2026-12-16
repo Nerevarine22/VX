@@ -4,7 +4,7 @@ A Vite and TypeScript territory game that runs locally or on Vercel. Castle Defe
 
 ## Shared world
 
-See [World setup and operations](WORLD.md) for the two-seat Neon, Cloudflare Worker and Durable Objects build. Run `npm run world:local` for a persistent local test world, then open [the shared frontier](http://127.0.0.1:4175/?world) in two tabs and choose different castles. The Vercel and practice instructions below continue to describe the original demo.
+Open [Timeline Tactics](https://vx-ruddy.vercel.app/) to watch the shared frontier. Use a private castle link to play E6 or J6. [Practice](https://vx-ruddy.vercel.app/?practice) has unlimited local raids and the demo duel. See [World setup and operations](WORLD.md) for access, deployment and local testing.
 
 ## Run
 
@@ -26,26 +26,13 @@ npm run preview -- --host 127.0.0.1 --port 4174 --strictPort
 
 The E6 and J6 portraits are public X profile images, initially cached via Unavatar for [@fabriziodegeno](https://x.com/fabriziodegeno) and [@CrypoTerri](https://x.com/CrypoTerri). The other castles keep their original painted portraits. During a metrics refresh, the server checks the approved author’s profile image in the same response and can cache a changed image from the X media CDN in the active database. The separate image download has no API credentials. Missing or failed pictures retain the local fallback. The browser only displays local assets or embedded data.
 
-## Deploy to Vercel with Neon
+## Deploy the shared map to Vercel
 
-[Import Nerevarine22/VX in Vercel](https://vercel.com/new/import?s=https%3A%2F%2Fgithub.com%2FNerevarine22%2FVX). Use the root directory and `main`. Keep the repository build settings. The first deploy works with mock metrics and bundled portraits. No provider call occurs during a deploy.
+Vercel builds `main` using `npm run build:vercel`. The [Build Output API](https://vercel.com/docs/build-output-api/primitives) package in `.vercel/output` contains the static app. The browser connects directly to the configured Cloudflare Worker over HTTPS and WebSockets. The Worker owns the Neon connection and the single daily metrics job. Keep provider credentials, connection strings and the private launcher off Vercel.
 
-1. In Vercel **Storage**, create or select a [Neon Postgres database](https://neon.com/docs/guides/vercel-managed-integration). Choose **Connect to Project** for VX, select **Production**, and leave the variable prefix blank. Check for the pooled `DATABASE_URL` in the project's environment settings. Use a database role that can create tables.
-2. To reuse the existing local SQLite snapshots and spent request budget, add this same `DATABASE_URL` to your ignored `.env.local` on the machine holding `data/tactics.sqlite`. Preserve the existing key. Run `npm run db:import` once from the repo before enabling the daily job. This is optional for a new game. The command creates missing tables, inserts only approved accounts’ snapshots, attempts and cached portraits, and skips duplicates. No TwitterAPI.io calls. Restart local Vite after changing database settings.
-3. In Vercel **Settings → Environment Variables**, add `TWITTERAPI_IO_KEY` and a separate random `CRON_SECRET` for **Production**. Use sensitive values and keep them out of Git and client variables. Setting these with `DATABASE_URL` enables **up to two paid provider requests per day**. Leave the secrets unset for a read-only deployment. Generate a fresh secret on Windows with the command below and paste it into the Vercel field.
-4. **Redeploy** the production branch after adding or changing variables. Open **My defense** and check **X metrics** on both accounts. Imported or refreshed data is labeled **Cached** with its observation time. With no saved data the page uses **Mock**. The first refresh or import creates the tables automatically.
+The two public origins are in [hosts.mjs](world-server/hosts.mjs). For a domain change, update the exact `APP_ORIGIN` in [wrangler.jsonc](wrangler.jsonc) and deploy the Worker before sharing new links. Regenerate the private launcher using `node world-server/invites.mjs`. Existing workers.dev invitations still use the same map. Vercel preview hostnames do not have access by default.
 
-```powershell
-node -p "require('node:crypto').randomBytes(32).toString('hex')" | Set-Clipboard
-```
-
-The [Vercel cron job](https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs) requests `/api/refresh` daily at **17:00 UTC**. [Hobby timing](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing) can vary within the hour. The job requires a matching bearer token of at least 16 characters. It accepts no account or URL input. A public visit, an unauthenticated request, or a database failure cannot trigger a paid call. To fill an empty database before the scheduled run, use `npm run metrics:daily` locally **only after configuring the same DATABASE_URL**. This spends the same daily allowance. For the best chance of a valid baseline tomorrow, refresh near 17:00 UTC.
-
-**Storage and limits.** PostgreSQL stores page snapshots, cached portraits and the UTC attempt ledger. With the same database configured locally and in production, the development button, CLI and cron share one budget. The reservation commits before network access. A transaction lock and a unique handle/day key protect overlapping runs. Failed or interrupted attempts consume budget. Without `DATABASE_URL` the local tools use an independent SQLite ledger, so avoid refreshing separately with the same provider key. PostgreSQL connection errors never switch paid operations to SQLite. Duel progress and defense settings stay in localStorage per browser and origin. Practice raids run in memory. A local save will not appear on a new hostname.
-
-**Build.** `npm run build:vercel` builds the existing Vite client and packages the [Vercel Build Output API](https://vercel.com/docs/build-output-api) files in `.vercel/output`. Do not override the output directory with `dist`. The static CDN serves the artwork, scripts and styles. A read-only Node function at `/` embeds the newest summaries and portraits in the page. Vercel may cache the page for 120 seconds. There are no browser API calls to load metrics. On missing or unavailable storage it serves the playable mock game. `npm run build` alone still produces the standalone static demo in `dist`.
-
-## Castle Defense
+## Castle Defense in practice mode
 
 Open **My defense** in the top bar or tap your own castle, E6. To change the practice opponent, choose **Enemy defenses** on the raid preview. The [server list](server/provider.mjs) maps @fabriziodegeno to E6 and @CrypoTerri to J6. J6 retains the original second creator’s internal ID, color, territory and demo bracket. The local player stays @fabriziodegeno.
 
@@ -144,7 +131,7 @@ A practice raid uses a separate in-memory board. The current attempt, room check
 ## Files
 
 - [Provider](server/provider.mjs) applies the account allowlist and filters posts. [Local SQLite](server/collector.mjs) and [PostgreSQL](server/postgres.mjs) store snapshots and reserve attempts.
-- [Vercel handlers](server/hosted.mjs) separate game reads from scheduled refreshes. The [importer](server/import.mjs) copies existing SQLite history.
+- [The Worker](world-server/worker.ts) separates game reads from scheduled refreshes. The [importer](server/import.mjs) copies existing SQLite history.
 - [Map model](src/map.ts) defines hex adjacency, seed ownership and border selection.
 - [Defense scoring](src/raid/defense.ts) defines seeded profiles and peer medians.
 - [Raid state](src/raid/state.ts) handles migration, entry, room checkpoints and practice settlement.
