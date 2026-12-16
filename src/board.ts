@@ -1,4 +1,5 @@
-import { byId, cells, count, creators, HEIGHT, PITCH, protectedTiles, WIDTH } from './map.ts'
+import { byId, cells as practiceCells, creators as practiceCreators, realms as creators, HEIGHT as practiceHeight,
+  PITCH, worldProtectedTiles as protectedTiles, WIDTH as practiceWidth, worldCells, worldHeight, worldWidth } from './map.ts'
 import type { CellId, CreatorId, Cell, Territory } from './map.ts'
 import { challenge, lastResult } from './duel.ts'
 import type { Game, Result, Side } from './duel.ts'
@@ -8,6 +9,8 @@ import type { Receipt } from './raid/state.ts'
 type Award = Pick<Result, 'outcome' | 'opponent' | 'transferred'> & Pick<Receipt,'loadout'> & { winner?:CreatorId }
 const victor = (a:Award)=>a.winner ?? (a.outcome==='win' ? a.loadout?.attacker ?? 0 : a.loadout?.defender ?? a.opponent)
 
+let expanded=false
+let cells=practiceCells, WIDTH=practiceWidth, HEIGHT=practiceHeight
 const board = region('#board')
 const world = region('#world')
 const tiles = region('#tiles')
@@ -58,8 +61,8 @@ function mesh(territory: Territory) {
   }
   return grid
 }
-const defs = `<defs>
-  <clipPath id="land"><path d="${coastline}"/></clipPath>
+const defs = () => `<defs>
+  <clipPath id="land"><path d="${expanded ? 'M150 0L140 550 206 940 146 1350 198 1710 141 2160 190 2700H4200V0Z' : coastline}"/></clipPath>
   <pattern id="hatch" patternUnits="userSpaceOnUse" width="11" height="11" patternTransform="rotate(35)">
     <path d="M0 0V11" stroke="#ffd17b" stroke-width="3" opacity=".34"/>
   </pattern>
@@ -87,7 +90,7 @@ function highlights(ids: CellId[], award: Award | undefined, marks: Map<CellId, 
   }).join('')
 }
 
-const capitals = [[488, 520], [1036, 520], [400, 204], [1184, 230], [428, 794], [1152, 799]]
+let capitals = [[488, 520], [1036, 520], [400, 204], [1184, 230], [428, 794], [1152, 799]]
 let focus = {x: WIDTH/2, y: HEIGHT/2}
 let noticeTimer = 0
 export function notify(message: string) {
@@ -98,7 +101,7 @@ export function notify(message: string) {
   noticeTimer = window.setTimeout(() => notice.classList.remove('show'), 2300)
 }
 
-export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|1|null; showStakes:boolean; active?:boolean; defending?:boolean}) {
+export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|1|null; showStakes:boolean; active?:boolean; defending?:boolean; available?:Set<number>; selected?:number}) {
   if (!award) region('#notice').classList.remove('show')
   const { territory, opponent } = game
   const raid = game.mode === 'raid' && !game.match
@@ -113,12 +116,15 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|
   }
   clearInspector()
   world.classList.toggle('raiding',raid)
-  const major = (id: number) => id === 0 || id === opponent
+  const attacker=game.worldSeat ?? 0
+  const major = (id: number) => id === attacker || id === opponent
   const winner = award && award.outcome !== 'tie' ? victor(award) : -1
   const grid = mesh(territory)
   // Selected provinces render above their quieter neighbors.
-  const order = [1, 2, 3, 4, 5].filter(id => id !== opponent).concat([opponent, 0]) as CreatorId[]
-  tiles.innerHTML = `${defs}
+  const order = (shared ? creators : practiceCreators).map((_,id)=>id).filter(id=>!major(id)).concat([opponent,attacker])
+  const totals=Array<number>(order.length).fill(0)
+  for (const id of Object.values(territory)) if (id!==undefined) totals[id]++
+  tiles.innerHTML = `${defs()}
     ${order.map(id => province(territory, id, major(id), id === winner)).join('')}
     <g clip-path="url(#land)" class="mesh" fill="none">
       <path class="mesh-shadow" d="${grid}"/>
@@ -134,14 +140,21 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|
   banners.innerHTML = order.map(id => {
     const c = creators[id]
     const [x, y] = capitals[id]
-    const n = count(territory, id)
+    const n = totals[id]
     const home=shared ? id===shared.seat : id===0
-    const canRaid = shared ? !home && id<2 && !shared.active && shared.showStakes : id && !challenge(territory,id).reason
-    const badge = home ? 'Crown' : canRaid ? 'Castle' : 'LockKeyhole'
+    const canRaid = shared ? !home && !shared.active && shared.available?.has(id) : id && !challenge(territory,id).reason
+    const badge = home ? 'Crown' : canRaid ? (shared ? 'Swords':'Castle') : 'LockKeyhole'
     const description = `${c.handle}, ${n} hexes · ${c.home} · ${home ? 'Your capital' : shared ? 'View castle' : 'Preview castle raid'}`
-    const near = ids.some(key => Math.abs(byId[key].x - x) < 158 && Math.abs(byId[key].y - y - 52) < 82)
-    return `<button class="capital ${major(id) ? 'major' : 'minor'} ${near ? 'near' : ''}"
-      data-owner="${id}" data-castle="${c.home}" aria-label="${description}" title="${description}" style="--tone:${c.color};${position(x, y)}">
+    const near = shared ? ids.some(key=>byId[key].y>y && byId[key].y-y<135 && Math.abs(byId[key].x-x)<145)
+      : ids.some(key => Math.abs(byId[key].x - x) < 158 && Math.abs(byId[key].y - y - 52) < 82)
+    // A nameplate normally sits under its keep. If that row is contested,
+    // flip it above the keep or shift it away from the edge of the front.
+    const close=shared && ids.some(key=>Math.hypot(byId[key].x-x,byId[key].y-y)<PITCH*1.1)
+    const conflict=shared && ids.map(key=>byId[key]).find(cell=>
+      Math.abs(cell.y-y+(near?1:-1)*PITCH)<PITCH*.6 && Math.abs(cell.x-x)<PITCH*2.3)
+    const shift=conflict ? Math.sign(x-conflict.x)*Math.max(0,2.3-Math.abs(x-conflict.x)/PITCH) : 0
+    return `<button class="capital ${close?'front-line':''} ${shared?.selected===id?'selected':''} ${major(id) ? 'major' : 'minor'} ${near ? 'near' : ''}"
+      data-owner="${id}" data-castle="${c.home}" aria-label="${description}" title="${description}" style="--tone:${c.color};--offset:${shift};${position(x, y)}">
       <span class="keep" style="background-position:${sprite(id)}"><i class="castle-pin ${canRaid ? 'eligible' : ''}">${icon(badge,16)}</i></span>
       <span class="banner">${avatar(id)}<span class="handle">${c.handle}</span>
         <span class="land-count">${icon('Hexagon', 14)}${n}</span>
@@ -152,11 +165,12 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|
     const mark = marks.get(key)
     return `<span class="claim ${mark ?? ''}" style="${position(cell.x, cell.y)}">${icon(mark ? raidMarks[mark].icon : 'Swords', 26)}<b>${key}</b></span>`
   }).join('')
-  const legend = shared?.seat===null ? [
+  const legend = shared?.active && shared.seat!==attacker ? [
+    ['Attacker',creators[attacker].color],['Defender',creators[opponent].color],['At stake','#ffcf70']
+  ] : shared?.seat===null ? [
     [creators[0].handle,creators[0].color],[creators[1].handle,creators[1].color],
-    ...(shared.active ? [['At stake','#ffcf70']] : [])
   ] : raid ? [
-    ['Your land', creators[game.siegeHome ? opponent : 0].color],
+    ['Your land', creators[game.siegeHome ? opponent : attacker].color],
     ['Enemy land', creators[game.siegeHome ? 0 : opponent].color],
     ...(marks.size ? [['At stake', '#ffcf70']] : [])
   ] : [
@@ -167,16 +181,17 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|
   ).join('')
   world.classList.toggle('north-front', opponent === 2 && ids.includes('D3'))
   world.classList.toggle('west-front', ids.includes('G6'))
-  world.classList.toggle('near-home', raid && ids.includes('F6'))
-  world.classList.toggle('near-rival', raid && ids.includes('I5'))
-  focus = opponent === 2 ? { x: 484, y: 399 } : {x: WIDTH/2, y: HEIGHT/2}
+  world.classList.toggle('near-home', !shared && raid && ids.includes('F6'))
+  world.classList.toggle('near-rival', !shared && raid && ids.includes('I5'))
+  focus = expanded ? {x:760, y:520} : opponent === 2 ? { x: 484, y: 399 } : {x: WIDTH/2, y: HEIGHT/2}
   if (award) {
     const result = !award.transferred.length ? 'Borders unchanged' : award.loadout?.attacker ?
       creators[victor(award)].handle+' · +3 hexes' : award.outcome === 'win' ? 'Victory · +3 hexes' : 'Defeat · −3 hexes'
     if (shared) notify(creators[victor(award)].handle+' captured '+award.transferred.join(' · '))
     else notify((award.loadout ? 'Practice · ' : '') + result)
   }
-  if (award || !cameraReady) centerMap(false)
+  if (award && expanded && ids.length) focusOn(byId[ids[1]],false)
+  else if (award || !cameraReady) centerMap(false)
   else updateCamera()
 }
 
@@ -189,8 +204,8 @@ let paintedW = 0, paintedH = 0
 
 function updateCamera() {
   const W = baseW*camera.zoom, H = baseH*camera.zoom
-  camera.x = Math.max(w-W, Math.min(0, camera.x))
-  camera.y = Math.max(h-H, Math.min(0, camera.y))
+  camera.x = W<w ? (w-W)/2 : Math.max(w-W, Math.min(0, camera.x))
+  camera.y = H<h ? (h-H)/2 : Math.max(h-H, Math.min(0, camera.y))
   if (paintedW !== W || paintedH !== H) {
     world.style.width = W + 'px'
     world.style.height = H + 'px'
@@ -199,18 +214,27 @@ function updateCamera() {
     paintedH = H
   }
   world.style.transform = `translate3d(${Math.round(camera.x)}px,${Math.round(camera.y)}px,0)`
-  world.classList.toggle('far', W < 905 || w < 780)
-  world.classList.toggle('tiny', W < 554)
+  const tile=W/WIDTH*PITCH
+  world.classList.toggle('far', expanded ? tile<54 : W < 905 || w < 780)
+  world.classList.toggle('tiny', expanded ? tile<34 : W < 554)
+  if (expanded) {
+    world.classList.toggle('atlas-overview',tile<27)
+    world.classList.toggle('atlas-compact',tile<44)
+    region('[data-camera="all"]').setAttribute('aria-pressed',String(camera.zoom<1.01))
+  }
   for (const node of banners.children) {
     const el = node as HTMLElement
     const id = Number(el.dataset.owner)
     const [x, y] = capitals[id]
-    const anchorX = x*W/WIDTH + camera.x
+    const anchorX = x*W/WIDTH + camera.x + (expanded ? Number(el.style.getPropertyValue('--offset'))*tile : 0)
     const anchorY = y*H/HEIGHT + camera.y
-    const margin = W < 554 ? 24 : el.classList.contains('minor') ? 80 : id === 0 ? 66 : 52
-    el.classList.toggle('offscreen', anchorX < margin || anchorX > w-margin || anchorY < 35 || anchorY > h-55)
+    const margin = expanded ? (tile<34 ? 14 : tile<54 ? 58 : 83) : W < 554 ? 24 : el.classList.contains('minor') ? 80 : id === 0 ? 66 : 52
+    const inset = expanded && tile<34 ? tile*.75 : 35
+    const occluded = expanded && tile>=34 && ((anchorX<412 && anchorY>h-103 && !onPhone.matches)
+      || (anchorX>w-128 && anchorY>h-124))
+    el.classList.toggle('offscreen', occluded || anchorX < margin || anchorX > w-margin || anchorY < inset || anchorY > h-(expanded && tile<34 ? inset : 55))
   }
-  region('[data-camera="in"]').toggleAttribute('disabled', camera.zoom >= 3.5)
+  region('[data-camera="in"]').toggleAttribute('disabled', camera.zoom >= maxZoom()-.001)
   region('[data-camera="out"]').toggleAttribute('disabled', camera.zoom <= 1.001)
 }
 
@@ -238,6 +262,14 @@ function moveTo(target: Camera, smooth = true) {
 export function centerMap(smooth = true) {
   w = board.clientWidth
   h = board.clientHeight
+  if (expanded) {
+    const scale=Math.min(w/WIDTH,h/HEIGHT)
+    baseW=WIDTH*scale
+    baseH=HEIGHT*scale
+    focusOn(focus,smooth)
+    cameraReady=true
+    return
+  }
   // Tall phones need both castle markers and their banners inside the
   // viewport even when the compact sheet gives the board extra height.
   baseW = onPhone.matches ? Math.max(w, Math.min(h*1.32, w*1.75)) : Math.max(w, h*1.23)
@@ -250,7 +282,23 @@ export function centerMap(smooth = true) {
   cameraReady = true
 }
 
-const limit = (zoom: number) => Math.min(3.5, Math.max(1, zoom))
+function focusOn(center:{x:number;y:number},smooth=true) {
+  const tile=onPhone.matches ? Math.min(w/9.5,Math.max(34,h/8.2),56) : Math.max(44,Math.min(65,w/18,h/13))
+  const zoom=limit(tile*WIDTH/PITCH/baseW)
+  moveTo({zoom,x:w/2-baseW*zoom*center.x/WIDTH,y:h/2-baseH*zoom*center.y/HEIGHT},smooth)
+}
+
+export function focusCastle(id:number,seat:number|null) {
+  const [x,y]=capitals[id]
+  if (seat!==null) {
+    const [sx,sy]=capitals[seat]
+    if (Math.hypot(x-sx,y-sy)<PITCH*6) return focusOn({x:(x+sx)/2,y:(y+sy)/2})
+  }
+  focusOn({x,y})
+}
+
+const maxZoom=()=>expanded ? Math.max(2,WIDTH/baseW*1.2) : 3.5
+const limit = (zoom: number) => Math.min(maxZoom(), Math.max(1, zoom))
 function zoomAt(factor: number, x: number, y: number, smooth = true) {
   const zoom = limit(camera.zoom * factor)
   const ratio = zoom / camera.zoom
@@ -293,7 +341,23 @@ function inspectTile(path: SVGPathElement, temporary = false) {
   if (temporary) inspectTimer = window.setTimeout(clearInspector, 2800)
 }
 
-export function initMap(select: (id: CreatorId, castle: boolean) => void) {
+export function initMap(select: (id: CreatorId, castle: boolean) => void, atlas=false) {
+  if (atlas) {
+    expanded=true
+    cells=worldCells
+    WIDTH=worldWidth
+    HEIGHT=worldHeight
+    capitals=creators.map(({home})=>[byId[home].x,byId[home].y])
+    tiles.setAttribute('viewBox',`0 0 ${WIDTH} ${HEIGHT}`)
+    region('.terrain').setAttribute('src','/frontier.webp')
+    focus={x:760,y:520}
+    const all=document.createElement('button')
+    all.dataset.camera='all'
+    all.setAttribute('aria-label','View all castles')
+    all.innerHTML=`${icon('MapIcon',17)} World <b>${creators.length}</b>`
+    all.onclick=()=>camera.zoom<1.01 ? centerMap() : moveTo({zoom:1,x:0,y:0})
+    board.append(all)
+  }
   region('#compass').innerHTML = compassRose()
   const tools = region('#map-tools')
   tools.innerHTML = `

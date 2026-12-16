@@ -33,6 +33,7 @@ export interface Receipt extends Run {
   enemyBefore: number
 }
 export interface RaidFields {
+  worldSeat?: CreatorId
   siegeHome?: boolean
   schedules?: Schedules
   mode: 'raid' | 'duel'
@@ -63,9 +64,9 @@ export function migrate(saved: Game): Game {
 }
 
 export function previewRaid(game: Game) {
-  const info = challenge(game.territory, game.opponent)
+  const info = challenge(game.territory, game.opponent, game.worldSeat)
   const defender = game.siegeHome ? 0 : game.opponent
-  const attacker = game.siegeHome ? game.opponent : 0
+  const attacker = game.siegeHome ? game.opponent : game.worldSeat ?? 0
   const stakes = game.siegeHome ? {win:info.stakes.loss,loss:info.stakes.win} : info.stakes
   const stats = defense(defender)
   const reason = game.raid || game.report ? 'Finish your current raid first.' :

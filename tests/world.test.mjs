@@ -5,11 +5,13 @@ import { readFileSync } from 'node:fs'
 import { collect } from '../world-server/collection.ts'
 import { token, schema } from '../world-server/init.mjs'
 import { execute, seed, digest } from '../world-server/store.ts'
-import { raidWindow, rulesVersion } from '../src/world/protocol.ts'
+import { asGame, castleSummary, neighbors, raidWindow, rulesVersion } from '../src/world/protocol.ts'
 import { record, verifyRun } from '../src/world/replay.ts'
 import { createCombat, distance, step, GATE } from '../src/raid/combat.ts'
-import { count, protectedTiles, seedMap } from '../src/map.ts'
+import { byId, count, protectedTiles, realms, seedMap, seedWorld, worldCells, worldProtectedTiles } from '../src/map.ts'
 import { day } from '../src/defense/metrics.ts'
+
+import { startRaid } from '../src/raid/state.ts'
 
 const db=new PGlite()
 await db.exec(schema)
@@ -123,6 +125,91 @@ test('expiry, redelivery and out-of-order acknowledgements are idempotent',async
   const again=await send('finish',0,{id:board.active.run.id},deadline+1200)
   assert.equal(again.board.revision,2)
   assert.equal(again.receipt.outcome,'loss')
+})
+
+test('expanded frontier is deterministic, connected and leaves the original provinces intact',()=>{
+  const first=seedWorld()
+  assert.deepEqual(first,seedWorld())
+  assert.equal(new Set(worldCells.map(c=>c.id)).size,1260)
+  assert.equal(new Set(realms.map(c=>c.handle)).size,48)
+  assert.equal(worldProtectedTiles.size,realms.length*2)
+  assert.equal(byId.Z3.neighbors[0],'AA3')
+  assert.equal(byId.AA3.neighbors[3],'Z3')
+  for(const [id,owner] of Object.entries(seedMap())) assert.equal(first[id],owner)
+  realms.forEach((c,id)=>{
+    assert.equal(first[c.home],id)
+    assert.equal([...worldProtectedTiles].filter(key=>first[key]===id).length,2)
+    const reached=new Set([c.home])
+    for (const cell of reached) for (const n of byId[cell].neighbors) if (first[n]===id) reached.add(n)
+    assert.equal(reached.size,count(first,id),c.home)
+    assert.equal(castleSummary({summaries:[]},id,at).source,'Mock')
+  })
+})
+
+test('upgrade with live raids and the legacy defender foreign key preserves all progress',async()=>{
+  const {send,init,start}=await setup('migration')
+  // Simulate the old schema and an active raid on a six-castle save.
+  const {board}=await start(1)
+  const {id}=board.active.run
+  delete board.atlasVersion
+  board.territory={...seedMap(),D4:0,D3:0,E3:0}
+  board.schedules[0]={day:1,today:['Momentum','Reach','Signal']}
+  board.shields=[0,at+day]
+  await db.query("UPDATE world_regions SET board=$1::jsonb WHERE region='migration'",[JSON.stringify(board)])
+  await db.exec(`ALTER TABLE world_raids DROP CONSTRAINT world_raids_castle_fk;
+    ALTER TABLE world_raids ADD FOREIGN KEY(region,defender) REFERENCES world_players;`)
+  await db.exec(schema)
+  await init()
+  await db.exec(schema)
+  await init()
+  const next=(await send('session',1)).board
+  assert.deepEqual(next.active,board.active)
+  assert.equal(next.revision,board.revision+1)
+  assert.equal(next.shields[1],at+day)
+  assert.deepEqual(next.schedules,board.schedules)
+  assert.deepEqual(next.territory,{...seedWorld(),...board.territory})
+  assert.equal((await send('forfeit',1,{id})).receipt.transferred.length,3)
+})
+
+for (const seat of [0,1]) test('NPC raid for player '+seat+' validates the target, defense, result and shield',async()=>{
+  const {send,init}=await setup('npc'+seat)
+  const initial=(await send('session',seat)).board
+  const available=neighbors(initial,seat,at).filter(n=>!n.reason).map(n=>n.id)
+  assert.ok(available.length>=3 && available.includes(7))
+  const request=(defender,revision=0,now=at)=>send('start',seat,{revision,defender,id:crypto.randomUUID()},now)
+  for (const id of [seat,-1,48,'7',null,1.1]) assert.equal((await request(id)).status,400)
+  for (const id of [4,47]) assert.equal((await request(id)).status,409)
+  const {board}=await request(7)
+  const {run}=board.active
+  const expected=startRaid(asGame(initial,seat,7),at,castleSummary(initial,7,at)).raid
+  assert.deepEqual(run.loadout,expected.loadout)
+  assert.equal(run.loadout.defender,7)
+  assert.equal(run.loadout.attacker,seat)
+  assert.equal(new Set(run.loadout.slots.map(s=>s.card)).size,3)
+  assert.equal(run.loadout.snapshot.source,'Mock')
+  assert.equal((await request(7,1)).status,409)
+  const win=seat===0
+  const trace=simulate(run,win)
+  const end=at+240000
+  const submit=()=>send('finish',seat,{id:run.id,trace},end)
+  const settled=await submit()
+  assert.deepEqual(settled.receipt,(await submit()).receipt)
+  assert.equal(settled.board.shields[7],end+day)
+  assert.equal(settled.board.shields[1-seat],0)
+  assert.equal((await request(7,2,end+day-1)).status,409)
+  const winner=win?seat:7, loser=win?7:seat
+  const {rows}=await db.query('SELECT previous_owner,new_owner,cell FROM world_transfers WHERE region=$1',[initial.region])
+  assert.equal(rows.length,3)
+  for(const row of rows) {
+    assert.equal(row.previous_owner,loser)
+    assert.equal(row.new_owner,winner)
+    assert.equal(settled.board.territory[row.cell],winner)
+    assert.ok(!worldProtectedTiles.has(row.cell))
+  }
+  assert.equal(settled.board.recent[0].winner,winner)
+  assert.equal(settled.board.recent[0].loser,loser)
+  await init()
+  assert.deepEqual((await send('session',1-seat)).board,settled.board)
 })
 
 test('worker collector reserves exactly two daily calls across duplicate triggers including a failure',async()=>{

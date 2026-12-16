@@ -4,7 +4,7 @@ import {
   Layers, Map as MapIcon, MessageCircle, Minus, Plus, Quote, Repeat2, RotateCcw,
   ScrollText, Shield, ShieldCheck, Swords, Trophy, Users, X, Castle, Crown, Keyboard, Pause, Play, Footprints, Hourglass, HeartPulse, LockKeyhole, Wind, Move, Menu, Maximize, Minimize, Gamepad2, Smartphone, createElement,
 } from 'lucide'
-import { creators } from './map.ts'
+import { realms as creators } from './map.ts'
 import type { CreatorId } from './map.ts'
 
 const icons = {
@@ -27,9 +27,12 @@ export const raidMarks = {
 export type RaidMark = keyof typeof raidMarks
 
 export function avatar(id: CreatorId) {
-  return `<span class="avatar" data-portrait="${creators[id].home}" style="--tone:${creators[id].color};background-position:${sprite(id)}" aria-hidden="true"></span>`
+  const portrait=id-6
+  const art=portrait<0 ? `background-position:${sprite(id)}` :
+    `background-image:url(/lords.webp);background-size:700% 600%;background-position:${portrait%7*100/6}% ${Math.floor(portrait/7)*20}%`
+  return `<span class="avatar" data-portrait="${creators[id].home}" style="--tone:${creators[id].color};${art}" aria-hidden="true"></span>`
 }
-export const sprite = (id: CreatorId) => `${id % 3 * 50}% ${id > 2 ? 100 : 0}%`
+export const sprite = (id: CreatorId) => `${id % 3 * 50}% ${id % 6 > 2 ? 100 : 0}%`
 export const followers = (id: CreatorId) => `${creators[id].followers / 1000}K`
 export const fmt = (n: number) => n.toLocaleString('en-US')
 export const region = (selector: string) => document.querySelector<HTMLElement>(selector)!

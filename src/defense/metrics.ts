@@ -1,3 +1,5 @@
+import { roll } from '../world/atlas.ts'
+
 // Domain types shared by the local collector and the offline fixture.
 export const fields = ['viewCount','replyCount','quoteCount','retweetCount'] as const
 export type Field = typeof fields[number]
@@ -45,7 +47,8 @@ export type Summary = ReturnType<typeof summarize>
 // Two complete, reproducible pages. These are never inserted in the paid history.
 export function fixture(id:number, now:number): Summary {
   const at = Math.floor(now/hour)*hour
-  const amounts = [[64320,83,15,54],[32180,76,14,32],[18550,32,4,17],[87520,151,18,58],[149260,211,35,114],[7820,24,6,17]][id]
+  const amounts = [[64320,83,15,54],[32180,76,14,32],[18550,32,4,17],[87520,151,18,58],[149260,211,35,114],[7820,24,6,17]][id] ??
+    [21000,72,18,25].map((limit,i)=>Math.floor(roll(id,8+i)*limit))
   const old:Post[] = [], recent:Post[] = []
   const split = (total:number,i:number) => Math.floor(total/10) + Number(i<total%10)
   for (let i=0;i<10;i++) {

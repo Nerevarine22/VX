@@ -1,10 +1,10 @@
-import { creators, seedMap } from '../src/map.ts'
+import { creators, realms, seedWorld } from '../src/map.ts'
 import { fixture, summarize, day } from '../src/defense/metrics.ts'
 import type { Snapshot } from '../src/defense/metrics.ts'
 import { cards } from '../src/defense/lineup.ts'
 import { schedule, settleRaid, startRaid } from '../src/raid/state.ts'
 import type { Receipt } from '../src/raid/state.ts'
-import { asGame, rival, raidWindow, rulesVersion } from '../src/world/protocol.ts'
+import { asGame, castleSummary, raidWindow, rulesVersion } from '../src/world/protocol.ts'
 import type { Board, Result, Seat } from '../src/world/protocol.ts'
 import { verifyRun } from '../src/world/replay.ts'
 
@@ -38,10 +38,19 @@ async function summaries(db:Query, now:number):Promise<Board['summaries']> {
 
 // Initialization is explicit. Re-running it never rewinds a region or replaces a key.
 export async function seed(tx:Query,region:string,tokens:string[],now:number) {
-  const board:Board={region,revision:0,territory:seedMap(),schedules:{},shields:[0,0],
+  const board:Board={region,revision:0,atlasVersion:1,territory:seedWorld(),schedules:{},shields:realms.map(()=>0),
     active:null,recent:[],summaries:await summaries(tx,now)}
   await tx.query('INSERT INTO world_regions(region,board) VALUES($1,$2::jsonb) ON CONFLICT DO NOTHING',
     [region,JSON.stringify(board)])
+  await tx.query(`INSERT INTO world_castles(region,id)
+    SELECT $1,id FROM generate_series(0,$2::int) AS id ON CONFLICT DO NOTHING`,[region,realms.length-1])
+  const existing=await read(tx,region,true)
+  if (!existing.atlasVersion) {
+    existing.territory={...board.territory,...existing.territory}
+    existing.shields=realms.map((_,i)=>existing.shields[i] ?? 0)
+    existing.atlasVersion=board.atlasVersion
+    await persist(tx,existing)
+  }
   for (const seat of [0,1]) {
     const key=await digest(tokens[seat])
     await tx.query(`INSERT INTO world_players(region,seat,token_hash) VALUES($1,$2,$3)
@@ -68,12 +77,12 @@ async function settle(tx:Query,board:Board,now:number,verified:ReturnType<typeof
   const {run,expires}=board.active!
   const {outcome,final}=verified ?? {outcome:'loss',final:{...run.checkpoint,hp:0}}
   const attacker=run.loadout!.attacker as Seat
-  const defender=rival(attacker)
-  const result=settleRaid({...asGame(board,attacker),raid:{...run,checkpoint:final}},run.id,outcome,final)
+  const defender=run.loadout!.defender
+  const result=settleRaid({...asGame(board,attacker,defender),raid:{...run,checkpoint:final}},run.id,outcome,final)
   const receipt=result.raidLog[0]
   if (receipt?.transferred.length!==3) throw Error('Invalid transfer')
   const at=expired?expires:now
-  const winner=outcome==='win'?attacker:defender, loser=rival(winner)
+  const winner=outcome==='win'?attacker:defender, loser=outcome==='win'?defender:attacker
   const {rows}=await tx.query(`UPDATE world_raids SET ended=$3,receipt=$4::jsonb
     WHERE region=$1 AND id=$2 AND ended IS NULL RETURNING id`,[board.region,run.id,at,JSON.stringify(receipt)])
   if (!rows.length) throw Error('Missing reservation')
@@ -144,18 +153,19 @@ export async function execute(db:Database,cmd:Command,now=Date.now()):Promise<Re
       return response(receipt,true)
     }
     if (body.revision!==board.revision) return error('The map changed. Review the latest border and try again.')
-    const other=rival(seat)
-    const game=asGame(board,seat)
     if (action==='defend') {
       const order=body.cards
       if (!Array.isArray(order) || order.length!==3 || new Set(order).size!==3 ||
         !order.every(c=>cards.includes(c))) return error('Choose three different cards.',400)
-      board.schedules=schedule(game,seat,order,now).schedules!
+      board.schedules=schedule(asGame(board,seat),seat,order,now).schedules!
     } else if (action==='start') {
-      if (body.defender!==other) return error('Only the opposing player castle is available.',400)
+      const other=body.defender
+      if (typeof other!=='number' || !Number.isInteger(other) || other<0 || other>=realms.length || other===seat)
+        return error('Select another castle.',400)
+      if (other>=2 && !board.atlasVersion) return error('The frontier is being expanded. Try again shortly.')
       if (board.active) return error('A raid is already in progress.')
       if (board.shields[other]>now) return error('This castle is shielded.')
-      const run=startRaid(game,now,board.summaries[other]).raid
+      const run=startRaid(asGame(board,seat,other),now,castleSummary(board,other,now)).raid
       if (!run) return error('No legal border tiles are available.')
       run.id=id as string
       await tx.query(`INSERT INTO world_raids(region,id,attacker,defender,started,run)

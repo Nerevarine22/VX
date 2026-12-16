@@ -1,26 +1,55 @@
-import type { Territory } from '../map.ts'
+import { byId, type CreatorId, type Territory } from '../map.ts'
 import type { Run, Receipt } from '../raid/state.ts'
-import type { Schedules } from '../defense/lineup.ts'
-import type { Summary } from '../defense/metrics.ts'
-import { newGame } from '../duel.ts'
+import { cards, type Schedules } from '../defense/lineup.ts'
+import { roll } from './atlas.ts'
+import { fixture, type Summary } from '../defense/metrics.ts'
+import { challenge, newGame } from '../duel.ts'
 
-// The first region has two playable capitals and four neutral NPC provinces.
+// The first region has two playable capitals and a persistent set of fictional rivals.
 export type Seat = 0 | 1
 export const rival = (seat:Seat):Seat => seat === 0 ? 1 : 0
 export const raidWindow = 10 * 60 * 1000
 export const rulesVersion = 1
-export type Change = { id:string; at:number; winner:Seat; loser:Seat; cells:string[]; expired:boolean }
+export type Change = { id:string; at:number; winner:CreatorId; loser:CreatorId; cells:string[]; expired:boolean }
 export type Board = {
   region:string
+  atlasVersion?:number
   revision:number
   territory:Territory
   schedules:Schedules
   summaries:[Summary, Summary]
-  shields:[number, number]
+  shields:number[]
   active:null | {run:Run; expires:number}
   recent:Change[]
 }
 export type Result = {board:Board; seat?:Seat; receipt?:Receipt; now:number}
-export const asGame = (board:Board, seat:Seat) => ({
-  ...newGame(),territory:board.territory,schedules:board.schedules,siegeHome:seat===1,
-})
+export function castleSummary(board:Board,id:CreatorId,now:number) {
+  return board.summaries[id] ?? fixture(id,now)
+}
+
+function guards(id:CreatorId) {
+  const pool=cards.slice()
+  const today=[0,1,2].map(i=>pool.splice(Math.floor(roll(id,i+20)*pool.length),1)[0])
+  return {day:0,today}
+}
+
+export function asGame(board:Board, seat:Seat, opponent:CreatorId=rival(seat)) {
+  const schedules=opponent<2 ? board.schedules : {...board.schedules,[opponent]:guards(opponent)}
+  return {...newGame(),territory:board.territory,schedules,worldSeat:seat,opponent}
+}
+
+export function neighbors(board:Board,seat:Seat,now:number) {
+  const adjacent=new Set<number>()
+  for (const [cell,owner] of Object.entries(board.territory)) {
+    if (owner!==seat) continue
+    for (const neighbor of byId[cell].neighbors) {
+      const id=board.territory[neighbor]
+      if (id!==undefined && id!==seat) adjacent.add(id)
+    }
+  }
+  return [...adjacent].map(id=>{
+    const shielded=board.shields[id]>now
+    const reason=shielded ? 'Shielded' : challenge(board.territory,id,seat).reason
+    return {id,reason}
+  }).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason) || a.id-b.id)
+}

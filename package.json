@@ -12,6 +12,7 @@
     "world:init": "node world-server/init.mjs",
     "world:check": "tsc -p world-server/tsconfig.json && wrangler deploy --dry-run --outdir .wrangler/dry",
     "test:load": "node tests/world-load.mjs",
+    "test:atlas": "node tests/atlas-browser.mjs",
     "test:world": "node tests/world-browser.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

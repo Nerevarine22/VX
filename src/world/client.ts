@@ -5,12 +5,13 @@ import '../defense/screen.css'
 import '../raid/touch.css'
 import '../phone.css'
 import './world.css'
-import { centerMap, initMap, notify, paintMap } from '../board.ts'
+import './atlas.css'
+import { centerMap, focusCastle, initMap, notify, paintMap } from '../board.ts'
 import { avatar, clock, icon, region } from '../ui.ts'
 import { creators } from '../map.ts'
 import { assign, dayNumber, lineup, type Card } from '../defense/lineup.ts'
 import { exitRaid, play, showReceipt } from '../raid/session.ts'
-import { asGame, rival, type Board, type Change, type Result, type Seat } from './protocol.ts'
+import { asGame, neighbors, rival, type Board, type Change, type Result, type Seat } from './protocol.ts'
 import { record, replay, type Frame } from './replay.ts'
 import { command, invited, setInvite, watch } from './channel.ts'
 import { panel, type Screen } from './view.ts'
@@ -18,6 +19,8 @@ import { panel, type Screen } from './view.ts'
 document.body.classList.add('shared')
 const arena=region('#arena'), head=region('#masthead'), grip=region('#grip')
 let board:Board | undefined, seat:Seat|null=null, screen:Screen='map', draft:Card[]|undefined
+let selected:number|null=null
+let shieldDeadline=Infinity
 let offset=0, connected=false, busy=false, animation=0, shownDay=0
 let fight='', trace:Frame[]=[], settled=false, actionPending=false
 const now=()=>Date.now()+offset
@@ -43,17 +46,23 @@ function header() {
 function redraw(change?:Change) {
   if (!board) return
   clearTimeout(animation)
-  const showStakes=!!board.active || (seat!==null && (screen==='defense'||board.shields[rival(seat)]<=now()))
-  paintMap(asGame(board,seat??0),'win',
-    change?{winner:change.winner,opponent:1,outcome:'win',transferred:change.cells}:undefined,
-    {seat,showStakes,active:!!board.active,defending:screen==='defense'})
+  const battle=board.active?.run.loadout
+  const player=battle ? battle.attacker as Seat : seat ?? (selected===0 ? 1 : 0)
+  const target=battle?.defender ?? (screen==='defense'?rival(player):selected??rival(player))
+  const available=new Set(seat===null?[]:neighbors(board,seat,now()).filter(n=>!n.reason).map(n=>n.id))
+  const showStakes=!!battle || (seat!==null && (screen==='defense'||available.has(target)))
+  paintMap(asGame(board,player,target),'win',
+    change?{winner:change.winner,opponent:change.loser,outcome:'win',transferred:change.cells}:undefined,
+    {seat,showStakes,active:!!board.active,defending:!battle && screen==='defense',available,selected:battle?.defender??selected??undefined})
   if (change) animation=window.setTimeout(()=>redraw(),2500)
 }
 function render() {
   if (!board) return
-  shownDay=dayNumber(now())
+  const time=now()
+  shownDay=dayNumber(time)
+  shieldDeadline=Math.min(...board.shields.filter(end=>end>time))
   arena.dataset.revision=String(board.revision)
-  arena.innerHTML=`<section class="world-panel">${panel(board,seat,screen,now(),draft,
+  arena.innerHTML=`<section class="world-panel">${panel(board,seat,screen,now(),selected,draft,
     !!board.active && !!saved(board.active.run.id))}</section>`
   const start=arena.querySelector<HTMLButtonElement>('[data-action=start]')
   if (start) start.disabled=!connected || busy
@@ -66,7 +75,11 @@ function expand(open=true) {
 function go(next:Screen) {
   const reframe=next==='defense'||screen==='defense'
   screen=next
-  if (reframe) redraw()
+  if (next==='nearby') centerMap()
+  if (reframe) {
+    redraw()
+    if (next==='defense') centerMap()
+  }
   draft=undefined
   expand()
   render()
@@ -79,6 +92,8 @@ function update(data:Result) {
   if (board?.revision===data.board.revision) return
   const fresh=board && data.board.recent[0]?.id!==board.recent[0]?.id ? data.board.recent[0] : undefined
   board=data.board
+  const raid=board.active?.run.loadout
+  if (raid && raid.attacker===seat) selected=raid.defender
   if (screen==='confirm') screen='map'
   if (fresh) clear(fresh.id)
   if (fight) {
@@ -145,6 +160,7 @@ async function resolve(action:'finish'|'forfeit') {
 function leave() {
   setInvite('')
   seat=null
+  selected=null
   header()
   go('map')
   redraw()
@@ -159,6 +175,8 @@ async function join(value?:string) {
   }
   const data=await command('session')
   seat=data.seat!
+  const current=data.board.active?.run.loadout
+  selected=current?.attacker===seat ? current.defender : rival(seat)
   update(data)
   header()
   go('map')
@@ -180,6 +198,14 @@ async function run(fn:()=>Promise<void>) {
     status(connected)
   }
 }
+function choose(id:number) {
+  if (seat===id) { go('defense'); return }
+  selected=id
+  go('map')
+  redraw()
+  if (!board?.active) focusCastle(id,seat)
+}
+
 async function act(action:string,button:HTMLButtonElement) {
   if (action==='center') return centerMap()
   if (action==='raid-return' && fight && settled) {
@@ -199,7 +225,8 @@ async function act(action:string,button:HTMLButtonElement) {
     if (!res.ok) throw Error('Local seat unavailable.')
     return join(await res.text())
   }
-  if (action==='map' || action==='log') return go(action)
+  if (action==='map' || action==='log' || action==='nearby') return go(action)
+  if (action==='select') return choose(Number(button.dataset.id))
   if (seat===null) return
   if (action==='leave' && confirm('Leave this castle? You will need your invite to rejoin.')) return leave()
   if (action==='defense' || action==='confirm') return go(action)
@@ -217,7 +244,7 @@ async function act(action:string,button:HTMLButtonElement) {
   if (action==='start' && screen==='confirm' && connected) {
     const id=crypto.randomUUID()
     try { sessionStorage.setItem('vx.trace.'+id,'[]') } catch { /* Optional recovery. */ }
-    const data=await command('start',{id,revision:board.revision,defender:rival(seat)})
+    const data=await command('start',{id,revision:board.revision,defender:selected??rival(seat)})
     update(data)
     if (board.active?.run.id===id) launch()
   }
@@ -225,11 +252,7 @@ async function act(action:string,button:HTMLButtonElement) {
 
 header()
 arena.innerHTML='<section class="world-panel"><p>Connecting to the frontier…</p></section>'
-initMap(id=>{
-  if (id>1) return notify('Neutral castle · Not playable in this region.')
-  go(seat===id?'defense':'map')
-  if (seat===null) notify('Spectating · Join with a castle invite to play.')
-})
+initMap(id=>{if (board && !fight && !busy) choose(id)},true)
 const reconnect=watch(update,status)
 grip.addEventListener('click',()=>expand(grip.getAttribute('aria-expanded')!=='true'))
 matchMedia('(orientation: landscape)').addEventListener('change',()=>expand())
@@ -259,10 +282,10 @@ setInterval(()=>{
   }
   if (!board || fight) return
   if (shownDay!==dayNumber(now())) { draft=undefined; render() }
+  if (now()>=shieldDeadline) {render();redraw()}
   for (const el of arena.querySelectorAll<HTMLElement>('time[data-until]')) {
     const remaining=Number(el.dataset.until)-now()
     el.textContent=clock(remaining)
-    if (remaining<=0 && !board.active) {render();redraw();break}
   }
 },1000)
 if (invited()) void run(()=>join())

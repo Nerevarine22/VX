@@ -10,14 +10,29 @@ CREATE TABLE IF NOT EXISTS world_players (
   region text REFERENCES world_regions, seat smallint CHECK (seat IN (0,1)),
   token_hash text UNIQUE NOT NULL, PRIMARY KEY(region,seat)
 );
+-- Only player seats may attack. Fictional defenders have a castle but no login.
+CREATE TABLE IF NOT EXISTS world_castles (
+  region text REFERENCES world_regions, id smallint NOT NULL, PRIMARY KEY(region,id)
+);
+INSERT INTO world_castles(region,id) SELECT region,seat FROM world_players ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS world_raids (
   region text REFERENCES world_regions, id uuid NOT NULL, attacker smallint NOT NULL,
   defender smallint NOT NULL, started bigint NOT NULL, run jsonb NOT NULL,
   ended bigint, receipt jsonb, PRIMARY KEY(region,id),
   FOREIGN KEY(region,attacker) REFERENCES world_players,
-  FOREIGN KEY(region,defender) REFERENCES world_players,
+  CONSTRAINT world_raids_castle_fk FOREIGN KEY(region,defender) REFERENCES world_castles,
   CHECK (attacker<>defender AND (ended IS NULL)=(receipt IS NULL))
 );
+-- Existing regions used the implicit foreign key to world_players.
+DO $migration$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='world_raids'::regclass
+             AND conname='world_raids_region_defender_fkey') THEN
+    ALTER TABLE world_raids ADD CONSTRAINT world_raids_castle_fk
+      FOREIGN KEY(region,defender) REFERENCES world_castles;
+    ALTER TABLE world_raids DROP CONSTRAINT world_raids_region_defender_fkey;
+  END IF;
+END $migration$;
 CREATE UNIQUE INDEX IF NOT EXISTS world_pending ON world_raids(region) WHERE ended IS NULL;
 CREATE TABLE IF NOT EXISTS world_transfers (
   region text NOT NULL, raid_id uuid NOT NULL, cell text NOT NULL, at bigint NOT NULL,

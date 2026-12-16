@@ -4,7 +4,7 @@ A Vite and TypeScript territory game that runs locally or on Vercel. Castle Defe
 
 ## Shared world
 
-Open [Timeline Tactics](https://vx-ruddy.vercel.app/) to watch the shared frontier. Use a private castle link to play E6 or J6. [Practice](https://vx-ruddy.vercel.app/?practice) has unlimited local raids and the demo duel. See [World setup and operations](WORLD.md) for access, deployment and local testing.
+Open [Timeline Tactics](https://vx-ruddy.vercel.app/) to watch the shared frontier. **World** reveals all 48 castles and **Nearby** lists the current borders and eligible raids. The 46 fictional defenders use seeded stats and never consume X requests. Use a private castle link to play E6 or J6. [Practice](https://vx-ruddy.vercel.app/?practice) has unlimited local raids and the demo duel. See [World setup and operations](WORLD.md) for access, deployment and local testing.
 
 ## Run
 

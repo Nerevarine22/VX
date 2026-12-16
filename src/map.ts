@@ -1,3 +1,5 @@
+import { columns, rows, lords, roll } from './world/atlas.ts'
+
 // Point-up hexes, with odd rows offset east by half a cell.
 export const creators = [
   { handle: '@fabriziodegeno', followers: 24800, color: '#5de0cd', fill: '#008c81', home: 'E6' },
@@ -8,7 +10,8 @@ export const creators = [
   { handle: '@miraquill',      followers:  8200, color: '#d79ea7', fill: '#a6536a', home: 'L10' },
 ] as const
 
-export type CreatorId = 0 | 1 | 2 | 3 | 4 | 5
+export const realms = [...creators, ...lords]
+export type CreatorId = number
 export const player = 0
 export const rivals: CreatorId[] = [1, 2, 3, 4, 5]
 export type CellId = string
@@ -27,7 +30,13 @@ export const PITCH = 96
 const RADIUS = PITCH / Math.sqrt(3)
 
 function idFor(c: number, r: number) {
-  return String.fromCharCode(64 + c) + r
+  let name = ''
+  while (c>0) {
+    c--
+    name=String.fromCharCode(65+c%26)+name
+    c=Math.floor(c/26)
+  }
+  return name+r
 }
 
 function makeCell(c: number, r: number) {
@@ -44,11 +53,18 @@ function makeCell(c: number, r: number) {
   return { id: idFor(c, r), x, y, corners, neighbors }
 }
 export type Cell = ReturnType<typeof makeCell>
+export const worldWidth = (columns+1)*PITCH
+export const worldHeight = Math.round(521+(rows-7)*RADIUS*1.5+RADIUS)
+export const worldCells: Cell[] = []
 export const cells: Cell[] = []
-for (let r = 0; r <= 12; r++) {
-  for (let c = 1; c <= 16; c++) cells.push(makeCell(c, r))
+for (let r = 0; r < rows; r++) {
+  for (let c = 1; c <= columns; c++) {
+    const cell=makeCell(c,r)
+    worldCells.push(cell)
+    if (r<=12 && c<=16) cells.push(cell)
+  }
 }
-export const byId: Record<CellId, Cell> = Object.fromEntries(cells.map(cell => [cell.id, cell]))
+export const byId: Record<CellId, Cell> = Object.fromEntries(worldCells.map(cell => [cell.id, cell]))
 
 // Each band describes one row of a contiguous province. Unclaimed cells stay neutral.
 const provinces: [CreatorId, number, string[]][] = [
@@ -70,12 +86,42 @@ export function seedMap(): Territory {
   return territory
 }
 
+const holdings = lords.map(({home},i) => [home, i===0 ? 'H1' : i===1 ? 'H11' : byId[home].neighbors[0]])
+export const worldProtectedTiles: ReadonlySet<CellId> = new Set([...protectedTiles,...holdings.flat()])
+
+// Expand outwards from each keep. Leave unclaimed ground on the coast
+// and in the passes. Nothing may overwrite an original province.
+export function seedWorld(): Territory {
+  const territory = seedMap()
+  const claim = (id:CreatorId, ids:CellId[]) => {
+    for (const tile of ids) territory[tile] ??= id
+  }
+  holdings.forEach((tiles,i)=>claim(i+creators.length,tiles))
+  claim(3,['J3','K4'])
+  claim(6,['G3','H3','I3','G4','H4'])
+  claim(7,['F9','G9','H9','I9','G8','H8'])
+  claim(13,['L5','M5','M6','L7','K7','K8'])
+  const origins = lords.map(({home},i)=>({center:byId[home],id:i+creators.length,radius:2.22+roll(i,5)*.64}))
+  worldCells.forEach(({id,x,y},index)=>{
+    if (territory[id]!==undefined || x<PITCH*2) return
+    let best=Infinity
+    for (const {center,id:owner,radius} of origins) {
+      const distance=Math.hypot(center.x-x,center.y-y)/PITCH + roll(index,owner)*.32
+      if (distance<radius && distance<best) {
+        best=distance
+        territory[id]=owner
+      }
+    }
+  })
+  return territory
+}
+
 export function count(territory: Territory, owner: CreatorId) {
   return Object.values(territory).filter(value => value === owner).length
 }
 
 export function frontier(territory: Territory, owner: CreatorId, rival: CreatorId) {
-  return cells.filter(cell => territory[cell.id] === owner &&
+  return worldCells.filter(cell => territory[cell.id] === owner &&
     cell.neighbors.some(neighbor => territory[neighbor] === rival))
 }
 
@@ -83,7 +129,7 @@ export function frontier(territory: Territory, owner: CreatorId, rival: CreatorI
 // Prefer the authored front on round one, then follow the border as it moves.
 export function borderTrio(edge: Cell[], preferred: CellId[]): CellId[] {
   const ids = new Set(edge.map(cell => cell.id))
-  for (const id of protectedTiles) ids.delete(id)
+  for (const id of worldProtectedTiles) ids.delete(id)
   if (preferred.length === 3 && preferred.every((id, i) => ids.has(id) && (!i || byId[preferred[i - 1]].neighbors.includes(id)))) return preferred
   let best: CellId[] = []
   let bestLength = 0
@@ -104,7 +150,7 @@ export function borderTrio(edge: Cell[], preferred: CellId[]): CellId[] {
 
 export function legalTrio(territory: Territory, from: CreatorId, to: CreatorId, ids: CellId[]) {
   return ids.length === 3 && new Set(ids).size === 3 && ids.every((id, index) =>
-    !protectedTiles.has(id) && territory[id] === from &&
+    !worldProtectedTiles.has(id) && territory[id] === from &&
     byId[id]?.neighbors.some(n => territory[n] === to) &&
     (!index || byId[id].neighbors.includes(ids[index-1])))
 }

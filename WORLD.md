@@ -4,7 +4,11 @@
 
 Open [the main map](https://vx-ruddy.vercel.app/) to spectate or paste an invitation in the Join form. To play, open the private `data/Play-World.html` in a browser. Click E6 or J6, or scan the corresponding QR with a phone. Each invitation grants control of that castle. Share a single invitation privately if a second tester needs to play. Keep the launcher, invite file, Worker secrets and environment files out of screenshots, tickets, logs and version control.
 
-Two demo seats represent @fabriziodegeno and @CrypoTerri. These invitations establish access to a demo castle only. The other four provinces are scenery for this frontier. **My defense** assigns unique cards to the border. The first lock is effective immediately. Edits queue for the next UTC day. A raid uses the cards, metrics, three target tiles and three risk tiles frozen at its start.
+Two demo seats represent @fabriziodegeno and @CrypoTerri. These invitations establish access to a demo castle only. The shared world has 48 castles across 42 columns and 30 rows. The other 46 castles belong to fictional defenders. The same seed gives every client the same lords, portraits, metrics, and garrisons. These castles can defend territory and gain tiles when a raid fails. They have no invites, initiate no attacks and use no X requests.
+
+Use **World** to see the entire map, then tap a castle to inspect it. The crosshair takes you home. Open **Nearby** for a list of bordering castles. Its count and the crossed swords show which ones you can attack. You need the same follower bracket, a shared border, and three linked unprotected tiles on each side. Each capital and its founding tile stay protected.
+
+**My defense** assigns unique cards to the border. The first lock is effective immediately. Edits queue for the next UTC day. A raid uses the cards, metrics, three target tiles and three risk tiles frozen at its start.
 
 Use **Review raid** then **Start raid**. Play with a keyboard and mouse or the existing phone controls. Winning transfers three legal border tiles. A defeat, forfeit or 10-minute timeout reverses the transfer. A 24-hour shield protects the defender. Time continues while paused. A refresh in the same tab can resume from recent recorded inputs. If browser storage is disabled or the tab is lost, the server reservation and timer remain. Use **Practice** for unlimited unsaved raids and the original mock 24-hour duel. Practice does not affect the shared map.
 
@@ -21,7 +25,7 @@ Open [the local map](http://127.0.0.1:4175/?world) in two tabs. The local-only s
 
 ## Cloud setup
 
-1. Use a dedicated Neon branch. Put the pooled admin URL in ignored `.env.local` as `WORLD_DATABASE_URL`. This is separate from the Vercel and local practice variable `DATABASE_URL`. Run `npm run world:init` to create the tables and invitations. It is safe to repeat with the original invite file. Back up `data/world-invites.json` privately. Only SHA-256 hashes are stored in Postgres.
+1. Use a dedicated Neon branch. Put the pooled admin URL in ignored `.env.local` as `WORLD_DATABASE_URL`. This is separate from the Vercel and local practice variable `DATABASE_URL`. Run `npm run world:init` to create or upgrade the tables and invitations. The first upgrade registers the castles, expands the existing board once and preserves original ownership, timers, defenses, reservations and receipts in one transaction. The player table remains limited to two attackers. Future changes must preserve the stable IDs in [atlas.ts](src/world/atlas.ts). It is safe to repeat with the original invite file. Back up `data/world-invites.json` privately. Only SHA-256 hashes are stored in Postgres.
 2. Run `node world-server/role.mjs` once. This creates a restricted login for the Worker and saves its connection string in ignored `data/worker-secrets.json`. The role can read the map, seat hashes and metric snapshots, update the region, and write the reservation, receipt, immutable transfer history and outbox records. Do not deploy the branch owner credential.
 3. Sign into Wrangler. Review `wrangler.jsonc` and the target account. Use `npm run world:build` followed by `npm run world:check`. Deploy this test Worker and its static files together with `npx wrangler deploy --assets .wrangler/world-site --secrets-file data/worker-secrets.json --no-autoconfig`. Use the same Worker name and region on updates. Confirm the correct bindings and any existing provider secret after a release.
 4. Generate the offline launcher with `node world-server/invites.mjs`. Browser fragments are removed on entry. After that, the token stays in session storage and the authorization header. Rotate a compromised invite by replacing just that seat's token hash in PostgreSQL and its corresponding local secret, then regenerate the launcher. Invites are reusable until rotated.
@@ -44,6 +48,7 @@ npm run build:vercel
 npm run world:build
 npm run world:check
 npm run test:world
+npm run test:atlas
 npm run test:load -- 10000
 ```
 

@@ -1,5 +1,6 @@
+import { roll } from '../world/atlas.ts'
 import type { CreatorId } from '../map.ts'
-import { creators } from '../map.ts'
+import { realms as creators } from '../map.ts'
 import { bracket, followerBand } from '../duel.ts'
 import { metrics } from '../engagement.ts'
 import type { Metrics } from '../engagement.ts'
@@ -36,7 +37,8 @@ function posts(handle: string, center: number): FixturePost[] {
   })
 }
 
-const profiles = creators.map((c,i) => posts(c.handle, [328,318,207,418,651,94][i]))
+const profiles = creators.map((c,i) => posts(c.handle, [328,318,207,418,651,94][i] ??
+  Math.round((c.followers>=50000 ? 520 : 300)*(.58+roll(i,7)*.86))))
 const peers = [
   [3100,90],[6000,141],[8050,123],
   [12350,234],[22800,277],[31400,300],[38700,321],[46200,385],

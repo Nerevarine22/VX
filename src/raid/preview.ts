@@ -1,6 +1,6 @@
 import { bracket } from '../duel.ts'
 import type { Game } from '../duel.ts'
-import { creators } from '../map.ts'
+import { realms as creators } from '../map.ts'
 import { avatar, icon, clock, coords, followers, onPhone, raidMarks, type RaidMark } from '../ui.ts'
 import { tiers, defense } from './defense.ts'
 import { previewRaid } from './state.ts'
