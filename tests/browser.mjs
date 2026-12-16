@@ -16,7 +16,10 @@ const waitForMap = async page => {
   await page.waitForTimeout(320)
 }
 const tap = (page, selector) => page.locator(selector).tap()
-const click = (page, selector) => page.locator(selector).click()
+async function click(page,selector) {
+  if (['[data-action="duel-mode"]','[data-action="history"]'].includes(selector)) await page.locator('.open-menu').click()
+  await page.locator(selector).click()
+}
 const shot = async (page, name) => {
   await page.mouse.move(0,0)
   await page.waitForTimeout(350)

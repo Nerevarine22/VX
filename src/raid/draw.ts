@@ -23,12 +23,60 @@ function ellipse(c: Pen,x:number,y:number,rx:number,ry:number,fill:string) {
   c.fill()
 }
 
+// Reuse small textures instead of filtering a live canvas and rasterizing
+// dozens of radial gradients every frame (notably during hit feedback).
+const glows = new Map<string,HTMLCanvasElement>()
 function light(c: Pen, x:number, y:number, r:number, color:string) {
-  const grad = c.createRadialGradient(x,y,0,x,y,r)
-  grad.addColorStop(0,color)
-  grad.addColorStop(1,color.slice(0,7)+'00')
-  c.fillStyle = grad
-  c.fillRect(x-r,y-r,2*r,2*r)
+  let texture=glows.get(color)
+  if (!texture) {
+    texture=document.createElement('canvas')
+    texture.width=texture.height=144
+    const ctx=texture.getContext('2d')!
+    const grad=ctx.createRadialGradient(72,72,0,72,72,72)
+    grad.addColorStop(0,color)
+    grad.addColorStop(1,color.slice(0,7)+'00')
+    ctx.fillStyle=grad
+    ctx.fillRect(0,0,144,144)
+    glows.set(color,texture)
+  }
+  c.drawImage(texture,x-r,y-r,2*r,2*r)
+}
+
+type Texture=HTMLCanvasElement|ImageBitmap
+const atlas=new Map<string,Texture>()
+
+// Resize off the main thread when supported. Use the small result again for
+// hit feedback so no full-resolution image is resampled inside a raid.
+async function resizeSprite(x:number,y:number,w:number,h:number,width:number,height:number):Promise<Texture> {
+  if (typeof createImageBitmap==='function') {
+    try {
+      return await createImageBitmap(sprites,x,y,w,h,{resizeWidth:width,resizeHeight:height,resizeQuality:'high'})
+    } catch { /* Support browsers without bitmap crop and resize. */ }
+  }
+  const sprite=document.createElement('canvas')
+  sprite.width=width
+  sprite.height=height
+  sprite.getContext('2d')!.drawImage(sprites,x,y,w,h,0,0,width,height)
+  return sprite
+}
+
+export async function warmSprites() {
+  if (!sprites.naturalWidth) return
+  await Promise.all(Object.entries(frames).map(async ([kind,[x,y,w,h]])=>{
+    const width=kind==='king'?400:224
+    const height=Math.round(width*h/w)
+    const sprite=await resizeSprite(x,y,w,h,width,height)
+    atlas.set(kind,sprite)
+    const flash=document.createElement('canvas')
+    flash.width=width
+    flash.height=height
+    const pen=flash.getContext('2d')!
+    pen.drawImage(sprite,0,0,width,height)
+    pen.globalCompositeOperation='source-atop'
+    pen.fillStyle='#fff7cf88'
+    pen.fillRect(0,0,width,height)
+    atlas.set(kind+'-hit',flash)
+  }))
 }
 
 function torchlight(c: Pen, s: Combat, reduced:boolean) {
@@ -85,9 +133,11 @@ function warning(c: Pen, a: Warning, burst = false) {
     c.save()
     c.clip()
     c.lineWidth = 1.3; c.strokeStyle = '#ffb27d45'
+    c.beginPath()
     for (let i=-a.radius*2;i<a.radius*2;i+=22) {
-      c.beginPath(); c.moveTo(i-a.radius,-a.radius); c.lineTo(i+a.radius,a.radius); c.stroke()
+      c.moveTo(i-a.radius,-a.radius); c.lineTo(i+a.radius,a.radius)
     }
+    c.stroke()
     c.restore()
     arc(a.radius*f)
     c.fillStyle = '#ff684738'
@@ -119,7 +169,7 @@ function figure(c: Pen, p: Point, kind: EnemyKind|'hero', bearing: number, strid
   hit:number, action:number, t:number, reduced:boolean) {
   const king = kind === 'king', hero = kind === 'hero'
   const size = king ? 217 : hero ? 121 : kind === 'guard' ? 108 : 103
-  const [x,y,w,h,anchor] = frames[kind]
+  const [,,w,h,anchor] = frames[kind]
   const walking = reduced ? 0 : Math.abs(Math.sin(stride))
   const kick = reduced ? 0 : Math.sin(Math.PI*action)*(king ? 23 : 11)
   const foot = p.y + size*.16
@@ -133,9 +183,9 @@ function figure(c: Pen, p: Point, kind: EnemyKind|'hero', bearing: number, strid
   const hop = 5*walking + (reduced ? 0 : 1.7*Math.sin(3*t+p.x))
   c.translate(p.x + Math.cos(bearing)*kick, foot-hop + Math.sin(bearing)*kick)
   if (Math.cos(bearing) > 0) c.scale(-1,1)
-  if (hit > 0) c.filter = 'brightness(175%) saturate(45%)'
-  c.drawImage(sprites,x,y,w,h,-anchor*size,-size*h/w,size,size*h/w)
-  c.filter = 'none'
+  const sprite=atlas.get(kind+(hit>0?'-hit':''))
+  if (sprite) c.drawImage(sprite,-anchor*size,-size*h/w,size,size*h/w)
+  else ellipse(c,0,-size*.37,size*.34,size*.38,hero?teal:flame)
   if (hero) light(c,-size*.23,-size*.71,34,'#41ffc985')
   if (king) {
     light(c,-size*.34,-size*.39,43,'#ff831565')
@@ -262,7 +312,7 @@ export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean, reticl
   }
   c.translate(pointer.x,pointer.y)
   if (reticle==='aim') c.scale(1.8,1.8)
-  c.lineWidth=2; c.strokeStyle='#bcfff3'; c.shadowColor='#072327'; c.shadowBlur=3
+  c.lineWidth=2; c.strokeStyle='#bcfff3'; c.lineJoin='round'
   c.beginPath(); c.arc(0,0,13,0,TAU); c.stroke()
   for (let i=0;i<4;i++) { c.rotate(Math.PI/2); c.fillStyle=teal; c.fillRect(-1,10,2,11) }
   ellipse(c,0,0,2,2,teal)

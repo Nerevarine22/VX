@@ -9,7 +9,7 @@ export function stickVector(x:number,y:number,travel:number,deadZone:number): Po
   return {x:x*scale,y:y*scale}
 }
 
-// A centered hold tracks the nearest vulnerable enemy. Dragging aims freely
+// Auto-fire tracks the nearest vulnerable enemy. Dragging aims freely
 // with a narrow assist cone. Recompute in world space as both sides move.
 export function touchAim(s:Combat,stick:Point): Point {
   const magnitude=Math.hypot(stick.x,stick.y)
@@ -93,21 +93,15 @@ export function bindTouch(root:HTMLElement,signal:AbortSignal,act:(control:Contr
   return pad
 }
 
-// Only lock in our own fullscreen element. A denied request leaves both
-// orientations playable in the normal browser viewport.
+// Respect the player's orientation, including on phones that support fullscreen.
 export async function enterFullscreen(el:HTMLElement) {
   if (!document.fullscreenEnabled || document.fullscreenElement) return
   try {
     await el.requestFullscreen({navigationUI:'hide'})
-    if (document.fullscreenElement===el) {
-      const orientation=screen.orientation as ScreenOrientation & {lock?:(mode:'landscape')=>Promise<void>}
-      await orientation?.lock?.('landscape')
-    }
-  } catch { /* Some mobile browsers require manual rotation. */ }
+  } catch { /* Continue in the current viewport if fullscreen is unavailable. */ }
 }
 
 export function leaveFullscreen(el:HTMLElement) {
   if (document.fullscreenElement!==el) return
-  try { screen.orientation?.unlock?.() } catch { /* A manual orientation needs no unlock. */ }
   void document.exitFullscreen().catch(()=>{})
 }

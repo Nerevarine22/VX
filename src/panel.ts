@@ -10,23 +10,13 @@ import { explainDefense, raidControls, raidPanel } from './raid/preview.ts'
 export const disclosure = 'Demo profiles and brackets · Account ownership unverified.'
 
 export function header(game: Game) {
-  const progress = game.xp % 1000
-  return `<div class="brand"><img src="/crest.svg" alt="" /> <h1>Timeline Tactics</h1></div>
-    ${onPhone.matches ? `<button class="open-menu" data-action="menu" aria-label="Game menu" aria-haspopup="dialog">${icon('Menu',23)}</button>` :
-    `<nav aria-label="Game">
-      <button data-action="home" class="current" aria-current="page">${icon('MapIcon', 19)}<span>World map</span></button>
-      ${!game.match?`<button data-action="castle-defense" aria-label="Castle Defense" title="Edit home castle defense">${icon('ShieldCheck',19)}<span>Castle Defense</span></button>`:''}
-      <button data-action="creators" aria-label="Creators">${icon('Users',19)}<span>Creators</span></button>
-      <button data-action="history" aria-label="Battle log">${icon('History',19)}<span>Battle log</span></button>
-    </nav>`}
+  const phone=onPhone.matches
+  return `<button class="brand" data-action="home" aria-label="Center map"><img src="/crest.svg" alt="" /> <h1>Timeline Tactics</h1></button>
     <div class="player-stats">
-      <div class="total" aria-label="Your territory">${icon('Hexagon',20)}<b>${count(game.territory, 0)}</b> Hexes</div>
-      <button class="identity" data-action="profile" aria-label="Your profile and XP">
-        ${avatar(0)}
-        <span><strong>${creators[0].handle}</strong>
-        <span class="xp-line">Lv. ${Math.floor(game.xp / 1000)+1}<span class="xp-track"><i style="width:${progress/10}%"></i></span>
-        <span>${progress} / 1,000 XP</span></span></span>
-      </button>
+      ${phone?'':`<button class="identity" data-action="profile" aria-label="Your profile and XP">${avatar(0)}
+        <span>Lv. ${Math.floor(game.xp/1000)+1}</span>${icon('Hexagon',16)} ${count(game.territory,0)}</button>`}
+      ${!game.match?`<button class="defend-home" data-action="home-defense">${icon('ShieldCheck',19)} My defense</button>`:''}
+      <button class="open-menu" data-action="menu" aria-label="Game menu" aria-haspopup="dialog">${icon('Menu',23)}</button>
     </div>`
 }
 
@@ -163,7 +153,7 @@ function result(game: Game, settled: Result) {
 }
 
 export function panel(game: Game, side: Side, now: number) {
-  if (!game.match && game.mode === 'raid') return raidPanel(game, now-game.offset, disclosure)
+  if (!game.match && game.mode === 'raid') return raidPanel(game, now-game.offset)
   const settled = lastResult(game)
   const active = !!game.match && !settled
   return `<section class="match ${settled ? 'done' : active ? 'live' : 'ready'}" style="--rival:${creators[game.opponent].color}">
@@ -189,18 +179,20 @@ function gameMenu(game:Game) {
   return `<div class="game-menu">
     ${raid ? `<button data-action="duel-mode">${icon('Swords')} 24-hour duel</button>`
       : !game.match || lastResult(game) ? `<button data-action="raid-mode">${icon('Castle')} Castle Raid</button>` : ''}
-    ${!game.match ? `<button data-action="castle-defense">${icon('ShieldCheck')} Castle Defense</button>` : ''}
+    ${onPhone.matches?`<button data-action="profile">${icon('Crown')} My profile</button>`:''}
     <button data-action="creators">${icon('Users')} Creators</button>
     <button data-action="history">${icon('History')} Battle log</button>
     <button data-action="help">${icon('CircleHelp')} How to play</button>
-  </div>${raid ? raidControls(game) : ''}`
+    ${raid?`<button data-action="settings">${icon('FlaskConical')} Practice settings</button>`:''}
+  </div>`
 }
 
-export type DialogType = 'menu' | 'creators' | 'history' | 'help' | 'profile' | 'activity' | 'defense'
+export type DialogType = 'settings' | 'menu' | 'creators' | 'history' | 'help' | 'profile' | 'activity' | 'defense'
 export function dialogContent(type: DialogType, game: Game, now: number) {
-  const title = {menu: 'Game menu', creators: 'Creators', history: 'Battle Log', help: 'How to Play', profile: 'Your Realm', activity: 'Post Activity', defense: 'Garrison Tier'}[type]
+  const title = {settings:'Practice settings',menu: 'Game menu', creators: 'Creators', history: 'Battle Log', help: 'How to Play', profile: 'Your Realm', activity: 'Post Activity', defense: 'Garrison Tier'}[type]
   let body = ''
   if (type === 'menu') body = gameMenu(game)
+  if (type === 'settings') body = raidControls(game)
   if (type === 'creators') body = creatorList(game)
   if (type === 'defense') body = explainDefense(game)
   if (type === 'history') {
@@ -223,11 +215,11 @@ export function dialogContent(type: DialogType, game: Game, now: number) {
     <h3>${icon('MapIcon')} Choose a neighbor</h3>
     <p>Tap a territory or open Creators. Rivals need a shared border, the same follower bracket and three connected border hexes on each side.</p>
     <h3>${icon('ShieldCheck')} Castle Defense</h3>
-    <p>Choose your home castle E6 or rival J6. Select a defense card and then a phase to swap positions. Lock Defense sets today’s order. Edit tomorrow schedules a change for the next UTC demo day. Starting a raid locks the current lineup and snapshot for that run.</p>
+    <p>Open My defense. Choose a room with Change. Use adds a spare card. Swap trades cards with another room. Lock defense saves today’s three choices. Test my defense lets you attack your own castle. Edit tomorrow schedules changes for the next demo day.</p>
     <p>Raid preview lets you attack either castle. When E6 defends, you play as @CrypoTerri and your home tiles are at stake. Demo accounts have no verified owners. Playing or advancing demo time never refreshes paid metrics.</p>
     <h3>${icon('Castle')} Raid the castle</h3>
     <p>Teal flags mark the three tiles you can take. Rust shields mark the three you can lose. Capitals and one founding hex per creator are protected. The defender can be offline.</p>
-    <p>${touchScreen.matches ? 'Drag the left stick to move. Hold the right stick to cast at the nearest enemy or drag to aim. Tap Dodge to dash past danger. Rotate your phone for a wider view.' : 'Move with WASD. Aim and hold the left mouse button to cast. Press Space to dodge.'}</p>
+    <p>${touchScreen.matches ? 'Move with the left stick. Your hero fires automatically. Drag Aim for manual targeting. Tap Dodge to escape attacks. Use the minus button to zoom out.' : 'Move with WASD. Aim and hold the left mouse button to cast. Press Space to dodge.'}</p>
     <p>Avoid marked attacks, clear the waves and walk through the north gate. In the keep, defeat the guards to break the Stag King’s ward.</p>
     <p>${touchScreen.matches ? 'Tap Pause to take a break.' : 'Escape pauses the raid.'} Raids are practice runs. Pause to restart or go back to the map. Play again after any result. The border change is temporary, and reloading ends the run.</p>
     <h3>${icon('Eye')} Preview duel stakes</h3>

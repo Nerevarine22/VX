@@ -29,7 +29,7 @@ The E6 and J6 portraits are public X profile images, initially cached via Unavat
 1. In Vercel **Storage**, create or select a [Neon Postgres database](https://neon.com/docs/guides/vercel-managed-integration). Choose **Connect to Project** for VX, select **Production**, and leave the variable prefix blank. Check for the pooled `DATABASE_URL` in the project's environment settings. Use a database role that can create tables.
 2. To reuse the existing local SQLite snapshots and spent request budget, add this same `DATABASE_URL` to your ignored `.env.local` on the machine holding `data/tactics.sqlite`. Preserve the existing key. Run `npm run db:import` once from the repo before enabling the daily job. This is optional for a new game. The command creates missing tables, inserts only approved accounts’ snapshots, attempts and cached portraits, and skips duplicates. No TwitterAPI.io calls. Restart local Vite after changing database settings.
 3. In Vercel **Settings → Environment Variables**, add `TWITTERAPI_IO_KEY` and a separate random `CRON_SECRET` for **Production**. Use sensitive values and keep them out of Git and client variables. Setting these with `DATABASE_URL` enables **up to two paid provider requests per day**. Leave the secrets unset for a read-only deployment. Generate a fresh secret on Windows with the command below and paste it into the Vercel field.
-4. **Redeploy** the production branch after adding or changing variables. Open **Castle Defense** and check both accounts. Imported or refreshed data is labeled **Cached** with its observation time. With no saved data the page uses **Mock**. The first refresh or import creates the tables automatically.
+4. **Redeploy** the production branch after adding or changing variables. Open **My defense** and check **X metrics** on both accounts. Imported or refreshed data is labeled **Cached** with its observation time. With no saved data the page uses **Mock**. The first refresh or import creates the tables automatically.
 
 ```powershell
 node -p "require('node:crypto').randomBytes(32).toString('hex')" | Set-Clipboard
@@ -43,12 +43,12 @@ The [Vercel cron job](https://vercel.com/docs/schedules/cron-jobs/manage-cron-jo
 
 ## Castle Defense
 
-Open **Castle Defense** in the top bar or phone menu for E6. Tap the row of defense cards in the raid panel for the selected rival. The tabs switch between the approved profiles. The [server list](server/provider.mjs) maps @fabriziodegeno to E6 and @CrypoTerri to J6. J6 retains the original second creator’s internal ID, color, territory and demo bracket. The local player stays @fabriziodegeno.
+Open **My defense** in the top bar or tap your own castle, E6. To change the practice opponent, choose **Enemy defenses** on the raid preview. The [server list](server/provider.mjs) maps @fabriziodegeno to E6 and @CrypoTerri to J6. J6 retains the original second creator’s internal ID, color, territory and demo bracket. The local player stays @fabriziodegeno.
 
-1. Choose one of four cards, then a phase. Dragging also works. Choosing a card already in use swaps its old and new slots. The fourth card stays in reserve.
-2. **Lock Defense** saves that order for the UTC day on the demo clock. **Edit tomorrow** and **Queue for tomorrow** let you prepare the following day’s lineup. **Advance 24h** changes only demo time. At rollover, a queued lineup becomes locked. With no queued change the last order carries over and can be edited.
-3. Choose **Raid preview**. Each slot maps to one of the three legal defending border hexes in order. On the initial map, J6 uses H5, H6 and H7, and E6 uses G5, G6 and G7. A moved front gets fresh legal cells. When testing E6, the button explicitly switches the attacker to @CrypoTerri. Victory in that role captures three of E6’s tiles for J6 and defeat gives three of J6’s tiles to E6. This is a real territory change on the local board.
-4. **Start raid** freezes the attacker, defender, stake IDs, three cards, levels, summary values, coverage and source snapshot IDs. This snapshot lasts for one practice run. Only an explicit **Lock Defense** saves a lineup.
+1. Select **Change** on Gatehouse, Banner Hall or Crown Keep. Each row shows the border tile, tier and effect in combat. **Use** equips the spare card. **Swap** trades cards with the named room. The X metrics section shows raw counters, coverage, time and thresholds.
+2. **Lock defense** saves the order for the current UTC day on the demo clock. **Edit tomorrow** and **Queue for tomorrow** schedule a different order. **Advance demo day** changes only demo time. A queued order locks at rollover. With no queued change, the previous order carries over and becomes editable.
+3. Select **Test my defense** at home or **Raid preview** at an enemy castle. The starting border pairs E6’s G5, G6 and G7 with J6’s H5, H6 and H7. The preview updates when the border moves. At home, choose **Raid as @CrypoTerri** to play the attacker. Victory temporarily awards the attacker three of E6’s tiles. Defeat temporarily awards E6 three of J6’s tiles.
+4. **Start raid** freezes the attacker, defender, stake IDs, three cards, levels, summary values, coverage and source snapshot IDs. This snapshot lasts for one practice run. Only an explicit **Lock defense** saves a lineup.
 5. **Reset demo** clears game state, including schedules and historical results. The database history and daily request budget survive a game reset.
 
 ### Card rules
@@ -81,7 +81,7 @@ Until a qualifying baseline exists, the UI shows **Totals on posts published in 
 
 ## Castle Raid
 
-1. Click a castle on the map. On a fresh board, @CrypoTerri at J6 and @kaelverse at D2 share both your border and your 10K–50K follower bracket. Your capital opens Castle Defense. The avatar in the top bar opens your profile.
+1. Click a castle on the map. On a fresh board, @CrypoTerri at J6 and @kaelverse at D2 share both your border and your 10K–50K follower bracket. Your capital opens **My defense**. To view your profile, use the top bar avatar on desktop or the game menu on mobile.
 2. Review both sets of three connected border tiles. Teal flags mark possible captures and rust shields mark land at risk. Every capital and one founding tile per creator are protected. If either side lacks a legal set, the preview explains why entry is blocked.
 3. Choose **Start raid** to lock the defender, tier and both sets. The defender can be offline. A dodge recharges in 1.6 seconds. Pause to restart immediately or leave the raid.
 4. Clear two waves in the Gatehouse and two in Banner Hall. Avoid marked attacks and walk through each lit north gate to regain up to 28 HP. In Crown Keep, defeat the Stag King. Eliminate his reinforcements to break his ward at each third of the health bar.
@@ -92,13 +92,13 @@ Until a qualifying baseline exists, the UI shows **Totals on posts published in 
 | Action | Phone or tablet | Keyboard and mouse |
 | --- | --- | --- |
 | Move | Drag the left stick | WASD |
-| Cast | Hold the right stick in the center to track the nearest vulnerable target. Drag to aim in a direction | Aim and hold the left mouse button |
+| Cast | Auto-fire tracks the nearest vulnerable target. Drag **Aim** to choose a direction | Aim and hold the left mouse button |
 | Dodge | Tap **Dodge** while moving or facing your escape direction. The ring shows recharge time | Space |
 | Pause | Tap the pause icon | Esc |
 
-On a phone, tap a castle and choose **Start raid**. The game requests fullscreen and landscape orientation where available. If the browser declines, turn the phone manually or play in portrait with the sticks below the arena. Combat waits for your first input after entry, rotation and resume. Turn the phone sideways for a wider map with the raid preview next to it. In portrait, tap or swipe the sheet handle for more space. The menu beside your avatar contains the duel, Castle Defense, creators, history, help and raid demo controls.
+On phones, combat waits for input after entry, rotation and resume. The game requests fullscreen where available and respects the orientation you choose. Move with your left thumb and tap **Dodge** with your right. Release **Aim** to return to automatic targeting. The raider targets guards and archers while the boss has a ward. Both control schemes use the same simulation.
 
-Moving and casting can be held together. To dodge with two thumbs, keep steering, lift your casting thumb, tap **Dodge** and return to **Cast**. While the boss is warded, centered aiming picks a guard or archer. Both control schemes share the same enemies, damage, cooldowns, room checkpoints and settlement rules.
+The [camera](src/raid/camera.ts) follows your raider near the edges of the screen. Arrows point to enemies and exits outside the view. Tap **−** for a wider view or **+** to move closer. Pause to check the defense active in this room. On the map, tap or swipe the sheet handle to make more space. The game menu contains duels, creators, battle history, help and practice settings.
 
 ### How the garrison is chosen
 
@@ -110,11 +110,11 @@ For each fictional creator and peer, take the ten most recent original posts by 
 | 0.80× through 1.20× inclusive | Standard | Extra guards and archers, Flame volley and an archer with each boss reinforcement |
 | Above 1.20× | Heavy | An extra archer per wave, additional boss guards and a radial Solar storm |
 
-For example, the fictional base garrison for @CrypoTerri scores 318 against a peer median of 300. At 1.06×, the garrison is Standard. Open the garrison row to see the calculation. **Demo Controls** lets you override **Auto** with any tier. This leaves the fictional profiles unchanged. The chosen tier is frozen at entry.
+For example, the fictional base garrison for @CrypoTerri scores 318 against a peer median of 300. At 1.06×, the garrison is Standard. Open the garrison row to see the calculation. **Game menu → Practice settings** lets you override **Auto** with any tier. This leaves the fictional profiles unchanged. The chosen tier is frozen at entry.
 
 ## 24-hour duel demo
 
-Choose **24-hour duel demo** below the raid button on desktop or **24-hour duel** from the phone menu. Click a castle to return to raid selection once a duel has finished.
+Choose **Game menu → 24-hour duel**. Click a castle to return to raid selection once a duel has finished.
 
 1. Start with 18 hexes. Pick a neighbor on the map or open **Creators**. The initial opponents who share a border and the 10K–50K bracket are @CrypoTerri and @kaelverse.
 2. Switch between **You win** and **You lose**. Each row previews three connected border cells. For @CrypoTerri, victory claims H5, H6 and H7. Defeat costs G5, G6 and G7.
@@ -159,9 +159,12 @@ npm run test:defense
 npm run test:raid
 npm run test:practice
 npm run test:touch
+npm run test:frames
 ```
 
-The [practice suite](tests/practice.mjs) checks migration, mobile layouts, immediate replay and blocked storage. Set `TEST_BROWSER=webkit` to run it in Playwright WebKit. The [touch suite](tests/raid-touch.mjs) uses multiple touch points in Chromium phone emulation. It starts a raid from the map, rotates the viewport, tests independent stick releases and cancellation, dodges during combat, pauses and resumes in the second room, defeats the boss and checks the temporary capture and replay. It reads the rendered health meters and never writes to the game save. Screenshots go to `test-results/touch`.
+Run the [frame check](tests/frames.mjs) on its own against the production preview. It measures Chromium animation frame intervals and long tasks while panning, zooming and holding fire in the Gatehouse. Compare results on the same device with a similar background load.
+
+The [practice suite](tests/practice.mjs) checks migration, mobile layouts, immediate replay and blocked storage. Set `TEST_BROWSER=webkit` to run it in Playwright WebKit. The [touch suite](tests/raid-touch.mjs) uses multiple touch points in Chromium phone emulation. It starts a raid from the map, rotates the viewport, tests independent stick releases and cancellation, dodges during combat, pauses and resumes in the second room, defeats the boss and checks the temporary capture and replay. It reads the rendered health meters and never writes to the game save. The default run uses landscape after rotation. Set `TOUCH_PORTRAIT=1` to finish the entire castle in portrait. Both runs clear the rooms with auto-fire. Screenshots go to `test-results/touch` and `test-results/touch-portrait`.
 
 The automated PostgreSQL tests use in-memory PGlite and synthetic provider responses. They need no cloud account or credentials. Run browser checks with the development server running on port 4173, or set `TEST_URL=http://127.0.0.1:4174/` for production. The tests use fixtures or the local cache and do not trigger the paid button. They use Playwright with an installed Chromium or Google Chrome. Set `TEST_BROWSER` to choose a channel or `TEST_URL` to point to another local port. Each test uses isolated browser storage. The duel suite covers all outcomes, expiry, touch controls and browser requests. The raid suite plays a Standard victory with mouse and keyboard events and verifies that Banner Hall never creates a saved checkpoint. It also checks a Heavy defeat, eligibility, tier overrides, double-clicks, refresh and immediate replay. Allow a few minutes.
 

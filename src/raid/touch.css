@@ -17,27 +17,36 @@
 }
 /* Touch combat keeps the playfield's 3:2 projection and puts the controls
    over the margins outside the walkable castle floor. */
-#touch-controls, #raid-guide, #full-screen { display:none }
+#touch-controls,#raid-guide,#zoom-room,#full-screen,#camera-area { display:none }
 #battle.touch-raid {
-  --top:max(10px,env(safe-area-inset-top));
+  overflow:clip;
+  --top:max(8px,env(safe-area-inset-top));
   --bottom:max(8px,env(safe-area-inset-bottom));
-  --left:max(14px,env(safe-area-inset-left));
-  --right:max(14px,env(safe-area-inset-right));
-  --stick:clamp(92px,min(15vw,31dvh),152px);
-  --dash:clamp(54px,15dvh,74px);
-  --grip:clamp(10px,2vw,36px);
-  --base:calc(var(--bottom) + clamp(18px,4dvh,32px));
-  --field:min(100vw,150dvh);
-  --center:50%;
-  -webkit-touch-callout:none;
-  -webkit-user-select:none;
-  overscroll-behavior:none;
+  --left:max(12px,env(safe-area-inset-left));
+  --right:max(12px,env(safe-area-inset-right));
+  --stick:clamp(85px,min(14vw,28dvh),140px);
+  --dash:clamp(58px,min(12vw,19dvh),84px);
+  --grip:clamp(2px,1.6vw,32px);
+  --base:calc(var(--bottom) + 22px);
+  --above:calc(var(--top) + 51px);
+  --below:calc(var(--bottom) + 33px);
+  --field:min(112vw,203dvh);
+  -webkit-touch-callout:none; -webkit-user-select:none; overscroll-behavior:none;
 }
-.touch-raid:before { -webkit-backdrop-filter:blur(15px) }
+.touch-raid #camera-area { display:block; position:absolute; inset:var(--above) 0 var(--below); pointer-events:none }
 .touch-raid .stage {
-  width:var(--field); height:calc(var(--field) * 2 / 3); top:var(--center);
-  touch-action:none;
+  width:var(--field); height:calc(var(--field)*2/3); top:0; left:0;
+  will-change:transform; touch-action:none;
 }
+#battle.touch-raid.wide-room { --field:min(131vw,151dvh) }
+#directions { position:absolute; inset:0; pointer-events:none }
+#directions i {
+  position:absolute; top:-9px; left:-9px; width:18px; height:18px;
+  background:#251411e8; border:1px solid #ffad82; border-radius:100%;
+}
+#directions i:before { content:''; position:absolute; inset:4px 3px 4px 5px; background:#ffae89; clip-path:polygon(0 0,100% 50%,0 100%) }
+#directions .gate { border-color:var(--sea); background:#0b2825 }
+#directions .gate:before { background:var(--sea) }
 .touch-raid .foe {
   transform:translate(-50%,calc(var(--field) * -.064));
   height:clamp(4px,.8dvh,7px); min-width:18px; border-width:1px;
@@ -60,7 +69,7 @@
 .touch-raid .health-info .meter { height:7px; margin:6px 0 0 }
 .touch-raid .enemy-info { padding:0; gap:7px; background:transparent; box-shadow:none; border:0 }
 .touch-raid .enemy-info>div, .touch-raid .enemy-info>.avatar { display:none }
-.touch-raid #pause, .touch-raid #full-screen:not([hidden]) {
+.touch-raid #pause, .touch-raid #zoom-room, .touch-raid #full-screen:not([hidden]) {
   display:grid; place-items:center; width:44px; height:44px; margin:0;
   color:var(--text); background:#10191deb; border:1px solid #b0ac9282;
   border-radius:8px; box-shadow:0 3px 9px #04090e55; pointer-events:auto;
@@ -73,13 +82,11 @@
 .touch-raid .location h2 { font-size:clamp(16px,2.25vw,24px); margin-top:3px }
 .touch-raid .boss-meter { width:clamp(140px,25vw,310px); height:8px; margin:4px auto 0 }
 .touch-raid #phase-bonus {
-  inset:calc(var(--top) + 54px) var(--right) auto auto;
-  max-width:min(23vw,244px);
+  inset:calc(var(--top) + 51px) var(--right) auto auto; max-width:22vw;
 }
-.touch-raid .phase-effect { padding:7px 9px; gap:8px; text-align:right }
-.touch-raid .phase-effect strong { font-size:12px }
-.touch-raid .phase-effect small { font-size:11px; margin-top:3px; line-height:1.35 }
-.touch-raid .phase-effect .mini-card { width:34px; height:35px }
+.touch-raid .phase-effect { padding:5px 8px; text-align:right }
+.touch-raid .phase-effect .mini-card,.touch-raid .phase-effect small { display:none }
+.touch-raid .phase-effect strong { font-size:11px }
 .touch-raid #objective, .touch-raid.awaiting-input #raid-guide {
   position:absolute; left:50%; transform:translateX(-50%); bottom:var(--bottom);
   padding:7px 13px; max-width:44vw; white-space:normal; text-align:center;
@@ -160,12 +167,10 @@
   .touch-raid .phase-effect strong { font-size:11px }
   .touch-raid .phase-effect small { font-size:10px }
 }
-@media (orientation:landscape) and (max-aspect-ratio:2/1) {
-  #battle.touch-raid { --grip:clamp(1px,1vw,16px) }
-  #dodge {
-    right:calc(var(--right) + var(--grip) + (var(--stick) - var(--dash)) * .5);
-    bottom:calc(var(--base) + var(--stick) + 10px);
-  }
+@media (orientation:landscape) {
+  #cast-stick { width:calc(var(--stick)*.77); height:calc(var(--stick)*.77); bottom:calc(var(--base) + var(--dash) + 17px) }
+  #dodge { bottom:calc(var(--base) - 5px); right:calc(var(--right) + var(--grip) + 2px) }
+  .touch-raid .phase-effect { display:none }
 }
 @media (orientation:landscape) and (max-height:540px) {
   .touch-raid .raid-vitals { --size:27px; padding:7px 10px }
@@ -195,69 +200,68 @@
   .touch-raid .raid-card p { font-size:11px }
 }
 
-/* In portrait the controls have their own strip below the arena. Crop only
-   the unused outer walls, never a walkable tile or a target. */
+@media (orientation:landscape) and (max-width:730px) {
+  .touch-raid .raid-vitals .avatar { display:none }
+  .touch-raid .enemy-info { gap:3px }
+  .touch-raid .location { left:46% }
+  .touch-raid .location h2 { font-size:14px }
+  .touch-raid .location .eyebrow { font-size:9px }
+  .touch-raid #zoom-room,.touch-raid #pause,.touch-raid #full-screen:not([hidden]) { width:39px; height:39px }
+}
+@media (orientation:landscape) and (max-width:560px), (orientation:landscape) and (max-height:320px) {
+  .touch-raid #full-screen:not([hidden]) { display:none }
+  .touch-raid .location .eyebrow { display:none }
+  #cast-stick { width:58px; height:58px }
+}
 @media (orientation:portrait) {
   #battle.touch-raid {
-    --stick:clamp(92px,min(29vw,18dvh),152px);
-    --dash:clamp(56px,16vw,76px);
-    --grip:clamp(0px,3vw,36px);
-    --base:calc(var(--bottom) + clamp(22px,5dvh,65px));
-    --above:calc(var(--top) + 146px);
-    --below:calc(var(--base) + var(--stick) + 82px);
-    --field:min(136vw,calc((100dvh - var(--above) - var(--below)) * 1.5));
-    --center:calc((100% + var(--above) - var(--below)) / 2);
+    --stick:clamp(90px,min(29vw,16dvh),146px);
+    --dash:clamp(65px,min(19vw,12dvh),96px);
+    --base:calc(var(--bottom) + clamp(24px,3.6dvh,44px));
+    --above:calc(var(--top) + 90px);
+    --below:calc(var(--base) + var(--stick) + 49px);
+    --field:clamp(176vw,calc((100dvh - var(--above) - var(--below))*1.52),222vw);
   }
-  .touch-raid .health-label strong { display:block }
-  .touch-raid .health-info { width:clamp(122px,41vw,178px) }
-  .touch-raid .health-label strong { font-size:11px }
-  .touch-raid .health-label span { font-size:10px }
-  .touch-raid .health-label svg { display:none }
-  .touch-raid .location { top:64px }
-  .touch-raid .location h2 { font-size:clamp(18px,4.7vw,25px) }
-  .touch-raid #phase-bonus {
-    inset:calc(var(--top) + 119px) auto auto 50%; transform:translateX(-50%);
-    max-width:calc(100% - 20px); width:max-content;
-  }
-  .touch-raid .phase-effect { text-align:center; padding:6px 10px }
-  .touch-raid .phase-effect strong,.touch-raid .phase-effect small { display:inline; font-size:11px }
-  .touch-raid .phase-effect small:before { content:' · ' }
-  .touch-raid .phase-effect .mini-card { display:none }
-  .touch-raid #objective,.touch-raid.awaiting-input #raid-guide {
-    bottom:calc(var(--base) + var(--stick) + 10px); max-width:95vw; font-size:12px;
-  }
-  #raid-guide small {
-    display:flex; gap:5px; align-items:center; justify-content:center; color:var(--muted); font-size:11px;
-  }
-  #raid-guide small svg { transform:rotate(-65deg) }
-  #dodge {
-    right:calc(50% - var(--dash) / 2);
-    bottom:calc(var(--base) + (var(--stick) - var(--dash)) / 2);
-  }
-}
-@media (orientation:portrait) and (max-height:730px) {
-  #battle.touch-raid {
-    --above:calc(var(--top) + 102px);
-    --base:calc(var(--bottom) + 22px);
-    --below:calc(var(--base) + var(--stick) + 67px);
-  }
-  .touch-raid .location { top:58px; left:0; transform:none; text-align:left }
-  .touch-raid .location .eyebrow { justify-content:start; gap:4px }
+  #battle.touch-raid.wide-room { --field:min(133vw,calc((100dvh - var(--above) - var(--below))*1.5)) }
+  .touch-raid .location { top:55px; width:100%; display:flex; align-items:center; justify-content:center; gap:12px }
+  .touch-raid .location h2 { font-size:17px; margin:0 }
+  .touch-raid .location .eyebrow { font-size:10px; letter-spacing:.08em; gap:6px }
   .touch-raid .location .eyebrow i { display:none }
-  .touch-raid .location h2 { font-size:16px }
-  .touch-raid #phase-bonus {
-    inset:calc(var(--top) + 58px) var(--right) auto auto; transform:none;
-    max-width:47vw;
-  }
-  .touch-raid .phase-effect { text-align:right; padding:5px }
-  .touch-raid .phase-effect small { display:block; font-size:10px }
-  .touch-raid .phase-effect small:before { content:none }
-  .touch-raid.awaiting-input #raid-guide { padding:4px 10px; gap:2px; font-size:11px }
-}
-@media (max-width:389px) {
-  .touch-raid .health-label strong { display:none }
-  .touch-raid .health-info { width:85px }
+  .touch-raid .boss-meter { position:absolute; top:20px; width:min(68vw,300px) }
+  .touch-raid .health-info { width:clamp(86px,26vw,155px) }
+  .touch-raid .health-label strong,.touch-raid #phase-bonus { display:none }
   .touch-raid .health-label span { font-size:12px }
-  .touch-raid .health-label svg { display:block }
+  .touch-raid .enemy-info { gap:6px }
+  .touch-raid #objective,.touch-raid.awaiting-input #raid-guide {
+    bottom:calc(var(--base) + var(--stick) + 6px); font-size:12px; max-width:95vw; padding:6px 11px;
+  }
+  .touch-raid.awaiting-input #raid-guide { gap:2px }
+  #dodge { right:calc(var(--right) + var(--grip)); bottom:calc(var(--base) + (var(--stick) - var(--dash))*.5) }
+  #cast-stick {
+    width:calc(var(--dash)*.86); height:calc(var(--dash)*.86);
+    right:calc(var(--right) + var(--grip) + var(--dash) + clamp(12px,5vw,36px));
+    bottom:calc(var(--base) + (var(--stick) - var(--dash)*.86)*.5);
+  }
+  .touch-raid #touch-controls {
+    top:auto; height:calc(var(--base) + var(--stick) + 10px);
+    background:#0c1418ef; border-top:1px solid #514f43;
+  }
+}
+@media (max-width:370px) {
+  .touch-raid .raid-vitals .avatar { display:none }
   .touch-raid .receipt div { font-size:12px; gap:7px; --size:20px }
+}
+
+@media (orientation:landscape) {
+  .touch-raid .hud .location {
+    left:0; top:49px; transform:none; text-align:left; padding:5px 7px;
+    border-radius:5px; background:#0a1217d9; max-width:21vw;
+  }
+  .touch-raid .location .eyebrow { justify-content:start; font-size:9px; letter-spacing:.06em }
+  .touch-raid .location i:not(#boss-life) { display:none }
+  .touch-raid .location h2 { font:650 clamp(11px,1.65vw,16px)/1.25 Inter; margin-top:2px }
+  .touch-raid .boss-meter { width:16vw; height:7px }
+}
+@media (orientation:landscape) and (min-height:541px) {
+  .touch-raid .hud .location { top:58px }
 }

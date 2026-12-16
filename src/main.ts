@@ -206,7 +206,7 @@ document.addEventListener('click', event => {
     if (action === 'raid-return') returnToMap(event)
     return
   }
-  if (openDialog === 'menu' && ['duel-mode','raid-mode','castle-defense','reset'].includes(action ?? '')) dialog.close()
+  if (dialog.open && ['duel-mode','raid-mode','reset'].includes(action ?? '')) dialog.close()
   if (tier && !game.match) {
     commit({ ...game, override:tiers.find(t => t === tier) ?? null })
     return
@@ -231,9 +231,10 @@ document.addEventListener('click', event => {
   const now = Date.now()
   switch (action) {
     case 'home': centerMap(); break
-    case 'castle-defense': editor.open(button.closest('nav, .game-menu') || game.siegeHome ? 0 : game.opponent); break
+    case 'home-defense': editor.open(0); break
+    case 'castle-defense': editor.open(game.siegeHome ? 0 : game.opponent); break
     case 'close': dialog.close(); break
-    case 'menu': case 'profile': case 'help': case 'creators': case 'history': case 'activity': case 'defense':
+    case 'settings': case 'menu': case 'profile': case 'help': case 'creators': case 'history': case 'activity': case 'defense':
       showDialog(action); break
     case 'duel-mode': case 'raid-mode':
       sheet(false)
@@ -243,7 +244,8 @@ document.addEventListener('click', event => {
       break
     case 'raid-start': launch(); break
     case 'raid-hour': case 'raid-day':
-      commit(advanceRaidClock(game,action === 'raid-hour' ? HOUR : DAY)); break
+      commit(advanceRaidClock(game,action === 'raid-hour' ? HOUR : DAY))
+      break
     case 'start':
       commit(startDuel(game, now)); centerMap(); break
     case 'next':

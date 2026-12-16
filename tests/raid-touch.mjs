@@ -10,6 +10,8 @@ const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFac
 page.setDefaultTimeout(6500)
 const session=await page.context().newCDPSession(page)
 const errors=[],unexpected=[]
+const portrait=process.env.TOUCH_PORTRAIT==='1'
+const folder='test-results/touch'+(portrait?'-portrait':'')
 page.on('pageerror',e=>errors.push(e.message))
 page.on('request',r=>{
   const u=new URL(r.url())
@@ -19,7 +21,7 @@ const el=s=>page.locator(s)
 const tap=s=>el(s).tap()
 const wait=ms=>page.waitForTimeout(ms)
 const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('timeline-tactics.game.v1')))
-const shot=name=>page.screenshot({path:'test-results/touch/'+name+'.png'})
+const shot=name=>page.screenshot({path:folder+'/'+name+'.png'})
 const touch=(type,...touchPoints)=>session.send('Input.dispatchTouchEvent',{type:'touch'+type,touchPoints})
 const controls=()=>page.evaluate(()=>['#move-stick','#cast-stick','#dodge'].map((sel,i)=>{
   const r=document.querySelector(sel).getBoundingClientRect()
@@ -43,6 +45,13 @@ async function checkControls() {
   await el('#raid-guide').waitFor()
   await wait(380)
   await shot('portrait')
+  const width=async()=>(await el('#combat').boundingBox()).width
+  const close=await width()
+  assert.ok(close>390*1.7)
+  await tap('#zoom-room')
+  assert.ok((await width())<close*.8)
+  await tap('#zoom-room')
+  assert.equal(await width(),close)
   const [left,right]=await controls()
   const initial=await inspect()
   await touch('Start',left,right)
@@ -77,15 +86,20 @@ async function checkControls() {
   await shot('dash')
   await touch('End')
   assert.equal(await el('.stick.engaged').count(),0)
-  console.log('PASS portrait, independent release, pointer cancellation, rotation, pause and three-finger dodge')
+  if (portrait) {
+    await page.setViewportSize({width:390,height:844})
+    await el('#raid-guide').waitFor()
+    await wait(350)
+  }
+  console.log('PASS zoom, portrait, independent release, pointer cancellation, rotation, pause and three-finger dodge')
 }
 
 async function clearCastle(before) {
-  let [move,cast,dodge]=await controls()
+  let [move,,dodge]=await controls()
   let room=-1,waypoint=0,checkpoint=false,gotBoss=false,steps=0,lastDash=Date.now()
   const route=[[474,650],[557,344],[984,337],[1045,664],[763,815]]
   const start=Date.now()
-  await touch('Start',move,cast)
+  await touch('Start',move)
   while (Date.now()-start<260000) {
     const state=await inspect()
     if (!state) break
@@ -104,8 +118,8 @@ async function clearCastle(before) {
       await tap('#resume')
       await el('#raid-guide').waitFor()
       await wait(350)
-      ;[move,cast,dodge]=await controls()
-      await touch('Start',move,cast)
+      ;[move,,dodge]=await controls()
+      await touch('Start',move)
       checkpoint=true
       console.log('PASS second room pauses and resumes without saving a checkpoint')
       continue
@@ -117,18 +131,22 @@ async function clearCastle(before) {
     if (!gate && dist({x:route[waypoint][0],y:route[waypoint][1]})<62) waypoint=(waypoint+1)%route.length
     const [x,y]=gate ? [768,224] : route[waypoint]
     const steering=drag(move,player,{x,y})
-    const aim=nearest ? drag(cast,player,nearest) : cast
-    await touch('Move',steering,aim)
+    // Complete every encounter with auto-fire and the movement stick.
+    await touch('Move',steering)
     if (state.ready && Date.now()-lastDash>2200 && !gate &&
         ((nearest && dist(nearest)<125) || objective.includes('marks') || objective==='Signal burst')) {
-      // A two-thumb player moves the casting thumb to Dodge, then resumes firing.
-      await touch('End',aim)
       await touch('Start',steering,dodge)
       await touch('End',dodge)
-      await touch('Start',steering,aim)
       lastDash=Date.now()
     }
-    if (steps===8) await shot('gatehouse')
+    if (steps===8) {
+      for (const sel of ['#pause','#hp','#zoom-room','#move-stick','#dodge']) {
+        const rect=await el(sel).boundingBox()
+        const {width,height}=page.viewportSize()
+        assert.ok(rect.y>=0 && rect.x>=0 && rect.y+rect.height<=height && rect.x+rect.width<=width,sel+' cropped')
+      }
+      await shot('gatehouse')
+    }
     if (room===2 && !gotBoss && objective==='Crown cleave') {
       await wait(300)
       await shot('keep')
@@ -160,7 +178,7 @@ async function clearCastle(before) {
 }
 
 try {
-  mkdirSync('test-results/touch',{recursive:true})
+  mkdirSync(folder,{recursive:true})
   await page.goto(url)
   await page.evaluate(()=>document.fonts.ready)
   await tap('[data-castle=J6]')

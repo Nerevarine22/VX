@@ -21,13 +21,17 @@ try {
   await click('[data-castle="D2"]')
   assert.ok(await raid.isEnabled())
   assert.match(await page.locator('.garrison').textContent(),/Light/)
+  await click('.open-menu')
   await click('[data-action="duel-mode"]')
   await click('[data-castle="J6"]')
   assert.ok(await raid.isEnabled())
+  await click('.open-menu')
+  await click('[data-action=settings]')
   for (const tier of ['Light','Standard','Heavy']) {
     await click('[data-tier="'+tier+'"]')
     assert.ok((await page.locator('.garrison').textContent()).includes(tier+' garrison'))
   }
+  await click('[data-action=close]')
   const before=await save()
   const tier=Number((await page.locator('.strip-slots .Reach small').innerText()).slice(-1))
   await raid.dblclick()

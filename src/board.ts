@@ -164,15 +164,20 @@ let camera: Camera = {x: 0, y: 0, zoom: 1}
 let cameraReady = false
 let frame = 0
 let w = 0, h = 0, baseW = 0, baseH = 0
+let paintedW = 0, paintedH = 0
 
 function updateCamera() {
   const W = baseW*camera.zoom, H = baseH*camera.zoom
   camera.x = Math.max(w-W, Math.min(0, camera.x))
   camera.y = Math.max(h-H, Math.min(0, camera.y))
-  world.style.width = W + 'px'
-  world.style.height = H + 'px'
+  if (paintedW !== W || paintedH !== H) {
+    world.style.width = W + 'px'
+    world.style.height = H + 'px'
+    world.style.setProperty('--tile', Math.min(W/WIDTH,H/HEIGHT) * PITCH + 'px')
+    paintedW = W
+    paintedH = H
+  }
   world.style.transform = `translate3d(${Math.round(camera.x)}px,${Math.round(camera.y)}px,0)`
-  world.style.setProperty('--tile', Math.min(W/WIDTH,H/HEIGHT) * PITCH + 'px')
   world.classList.toggle('far', W < 905 || w < 780)
   world.classList.toggle('tiny', W < 554)
   for (const node of banners.children) {
@@ -275,17 +280,22 @@ export function initMap(select: (id: CreatorId, castle: boolean) => void) {
     points.set(e.pointerId, pt)
     if (points.size > 1) dragged = true
   })
+  let tooltipWidth=0, hoverPath:HTMLElement|null=null
   board.addEventListener('pointermove', e => {
-    const rect = board.getBoundingClientRect()
     const path = (e.target as Element).closest<HTMLElement>('[data-cell]')
     if (e.pointerType === 'mouse' && path && !points.size) {
-      const id = path.dataset.owner
-      inspector.hidden = false
-      inspector.textContent = `${path.dataset.cell}  ·  ${id === undefined ? 'Neutral' : creators[Number(id) as CreatorId].handle}`
-      if (protectedTiles.has(path.dataset.cell!)) inspector.textContent += ' · Protected'
-      inspector.style.left = Math.min(rect.width - inspector.offsetWidth - 10, e.clientX-rect.left+16) + 'px'
+      const rect = board.getBoundingClientRect()
+      if (path!==hoverPath || inspector.hidden) {
+        hoverPath=path
+        const id = path.dataset.owner
+        inspector.hidden = false
+        const land = id === undefined ? 'Neutral' : creators[Number(id) as CreatorId].handle
+        inspector.textContent = path.dataset.cell+'  ·  '+land+(protectedTiles.has(path.dataset.cell!) ? ' · Protected':'')
+        tooltipWidth=inspector.offsetWidth
+      }
+      inspector.style.left = Math.min(rect.width - tooltipWidth - 10, e.clientX-rect.left+16) + 'px'
       inspector.style.top = Math.max(6, e.clientY-rect.top-42) + 'px'
-    } else inspector.hidden = true
+    } else if (!inspector.hidden) inspector.hidden = true
     if (!points.has(e.pointerId)) return
     const [cx,cy,d] = geometry()
     if (!dragged && Math.hypot(e.clientX-initial[0],e.clientY-initial[1]) < 5) return
@@ -296,8 +306,10 @@ export function initMap(select: (id: CreatorId, castle: boolean) => void) {
     const [nx,ny,nd] = geometry()
     camera.x += nx-cx
     camera.y += ny-cy
-    if (d && nd) zoomAt(nd/d, nx-rect.left, ny-rect.top, false)
-    else updateCamera()
+    if (d && nd) {
+      const rect = board.getBoundingClientRect()
+      zoomAt(nd/d, nx-rect.left, ny-rect.top, false)
+    } else updateCamera()
   })
   board.addEventListener('pointerleave', () => { inspector.hidden = true })
   const release = (e: PointerEvent) => {

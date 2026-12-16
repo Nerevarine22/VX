@@ -18,6 +18,7 @@
     "test:defense": "node tests/defense-browser.mjs",
     "test:practice": "node tests/practice.mjs",
     "test:touch": "node tests/raid-touch.mjs",
+    "test:frames": "node tests/frames.mjs",
     "test:raid": "node tests/raid-browser.mjs && node tests/raid-loss.mjs"
   },
   "dependencies": {

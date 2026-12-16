@@ -2,7 +2,9 @@
   position: fixed; inset: 0; z-index: 10; overflow: hidden; background: #0f1217 center / cover;
   user-select: none; isolation: isolate;
 }
-#battle:before { content:''; position:absolute; inset:0; background: #0b1118ba; backdrop-filter: blur(15px) }
+#battle:before { content:''; position:absolute; inset:0; background:#0b1118e8 }
+.raid-vitals.critical #life { background:var(--rust) }
+.raid-vitals.critical #hp { color:var(--rust) }
 #battle:has(.report):before { display:none }
 .stage {
   width: min(100%,182dvh); height: min(100%,78vw);
@@ -13,7 +15,7 @@
 #combat { cursor: none; width: 100%; height: 100%; position: absolute; inset: 0 }
 #hero-foot, #targets, #targets .foe { position: absolute; pointer-events: none }
 #targets { inset: 0 }
-.foe { width: 4.1%; height: 7px; transform: translate(-50%, max(-93px,-9.6dvh)); background:#271413; border:1.5px solid #171110; box-shadow:0 1px 4px #090b0f; border-radius: 3px; overflow:hidden }
+.foe { width: 4.1%; height: 7px; transform: translate(-50%, max(-93px,-9.6dvh)); background:#271413; border:1.5px solid #171110; box-shadow:0 1px 4px #090b0f }
 .foe i { display: block; height: 100%; background: #ff8865; border-top: 1px solid #ffbd9f }
 .foe.king { opacity:0; transform:translate(-50%,-6dvh) }
 #hero-foot { width: 2px; height: 2px }
@@ -34,7 +36,7 @@
 .health-label strong { font-size:13px }
 .health-label span { gap:5px; font-size:11px }
 .health-label svg { fill:var(--sea); color:var(--sea); width:12px }
-.meter { height:9px; margin:8px 0; background:#394446; box-shadow: 0 0 0 1px #050a0c; border-radius:2px; overflow:hidden }
+.meter { height:9px; margin:8px 0; background:#394446; box-shadow: 0 0 0 1px #050a0c }
 .meter i { display:block; height:100%; background:var(--sea); border-top:1px solid #ffffff80; border-bottom:1px solid #0b282657; transition:width .15s ease-out }
 .dash-line { color:#d8e5e4; font-size:11px; gap:6px }
 .dash-line .meter { flex:1; height:4px; margin:0 4px; box-shadow:none }

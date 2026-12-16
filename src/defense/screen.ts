@@ -13,82 +13,84 @@ import { advanceRaidClock, schedule } from '../raid/state.ts'
 const pictogram={Reach:'Eye',Conversation:'MessageCircle',Signal:'Quote',Momentum:'Repeat2'} as const
 const stamp=(time:number)=>new Date(time).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC'
 const date=(time:number)=>new Date(time).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'})
-const roman=['I','II','III']
 
 export function strip(game:Game,id:CreatorId,cells:string[],now:number) {
-  const {active,locked}=lineup(game.schedules?.[id],now+game.offset)
-  const data=metricsFor(id,now)
-  const slots=buildSlots(active,cells,data,bracket(id))
-  return `<button class="defense-strip" data-action="castle-defense" aria-label="Castle Defense · ${slots.map(s=>s.card+' '+s.tile+' Tier '+s.tier).join(', ')}">
-    <span class="section-title"><strong>${icon(locked?'LockKeyhole':'ShieldCheck',16)} Castle Defense</strong>
-      <small>${data.source} · ${locked?'Locked':'Edit'} ${icon('ChevronRight',14)}</small></span>
-    <span class="strip-slots">${slots.map(s=>`<span class="${s.card}" title="${modifier(s.card,s.tier)}">
-      <i class="mini-card"></i><span><b>${s.card}</b><small>${s.tile} · Tier ${s.tier}</small></span></span>`).join('')}</span>
+  const {active}=lineup(game.schedules?.[id],now+game.offset)
+  const slots=buildSlots(active,cells,metricsFor(id,now),bracket(id))
+  return `<button class="defense-strip" data-action="castle-defense">
+    <span class="scout-title">${id===0?'Your defenses':'Enemy defenses'} ${icon('ChevronRight',16)}</span>
+    <span class="strip-slots">${slots.map((s,i)=>`<span class="${s.card}">
+      <i class="mini-card"></i><span><b>${phases[i]}</b><span class="scout-effect">${modifier(s.card,s.tier)}</span></span>
+      <small>${s.tile} · Tier ${s.tier}</small></span>`).join('')}</span>
   </button>`
 }
 
 function editorState(g:Game,id:CreatorId) {
   const opponent:CreatorId=id===0 ? 1 : id
   const info=challenge(g.territory,opponent)
-  return {opponent,defender:id,attacker:id===0 ? opponent : 0 as CreatorId,
-    cells:id===0 ? info.stakes.loss : info.stakes.win,reason:info.reason}
+  return {opponent, cells:id===0 ? info.stakes.loss : info.stakes.win,reason:info.reason}
 }
 
-function library(order:Card[],data:Summary,band:string,selected:Card|null,editable:boolean) {
+function library(order:Card[],data:Summary,band:string,picked:number) {
   return cards.map(card=>{
     const value=data.values[cardField[card]], tier=level(card,value,band)
-    const assigned=order.indexOf(card)
-    const [t2,t3]=thresholds[band][card]
-    return `<button class="def-card ${card}" data-card="${card}" draggable="${editable}" aria-pressed="${selected===card}" ${editable?'':'disabled'}>
-      <span class="card-art"><span class="rank">${[1,2,3].map(i=>`<i class="${i<=tier?'lit':''}"></i>`).join('')} Tier ${tier}</span></span>
-      <span class="card-info">
-        <strong>${card}</strong>
-        <span class="card-count">${icon(pictogram[card],16)}<b>${value===null?'—':fmt(value)}</b> ${labels[card]}</span>
+    const from=order.indexOf(card)
+    const current=from===picked
+    const action=current?'Equipped':from<0?'Use':'Swap'
+    return `<button class="def-card ${card}" data-card="${card}" ${current?'disabled':''}>
+      <i class="card-art"></i>
+      <span class="def-copy">
+        <strong>${card} <b>Tier ${tier}</b></strong>
         <span class="card-effect">${modifier(card,tier)}</span>
-        <span class="card-cuts">T2 ≥ ${fmt(t2)} · T3 ≥ ${fmt(t3)}</span>
+        <small>${icon(pictogram[card],14)} ${value===null?'—':fmt(value)} ${labels[card]}</small>
       </span>
-      <span class="equipped">${assigned<0 ? 'Reserve' : icon('CircleCheck',14)+' '+phases[assigned]}</span>
+      <span class="equip">${action}${!current && from>=0?`<small>with ${phases[from]}</small>`:''}</span>
     </button>`
   }).join('')
 }
 
-function position(s:Slot,i:number,picked:number,editable:boolean) {
-  return `<button class="def-slot ${s.card}" data-slot="${i}" aria-pressed="${picked===i}" ${editable?'':'disabled'}>
-    <span class="hex-stamp">${s.tile}</span>
-    <span><small>${roman[i]} · ${phases[i]}</small><strong>${s.card} <b>T${s.tier}</b></strong></span>
-    ${icon('ArrowRightLeft',16)}</button>`
+function position(s:Slot,i:number,editable:boolean) {
+  return `<button class="def-slot ${s.card}" data-slot="${i}" ${editable?'':'disabled'}>
+    <i class="card-art"></i>
+    <span class="def-copy">
+      <small><span class="hex-stamp">${s.tile}</span> ${phases[i]}</small>
+      <strong>${s.card} <b>Tier ${s.tier}</b></strong>
+      <span class="card-effect">${modifier(s.card,s.tier)}</span>
+    </span>
+    <span class="equip">${editable?'Change '+icon('ChevronRight',16):icon('LockKeyhole',17)}</span>
+  </button>`
 }
 
 function source(data:Summary,id:CreatorId,busy:boolean,expanded:boolean) {
-  const now=Date.now(), a=account(id), mock=data.source==='Mock'
-  const window=data.baselineAt ? '24h gain · '+stamp(data.baselineAt)+' – '+stamp(data.at) : pendingLabel
+  const now=Date.now(), a=account(id)
+  const metricWindow=data.baselineAt ? '24h gain · '+stamp(data.baselineAt)+' – '+stamp(data.at) : pendingLabel
   const blocked=!cache.enabled || busy || (a?.nextAt??0)>now
   const note=busy?'Fetching one page…':!cache.enabled?'No key in .env.local':blocked ?
     'Available '+stamp(Math.ceil(a.nextAt/60000)*60000) : '1 paid request · '+cache.remaining+'/'+cache.limit+' left today'
   return `<section class="source-info">
-    <div class="def-meta">
-      <div><span class="source ${data.source}">${data.source}</span> ${stamp(data.at)} ${stale(data,now)?'<em>Stale snapshot</em>':''}</div>
-      <p>${window}</p>
-    </div>
-    <button class="coverage-toggle" data-do="coverage" aria-expanded="${expanded}"><span>${data.posts} originals · ${data.baselineAt ? data.matched+' matched' : data.fresh+' in window'}</span>
-    <small>${data.coverage?'Data coverage':'No sample · Base tier 1'} ${icon('ChevronDown',14)}</small></button>
-    ${cache.dev && a ? `<div class="refresh-group">
-      <button class="def-secondary" data-do="refresh" ${blocked?'disabled':''}>${icon('RotateCcw',14)} Refresh metrics</button><small>${note}</small>
-    </div>`:''}
+    <button class="coverage-toggle" data-do="coverage" aria-expanded="${expanded}">
+      X metrics <span class="source ${data.source}">${data.source}</span> ${stale(data,now)?'· Stale':''}
+      <time>${stamp(data.at)}</time> ${icon('ChevronDown',15)}
+    </button>
     ${expanded?`<div class="coverage-detail">
-      <strong>${mock?'Fictional snapshot':'@'+a.handle+' · Snapshot #'+data.id}</strong>
-      <span>${data.baselineAt ? data.matched+' matched · '+data.fresh+' new · '+data.unpaired+' unmatched · '+data.dropped+' no longer returned' : data.fresh+' of '+data.posts+' originals published in the 24 hours before capture.'}</span>
-      <span>${cards.map(c=>labels[c]+' '+data.counts[cardField[c]]+'/'+data.coverage).join(' · ')}</span>
-      <span>Missing counts are excluded. An unavailable metric uses base tier 1. A second snapshot 22–26 hours apart unlocks gain tracking.</span>
+      <strong>${metricWindow}</strong>
+      <p>${data.posts} originals · ${data.baselineAt ? data.matched+' matched · '+data.fresh+' new · '+data.unpaired+' unmatched · '+data.dropped+' missing' : data.fresh+' published in the last day'}.</p>
+      <table><thead><tr><th>${bracket(id)}</th><th>Count</th><th>Coverage</th><th>Tier 2</th><th>Tier 3</th></tr></thead>
+      <tbody>${cards.map(card=>{
+        const field=cardField[card], value=data.values[field], [two,three]=thresholds[bracket(id)][card]
+        return `<tr class="${card}"><th>${labels[card]}</th><td>${value===null?'—':fmt(value)}</td><td>${data.counts[field]}/${data.coverage}</td><td>${fmt(two)}</td><td>${fmt(three)}</td></tr>`
+      }).join('')}</tbody></table>
+      <p>Missing values use Tier 1. Gains require snapshots 22–26 hours apart. Demo profiles are unverified.</p>
+      ${cache.dev && a ? `<div class="refresh-group"><button data-do="refresh" ${blocked?'disabled':''}>${icon('RotateCcw',14)} Refresh metrics</button><small>${note}</small></div>`:''}
     </div>`:''}
   </section>`
 }
 
 export function defenseEditor(getGame:()=>Game,save:(g:Game)=>void,preview:(g:Game)=>void) {
   const screen=document.querySelector<HTMLDialogElement>('#fortress')!
-  let id:CreatorId=1, choices:CreatorId[]=[]
-  let tomorrow=false, changed=false, busy=false, expanded=false
-  let selected:Card|null=null, picked=-1, notice='', draft:Card[]=[], shownDay=0
+  let id:CreatorId=1, rival:CreatorId=1
+  let tomorrow=false, busy=false, expanded=false
+  let picked=-1, notice='', draft:Card[]=[], shownDay=0
   const time=()=>Date.now()+getGame().offset
   const plan=()=>lineup(getGame().schedules?.[id],time())
 
@@ -97,74 +99,89 @@ export function defenseEditor(getGame:()=>Game,save:(g:Game)=>void,preview:(g:Ga
     shownDay=dayNumber(time())
     const {active,queued}=plan()
     draft=[...((tomorrow && queued) || active)]
-    selected=null; picked=-1; notice=''; changed=false
+    picked=-1
+    notice=''
+    expanded=false
   }
 
   function render() {
-    const g=getGame(), dateNow=time(), {locked,queued}=plan()
+    const {locked,queued}=plan()
     const data=metricsFor(id,Date.now())
-    const info=editorState(g,id)
-    const editable=(!locked || tomorrow) && !busy
+    const info=editorState(getGame(),id)
+    const editable=!locked || tomorrow
     const slots=buildSlots(draft,info.cells,data,bracket(id))
-    const prompt=selected ? 'Choose a phase for '+selected+'.' : picked>=0 ? 'Choose a card for '+phases[picked]+'.'
-      : editable ? 'Choose a card, then a phase. Assigned cards swap places.' : 'Today’s lineup is locked. Edit tomorrow to schedule changes.'
-    const top=screen.scrollTop
-    const focus=screen.querySelector<HTMLButtonElement>('button:focus-visible')
+    const picking=picked>=0
+    const name=id===0?'My defense':'Enemy defenses'
+    const title=picking?phases[picked]:name
+    const nextDay=date(time()+day)
+    const heading=tomorrow?'Tomorrow’s defenses':locked?'Today’s defenses':id===0?'Protect your castle':'Practice against this castle'
+    const help=editable ? 'Choose a room, pick a defense, then '+(tomorrow?'queue it.':'lock it.')
+      : queued?'Advance the demo day to try your new setup.':'Each room protects one border tile.'
+    const hint=tomorrow?'Applies on '+nextDay+' at 00:00 UTC.':locked?
+      (queued?'New defenses queued for '+nextDay+'.':'Locked for today. Try it as the attacker.'):'Lock for today. You can test it right away.'
+    const scroll=screen.querySelector('.armory')?.scrollTop??0
     screen.innerHTML=`<div class="fortress-frame">
-      <header class="fortress-head"><div><h2>${icon('Castle',26)} Castle Defense</h2>
-        <p>Demo profiles · ${bracket(id)} follower bracket</p></div>
-        <div class="castle-tabs" role="group" aria-label="Defending castle">${choices.map(n=>`<button data-home="${n}" aria-pressed="${n===id}" ${busy?'disabled':''}>
-          ${avatar(n)}<span>${creators[n].handle}<small>${creators[n].home} · ${n===0?'Home':'Rival'}</small></span></button>`).join('')}</div>
+      <header class="fortress-head">
+        ${picking?`<button data-do="back" class="def-back" aria-label="Back to defense">${icon('ChevronRight',21)}</button>`:avatar(id)}
+        <div><h2>${title}</h2><p>${creators[id].handle} · ${picking?slots[picked].tile:creators[id].home} · ${tomorrow?'Tomorrow':id===0?'Your castle':'Demo rival'}</p></div>
         <button class="def-close" aria-label="Close castle defense" data-do="close">${icon('X',21)}</button>
       </header>
-      ${source(data,id,busy,expanded)}
       <div class="armory">
-        <div class="deck-head"><h3>Defense cards</h3><span>${prompt}</span></div>
-        <div class="card-row">${library(draft,data,bracket(id),selected,editable)}</div>
-        <div class="front-head">
-          <h3>Border positions</h3>
-          <span class="def-day">${icon(locked?'LockKeyhole':'Clock3',14)} ${date(dateNow+(tomorrow?day:0))} UTC</span>
-          ${locked ? `<div class="day-tabs"><button data-do="today" aria-pressed="${!tomorrow}">Today</button>
-            <button data-do="tomorrow" aria-pressed="${tomorrow}">${queued?'Tomorrow · Queued':'Edit tomorrow'}</button></div>`:''}
+        ${picking?`<h3>Choose a defense for ${slots[picked].tile}</h3>
+          <p>Use a spare card or swap with another room.</p>
+          <div class="slot-row">${library(draft,data,bracket(id),picked)}</div>`:
+        `<div class="def-plan"><h3>${heading}</h3>
+          ${locked?`<button data-do="${tomorrow?'today':'tomorrow'}">${tomorrow?'Show today':'Edit tomorrow'}</button>`:''}
         </div>
-        <div class="slot-row ${selected?'targeting':''}">${slots.map((s,i)=>position(s,i,picked,editable)).join('')}</div>
+        <p>${help}</p>
+        <div class="slot-row">${slots.map((s,i)=>position(s,i,editable&&!busy)).join('')}</div>
+        ${source(data,id,busy,expanded)}
+        <div class="def-options">
+          <button data-home="${id===0?rival:0}" ${busy?'disabled':''}>${icon('ArrowRightLeft',15)} ${id===0?'View rival':'My defense'}</button>
+          <button data-do="advance" ${busy?'disabled':''}>${icon('FastForward',15)} Advance demo day</button>
+        </div>`}
       </div>
-      <footer class="def-footer">
-        <button data-do="advance" class="def-secondary" ${busy?'disabled':''}>${icon('FastForward',16)} Advance 24h</button>
-        <div class="def-status" role="status">${notice || info.reason || (tomorrow ? 'Scheduled changes apply at 00:00 UTC on the demo clock.' :
-          locked ? 'Locked for today · Raid as '+creators[info.attacker].handle : changed ? 'Unsaved arrangement · Lock to apply.' : 'Lock three positions for the current demo day.')}</div>
-        ${editable?`<button class="primary" data-do="lock" ${info.reason?'disabled':''}>${icon('LockKeyhole',17)} ${tomorrow?'Queue for tomorrow':'Lock Defense'}</button>`:
-        `<button class="primary" data-do="preview" ${busy?'disabled':''}>${icon('Swords',17)} Raid preview</button>`}
-      </footer></div>`
-    screen.scrollTop=top
-    if (focus) {
-      const [key,val]=Object.entries(focus.dataset)[0] ?? []
-      if (key) screen.querySelector<HTMLButtonElement>('[data-'+key+'="'+val+'"]')?.focus({preventScroll:true})
-    }
+      <footer class="def-footer">${picking?`<button data-do="back" class="cancel-choice">Keep ${draft[picked]}</button>`:
+        `<div class="def-status" role="status">${info.reason || notice || hint}</div>
+        <button class="primary" data-do="${editable?'lock':'preview'}" ${busy||info.reason?'disabled':''}>
+         ${editable?icon('LockKeyhole',17)+(tomorrow?' Queue for tomorrow':' Lock defense'):icon('Swords',17)+(id===0?' Test my defense':' Raid preview')}
+        </button>`}</footer>
+      </div>`
+    if (expanded) screen.querySelector('.armory')!.scrollTop=scroll
   }
 
-  function place(card:Card,slot:number) {
-    draft=assign(draft,card,slot)
-    selected=null; picked=-1; changed=true
-    notice=card+' assigned to '+phases[slot]+'.'
+  function back() {
+    const previous=picked
+    picked=-1
+    render()
+    screen.querySelector<HTMLElement>('[data-slot="'+previous+'"]')?.focus({preventScroll:true})
   }
-  screen.addEventListener('click',async e=>{
-    e.stopPropagation()
-    const b=(e.target as Element).closest('button')
-    if (e.target===screen || b?.dataset.do==='close') { screen.close();return }
+  screen.addEventListener('cancel',event=>{
+    if (picked>=0) { event.preventDefault();back() }
+  })
+  screen.addEventListener('click',async event=>{
+    event.stopPropagation()
+    const b=(event.target as Element).closest('button')
+    if (event.target===screen && picked>=0) return back()
+    if (event.target===screen || b?.dataset.do==='close') { screen.close();return }
     if (!b || b.disabled || busy || getGame().raid || getGame().report) return
     if (shownDay!==dayNumber(time())) { reset();render();return }
     const {home,slot,card,do:action}=b.dataset
-    notice=''
-    if (home && Number(home)!==id) {id=Number(home) as CreatorId; expanded=false;screen.scrollTop=0;reset()}
-    if (card) {
-      if (picked>=0) place(card as Card,picked)
-      else selected=selected===card ? null : card as Card
+    if (action==='back') return back()
+    if (card && picked>=0) {
+      const other=draft.indexOf(card as Card)
+      draft=assign(draft,card as Card,picked)
+      notice=(other<0?card+' added to '+phases[picked]:phases[picked]+' and '+phases[other]+' swapped')+
+        (tomorrow?'. Queue to save.':'. Lock to save.')
+      return back()
     }
+    if (home!==undefined) { id=Number(home) as CreatorId;reset() }
     if (slot!==undefined) {
-      if (selected) place(selected,Number(slot))
-      else if (picked>=0 && picked!==Number(slot)) place(draft[picked],Number(slot))
-      else picked=picked===Number(slot)?-1:Number(slot)
+      picked=Number(slot)
+      expanded=false
+      render()
+      screen.querySelector<HTMLElement>('.def-card:enabled')?.focus({preventScroll:true})
+      return
     }
     if (action==='coverage') expanded=!expanded
     if (action==='refresh') {
@@ -177,14 +194,14 @@ export function defenseEditor(getGame:()=>Game,save:(g:Game)=>void,preview:(g:Ga
     if (action==='advance') {
       save(advanceRaidClock(getGame(),day))
       reset()
-      notice='Demo day advanced. Metric timestamps use real time.'
+      notice='Demo day advanced. Real metric times are unchanged.'
     }
     if (action==='tomorrow' || action==='today') reset(action==='tomorrow')
     if (action==='lock') {
       const queued=tomorrow
       save(schedule(getGame(),id,draft,Date.now()))
       reset()
-      notice=queued?'Queued for tomorrow. Today’s defense is unchanged.':'Defense locked · Raid as '+creators[editorState(getGame(),id).attacker].handle
+      notice=queued?'New defenses queued for '+date(time()+day)+'.':'Defense locked. Test it as the attacker.'
     }
     if (action==='preview') {
       const g=getGame(), opponent=editorState(g,id).opponent
@@ -193,26 +210,16 @@ export function defenseEditor(getGame:()=>Game,save:(g:Game)=>void,preview:(g:Ga
       return
     }
     render()
-  })
-  screen.addEventListener('dragstart',e=>{
-    const card=(e.target as Element).closest<HTMLButtonElement>('[data-card]')
-    if (card && !card.disabled) e.dataTransfer?.setData('text/plain',card.dataset.card!)
-  })
-  screen.addEventListener('dragover',e=>{
-    if ((e.target as Element).closest('[data-slot]:enabled')) e.preventDefault()
-  })
-  screen.addEventListener('drop',e=>{
-    e.preventDefault()
-    const slot=(e.target as Element).closest<HTMLButtonElement>('[data-slot]:enabled')
-    const card=e.dataTransfer?.getData('text/plain') as Card
-    if (slot && cards.includes(card)) { place(card,Number(slot.dataset.slot));render() }
+    if (action==='coverage' && expanded) screen.querySelector('.source-info')?.scrollIntoView({block:'nearest'})
   })
 
   return {
     open(target:CreatorId) {
-      if (getGame().match || getGame().raid || getGame().report || busy) return
-      id=target; choices=target>1 ? [0,1,target] : [0,1]
-      expanded=false;reset();render();screen.showModal();screen.scrollTop=0
+      const g=getGame()
+      if (g.match || g.raid || g.report || busy) return
+      id=target
+      rival=g.opponent || 1
+      reset();render();screen.showModal()
     },
     close() {screen.close()},
     tick() {
