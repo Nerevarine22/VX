@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "vx-world-test",
+  "main": "world-server/worker.ts",
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "REGION": "frontier",
+    "APP_ORIGIN": "",
+    "CHANNELS": "16"
+  },
+  "durable_objects": {
+    "bindings": [{"name":"ROOMS","class_name":"MapRoom"},{"name":"COORDINATORS","class_name":"Coordinator"}]
+  },
+  "migrations": [{"tag":"v1","new_sqlite_classes":["MapRoom","Coordinator"]}],
+  "ratelimits": [
+    {"name":"WRITES","namespace_id":"81529301","simple":{"limit":30,"period":60}}
+  ],
+  "triggers": {"crons":["17 * * * *"]}
+}

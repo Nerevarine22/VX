@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict'
+import { after, test } from 'node:test'
+import { PGlite } from '@electric-sql/pglite'
+import { readFileSync } from 'node:fs'
+import { collect } from '../world-server/collection.ts'
+import { token, schema } from '../world-server/init.mjs'
+import { execute, seed, digest } from '../world-server/store.ts'
+import { raidWindow, rulesVersion } from '../src/world/protocol.ts'
+import { record, verifyRun } from '../src/world/replay.ts'
+import { createCombat, distance, step, GATE } from '../src/raid/combat.ts'
+import { count, protectedTiles, seedMap } from '../src/map.ts'
+import { day } from '../src/defense/metrics.ts'
+
+const db=new PGlite()
+await db.exec(schema)
+const at=Date.UTC(2026,11,16,12)
+after(()=>db.close())
+async function setup(region) {
+  const invites=[token(),token()]
+  const hashes=await Promise.all(invites.map(digest))
+  const init=()=>db.transaction(tx=>seed(tx,region,invites,at))
+  await init()
+  const send=(action,seat=0,body={},now=at)=>execute(db,{region,tokenHash:hashes[seat],action,body:{rules:rulesVersion,...body}},now)
+  const start=(seat=0,revision=0,now=at,id=crypto.randomUUID())=>send('start',seat,{revision,defender:1-seat,id},now)
+  return {init,send,start,invites}
+}
+
+function simulate(run,win) {
+  const s=createCombat(run.tier,run.checkpoint,run.loadout.slots)
+  const path=[[474,650],[557,344],[984,337],[1045,664],[763,815]].map(([x,y])=>({x,y}))
+  const trace=[]
+  let n=0
+  for (let i=0;i<15000;i++) {
+    if (s.phase==='defeat' || s.phase==='victory') break
+    if (distance(s.player,path[n])<65) n=(n+1)%path.length
+    const target=s.phase==='exit'?GATE:path[n]
+    const priority=e=>distance(s.player,e)+(e.kind==='king'?2000:0)
+    const enemy=s.enemies.slice().sort((a,b)=>priority(a)-priority(b))[0]
+    const input={move:win?{x:Math.sign(target.x-s.player.x),y:Math.sign(target.y-s.player.y)}:{x:0,y:0},
+      aim:enemy?{x:enemy.x,y:enemy.y-20}:GATE,fire:win,dodge:!!(win && enemy && distance(s.player,enemy)<95)}
+    record(trace,input)
+    step(s,input)
+  }
+  assert.equal(s.phase,win?'victory':'defeat')
+  return trace
+}
+
+test('two seats race, authenticate independently and cannot forge a settlement or stake',async()=>{
+  const {send,start,invites}=await setup('race')
+  assert.equal((await send('session',9)).status,401)
+  assert.equal((await send('start',0,{defender:0,id:crypto.randomUUID(),revision:0})).status,400)
+  const results=await Promise.all([start(0),start(1)])
+  assert.equal(results.filter(r=>r.status===409).length,1)
+  const {board,seat}=results.find(r=>r.board)
+  const {id}=board.active.run
+  assert.equal((await start(seat,0,at,id)).board.revision,1)
+  assert.equal((await send('forfeit',1-seat,{id})).status,404)
+  assert.equal((await send('finish',seat,{id,outcome:'win',trace:[[1,0,0,0,0,0]]})).status,422)
+  assert.equal((await send('finish',seat,{id,trace:[[500000,0,0,0,0,0]]})).status,422)
+  assert.equal((await send('finish',seat,{id,trace:[[1,0,0,0,0,99]]})).status,422)
+  assert.equal((await send('defend',seat,{cards:['Reach','Reach','Signal'],revision:1})).status,400)
+  const snapshot=JSON.stringify(await send('snapshot'))
+  for(const value of invites) assert.ok(!snapshot.includes(value) && !snapshot.includes(await digest(value)))
+})
+
+for (const win of [true,false]) test('replayed '+(win?'victory':'defeat')+' transfers only 3 legal tiles and returns the same receipt',async()=>{
+  const region=win?'victory':'loss'
+  const {send,start,init}=await setup(region)
+  const seat=win?0:1
+  const {board}=await start(seat)
+  const {run}=board.active
+  const trace=simulate(run,win)
+  assert.ok(!verifyRun(run,trace,at+200))
+  const end=at+240000
+  assert.equal(verifyRun(run,trace,end).outcome,win?'win':'loss')
+  const submit=()=>send('finish',seat,{id:run.id,trace,outcome:win?'loss':'win'},end)
+  const [a,b]=await Promise.all([submit(),submit()])
+  assert.deepEqual(a.receipt,b.receipt)
+  assert.equal(a.board.revision,2)
+  assert.equal(a.board.shields[1-seat],end+day)
+  assert.equal(count(a.board.territory,seat),count(seedMap(),seat)+(win?3:-3))
+  for(const cell of protectedTiles) assert.equal(a.board.territory[cell],seedMap()[cell])
+  assert.equal((await db.query('SELECT * FROM world_transfers WHERE region=$1',[region])).rows.length,3)
+  await init()
+  assert.deepEqual((await send('snapshot')).board,a.board)
+  assert.equal((await start(seat,2,end+day-1)).status,409)
+  assert.ok((await start(seat,2,end+day)).board.active)
+  assert.equal((await submit()).board.revision,3)
+})
+
+test('cached daily stats and defense changes never rewrite a running raid',async()=>{
+  const {send,start}=await setup('cards')
+  const post={id:'1',createdAt:at-3*day,viewCount:99,replyCount:3,quoteCount:1,retweetCount:0}
+  for(const [time,value] of [[at-day,99],[at,100]]) {
+    await db.query('INSERT INTO tactics_snapshots VALUES($1,$2,$3::jsonb)',['CrypoTerri',time,JSON.stringify([{...post,viewCount:value}])])
+  }
+  const data=await send('maintenance')
+  assert.equal(data.board.summaries[1].values.viewCount,1)
+  const cards=['Signal','Momentum','Reach']
+  await send('defend',1,{cards,revision:1})
+  const {board}=await start(0,2)
+  const slots=board.active.run.loadout.slots
+  assert.equal(slots[2].card,'Reach')
+  assert.equal(slots[2].tier,1)
+  const queued=await send('defend',1,{cards:cards.reverse(),revision:3})
+  assert.deepEqual(queued.board.active,board.active)
+  assert.deepEqual(queued.board.schedules[1].next,cards)
+  assert.equal((await send('defend',1,{cards,revision:3})).status,409)
+})
+
+test('expiry, redelivery and out-of-order acknowledgements are idempotent',async()=>{
+  const {send,start}=await setup('retry')
+  const {board}=await start()
+  const deadline=at+raidWindow
+  const result=await send('maintenance',0,{},deadline)
+  assert.equal(result.board.recent[0].expired,true)
+  assert.equal(result.board.recent[0].winner,1)
+  assert.equal(result.board.revision,2)
+  await send('ack',0,{revision:1})
+  assert.equal((await send('maintenance',0,{},deadline)).publish,true)
+  await send('ack',0,{revision:2})
+  assert.equal((await send('maintenance',0,{},deadline)).publish,false)
+  const again=await send('finish',0,{id:board.active.run.id},deadline+1200)
+  assert.equal(again.board.revision,2)
+  assert.equal(again.receipt.outcome,'loss')
+})
+
+test('worker collector reserves exactly two daily calls across duplicate triggers including a failure',async()=>{
+  await db.exec('CREATE ROLE vx_frontier_worker')
+  await db.exec(readFileSync('world-server/metrics.sql','utf8'))
+  await db.exec('GRANT USAGE ON SCHEMA public TO vx_frontier_worker; GRANT SELECT ON tactics_snapshots TO vx_frontier_worker')
+  const calls=[]
+  const clock=()=>at+2*day
+  async function provider(url,init) {
+    const handle=url.searchParams.get('userName')
+    assert.equal(init.headers['X-API-Key'],'test')
+    calls.push(handle)
+    if(handle==='CrypoTerri')return new Response(null,{status:500})
+    return Response.json({status:'success',data:{tweets:[{id:'1024',createdAt:new Date(clock()-60000).toISOString(),
+      viewCount:9000,replyCount:3,quoteCount:7,retweetCount:2,author:{userName:handle}}]}})
+  }
+  await db.exec('SET ROLE vx_frontier_worker')
+  try {
+    assert.deepEqual(await collect(db,'',clock,provider),[])
+    assert.deepEqual(await collect(db,'test',clock,provider),[200,502])
+    assert.deepEqual(await collect(db,'test',clock,provider),[429,429])
+    assert.deepEqual(calls,['fabriziodegeno','CrypoTerri'])
+    const {rows}=await db.query('SELECT status FROM tactics_attempts ORDER BY status')
+    assert.deepEqual(rows.map(r=>r.status),['failed','ok'])
+    assert.equal((await db.query("SELECT count(*) AS n FROM tactics_snapshots WHERE handle='CrypoTerri'")).rows[0].n,2)
+  } finally { await db.exec('RESET ROLE') }
+})

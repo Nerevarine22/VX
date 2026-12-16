@@ -33,18 +33,21 @@ export function exitRaid() {
   display(false)
 }
 
-export function showReceipt(r: Receipt) {
+export function showReceipt(r: Receipt, shared=false) {
   cleanup?.()
   cleanup=undefined
   battle.classList.remove('awaiting-input')
   battle.classList.toggle('touch-raid',touchScreen.matches)
   display(true)
   battle.style.backgroundImage = 'url('+backdrops[r.checkpoint.room].src+')'
-  battle.innerHTML = `<div class="battle-overlay report">${reportScreen(r)}</div>`
-  region('[data-action="raid-replay"]').focus({ preventScroll: true })
+  battle.innerHTML = `<div class="battle-overlay report">${reportScreen(r,shared)}</div>`
+  region(shared?'[data-action="raid-return"]':'[data-action="raid-replay"]').focus({ preventScroll: true })
 }
 
 interface Handlers {
+  record?: (input:Input)=>void
+  timeLeft?: ()=>string
+  restore?: (s:ReturnType<typeof createCombat>)=>void
   checkpoint: (value: Checkpoint) => void
   finish: (result: Side, value: Checkpoint) => void
 }
@@ -55,6 +58,7 @@ export function play(run: Run, handlers: Handlers) {
   display(true)
   const {attacker,defender,slots}=run.loadout ?? {attacker:0,defender:run.opponent,slots:[]}
   const s = createCombat(run.tier,run.checkpoint,slots)
+  handlers.restore?.(s)
   const input: Input = { aim:{x:768,y:370},move:{x:0,y:0},fire:false,dodge:false }
   const pressed = new Set<string>()
   const events = new AbortController()
@@ -96,6 +100,7 @@ export function play(run: Run, handlers: Handlers) {
         <button id="pause" aria-label="Pause raid" title="Pause (Esc)">${icon('Pause',19)}</button>
       </div>
     </div>
+    ${handlers.timeLeft ? '<span id="world-time"></span>' : ''}
     <div id="phase-bonus"></div>
     <div class="hint-bar" id="keyboard-guide"><span><kbd>WASD</kbd> Move</span><span><kbd>Hold click</kbd> Cast</span><span><kbd>Space</kbd> Dodge</span><span><kbd>Esc</kbd> Pause</span></div>
     <div id="touch-controls" role="group" aria-label="Touch controls">
@@ -260,12 +265,12 @@ export function play(run: Run, handlers: Handlers) {
     veil.innerHTML = `<section class="raid-card">
       <div class="eyebrow">${rooms[s.room]} · ${run.tier}</div>
       <h2>Raid paused</h2>
-      <p>${clock(s.seconds*1000).slice(3)} · ${s.hp} HP · Practice only</p>
+      <p>${clock(s.seconds*1000).slice(3)} · ${s.hp} HP · ${handlers.timeLeft?'World timer keeps running':'Practice only'}</p>
       ${defense?`<p>${defense.tile} · ${defense.card} · ${modifier(defense.card,defense.tier)}</p>`:''}
       <button class="primary" id="resume">${icon('Play',16)} Resume raid</button>
       <div class="practice-actions">
-        <button data-action="raid-replay">${icon('RotateCcw',16)} Restart</button>
-        <button data-action="raid-return">${icon('MapIcon',16)} Back to map</button>
+        ${handlers.timeLeft?`<button data-action="forfeit">Forfeit · Lose 3 tiles</button>`:`<button data-action="raid-replay">${icon('RotateCcw',16)} Restart</button>
+        <button data-action="raid-return">${icon('MapIcon',16)} Back to map</button>`}
       </div>
     </section>`
     region('#resume').onclick = resume
@@ -278,6 +283,7 @@ export function play(run: Run, handlers: Handlers) {
   }
   function loop(stamp:number) {
     if (stopped) return
+    if (handlers.timeLeft) text(region('#world-time'),handlers.timeLeft())
     if (!paused && !waiting) {
       const dt=previous ? (stamp-previous)/1000 : 0
       // A stalled compositor must not make a warning expire in one jump.
@@ -291,6 +297,7 @@ export function play(run: Run, handlers: Handlers) {
         const auto=touchScreen.matches && mouseId===null && s.enemies.length>0
         if (auto || pad.firing || pad.tap) input.aim=touchAim(s,pad.cast)
         input.fire=auto || pad.firing || pad.tap || mouseId!==null || pendingShot
+        handlers.record?.(input)
         step(s,input)
         lag -= STEP
         input.dodge = pendingShot = pad.tap = false

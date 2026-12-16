@@ -231,6 +231,7 @@ document.addEventListener('click', event => {
   const now = Date.now()
   switch (action) {
     case 'home': centerMap(); break
+    case 'world': if (import.meta.env.VITE_WORLD_URL) location.href='/?world'; break
     case 'home-defense': editor.open(0); break
     case 'castle-defense': editor.open(game.siegeHome ? 0 : game.opponent); break
     case 'close': dialog.close(); break

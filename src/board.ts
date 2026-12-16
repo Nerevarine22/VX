@@ -5,8 +5,8 @@ import type { Game, Result, Side } from './duel.ts'
 import { avatar, icon, onPhone, raidMarks, region, sprite, type RaidMark } from './ui.ts'
 import { previewRaid } from './raid/state.ts'
 import type { Receipt } from './raid/state.ts'
-type Award = Pick<Result, 'outcome' | 'opponent' | 'transferred'> & Pick<Receipt,'loadout'>
-const victor = (a:Award)=>a.outcome==='win' ? a.loadout?.attacker ?? 0 : a.loadout?.defender ?? a.opponent
+type Award = Pick<Result, 'outcome' | 'opponent' | 'transferred'> & Pick<Receipt,'loadout'> & { winner?:CreatorId }
+const victor = (a:Award)=>a.winner ?? (a.outcome==='win' ? a.loadout?.attacker ?? 0 : a.loadout?.defender ?? a.opponent)
 
 const board = region('#board')
 const world = region('#world')
@@ -98,17 +98,17 @@ export function notify(message: string) {
   noticeTimer = window.setTimeout(() => notice.classList.remove('show'), 2300)
 }
 
-export function paintMap(game: Game, side: Side, award?: Award) {
+export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|1|null; showStakes:boolean; active?:boolean; defending?:boolean}) {
   if (!award) region('#notice').classList.remove('show')
   const { territory, opponent } = game
   const raid = game.mode === 'raid' && !game.match
   const preview = raid ? previewRaid(game) : challenge(territory, opponent)
   const done = lastResult(game) ?? award
-  const ids = done ? done.transferred : game.match ? game.match.stakes[side] : preview.reason ? [] :
-    raid ? [...preview.stakes.win,...preview.stakes.loss] : preview.stakes[side]
+  const ids = done ? done.transferred : game.match ? game.match.stakes[side] : preview.reason || shared?.showStakes===false ? [] :
+    shared?.defending ? preview.stakes.loss : raid ? [...preview.stakes.win,...preview.stakes.loss] : preview.stakes[side]
   const marks = new Map<CellId, RaidMark>()
-  if (raid && !done && !preview.reason) {
-    for (const id of preview.stakes.win) marks.set(id,'capture')
+  if (raid && !done && !preview.reason && shared?.showStakes!==false && shared?.seat!==null) {
+    if (!shared?.defending) for (const id of preview.stakes.win) marks.set(id,'capture')
     for (const id of preview.stakes.loss) marks.set(id,'risk')
   }
   clearInspector()
@@ -135,9 +135,10 @@ export function paintMap(game: Game, side: Side, award?: Award) {
     const c = creators[id]
     const [x, y] = capitals[id]
     const n = count(territory, id)
-    const canRaid = id && !challenge(territory,id).reason
-    const badge = id === 0 ? 'Crown' : canRaid ? 'Castle' : 'LockKeyhole'
-    const description = `${c.handle}, ${n} hexes · ${c.home} · ${!id ? 'Your capital' : 'Preview castle raid'}`
+    const home=shared ? id===shared.seat : id===0
+    const canRaid = shared ? !home && id<2 && !shared.active && shared.showStakes : id && !challenge(territory,id).reason
+    const badge = home ? 'Crown' : canRaid ? 'Castle' : 'LockKeyhole'
+    const description = `${c.handle}, ${n} hexes · ${c.home} · ${home ? 'Your capital' : shared ? 'View castle' : 'Preview castle raid'}`
     const near = ids.some(key => Math.abs(byId[key].x - x) < 158 && Math.abs(byId[key].y - y - 52) < 82)
     return `<button class="capital ${major(id) ? 'major' : 'minor'} ${near ? 'near' : ''}"
       data-owner="${id}" data-castle="${c.home}" aria-label="${description}" title="${description}" style="--tone:${c.color};${position(x, y)}">
@@ -151,7 +152,10 @@ export function paintMap(game: Game, side: Side, award?: Award) {
     const mark = marks.get(key)
     return `<span class="claim ${mark ?? ''}" style="${position(cell.x, cell.y)}">${icon(mark ? raidMarks[mark].icon : 'Swords', 26)}<b>${key}</b></span>`
   }).join('')
-  const legend = raid ? [
+  const legend = shared?.seat===null ? [
+    [creators[0].handle,creators[0].color],[creators[1].handle,creators[1].color],
+    ...(shared.active ? [['At stake','#ffcf70']] : [])
+  ] : raid ? [
     ['Your land', creators[game.siegeHome ? opponent : 0].color],
     ['Enemy land', creators[game.siegeHome ? 0 : opponent].color],
     ...(marks.size ? [['At stake', '#ffcf70']] : [])
@@ -169,7 +173,8 @@ export function paintMap(game: Game, side: Side, award?: Award) {
   if (award) {
     const result = !award.transferred.length ? 'Borders unchanged' : award.loadout?.attacker ?
       creators[victor(award)].handle+' · +3 hexes' : award.outcome === 'win' ? 'Victory · +3 hexes' : 'Defeat · −3 hexes'
-    notify((award.loadout ? 'Practice · ' : '') + result)
+    if (shared) notify(creators[victor(award)].handle+' captured '+award.transferred.join(' · '))
+    else notify((award.loadout ? 'Practice · ' : '') + result)
   }
   if (award || !cameraReady) centerMap(false)
   else updateCamera()

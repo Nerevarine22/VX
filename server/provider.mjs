@@ -56,6 +56,7 @@ export async function refreshCastle(home,store,{key,clock=Date.now,send=fetch,do
     const at=clock()
     const posts=originals(body,handle,at)
     await store.save(id,handle,at,posts)
+    if (!store.avatarUrl) return { status:200 }
     // Pictures are optional. A failed or unchanged image leaves the old one intact.
     try {
       const avatar=await downloadAvatar(handle,body.data.tweets,await store.avatarUrl(handle),download)

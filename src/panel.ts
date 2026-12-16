@@ -178,6 +178,7 @@ function creatorList(game: Game) {
 function gameMenu(game:Game) {
   const raid = !game.match && game.mode === 'raid'
   return `<div class="game-menu">
+    ${import.meta.env.VITE_WORLD_URL ? `<button data-action="world">${icon('MapIcon')} Shared world</button>` : ''}
     ${raid ? `<button data-action="duel-mode">${icon('Swords')} 24-hour duel</button>`
       : !game.match || lastResult(game) ? `<button data-action="raid-mode">${icon('Castle')} Castle Raid</button>` : ''}
     ${onPhone.matches?`<button data-action="profile">${icon('Crown')} My profile</button>`:''}

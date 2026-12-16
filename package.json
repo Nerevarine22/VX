@@ -7,6 +7,12 @@
     "node": "24.x"
   },
   "scripts": {
+    "world:local": "node world-server/local.mjs",
+    "world:build": "tsc --noEmit && tsc -p world-server/tsconfig.json && node world-server/build.mjs",
+    "world:init": "node world-server/init.mjs",
+    "world:check": "tsc -p world-server/tsconfig.json && wrangler deploy --dry-run --outdir .wrangler/dry",
+    "test:load": "node tests/world-load.mjs",
+    "test:world": "node tests/world-browser.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:vercel": "npm run build && node server/build-vercel.mjs",
@@ -25,14 +31,20 @@
   "dependencies": {
     "@fontsource-variable/cinzel": "^5.2.0",
     "@fontsource-variable/inter": "^5.2.0",
+    "@neondatabase/serverless": "^1.2.2",
     "lucide": "^0.552.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261214.1",
     "@electric-sql/pglite": "^0.6.3",
     "esbuild": "^0.28.2",
+    "miniflare": "^5.20261210.1",
     "playwright": "^1.55.0",
+    "qrcode": "^1.5.4",
     "typescript": "~5.9.3",
-    "vite": "^7.2.2"
+    "vite": "^7.2.2",
+    "wrangler": "^4.175.0",
+    "ws": "^8.23.1"
   }
 }

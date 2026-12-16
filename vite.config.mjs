@@ -8,8 +8,8 @@ export default defineConfig({
   server:{
     host:'127.0.0.1',
     cors:false,
-    fs:{ deny:['.env','.env.*','*.{crt,pem}','**/.git/**','**/data/**','**/*.sqlite*','**/server/**'] },
-    watch:{ ignored:['**/data/**','**/.env*','**/screenshots/**','**/test-results/**'] },
+    fs:{ deny:['.env','.env.*','*.{crt,pem}','**/.git/**','**/data/**','**/*.sqlite*','**/server/**','**/.dev.vars*','**/.wrangler/**','**/world-server/**'] },
+    watch:{ ignored:['**/data/**','**/.wrangler/**','**/.dev.vars*','**/.env*','**/screenshots/**','**/test-results/**'] },
   },
   preview:{ host:'127.0.0.1',cors:false },
 })

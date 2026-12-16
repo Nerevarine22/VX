@@ -2,6 +2,10 @@
 
 A Vite and TypeScript territory game that runs locally or on Vercel. Castle Defense can use saved X post counters for two demo profiles. Account ownership is unverified. The follower brackets, base garrison and 24-hour duel are all fictional. Combat runs locally and never contacts X.
 
+## Shared world
+
+See [World setup and operations](WORLD.md) for the two-seat Neon, Cloudflare Worker and Durable Objects build. Run `npm run world:local` for a persistent local test world, then open [the shared frontier](http://127.0.0.1:4175/?world) in two tabs and choose different castles. The Vercel and practice instructions below continue to describe the original demo.
+
 ## Run
 
 Use Node 24.13 or newer with built-in SQLite support. Install packages once. Keep the same browser profile and port to retain the original localStorage game.

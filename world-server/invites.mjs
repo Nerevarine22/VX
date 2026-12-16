@@ -1,0 +1,45 @@
+// Private, fully offline launcher for the two existing test seats.
+// The fragment is consumed before rendering. Do not place this file in public/ or share it.
+import { readFileSync, writeFileSync } from 'node:fs'
+import QRCode from 'qrcode'
+import { creators } from '../src/map.ts'
+
+const origin=new URL(process.argv[2])
+if (origin.protocol!=='https:' || origin.origin!==process.argv[2] || !origin.hostname.endsWith('.workers.dev')) throw Error('Use the exact test Worker origin, no trailing slash.')
+const tokens=JSON.parse(readFileSync('data/world-invites.json','utf8'))
+if(tokens.length!==2 || tokens.some(t=>!/^[\w-]{43}$/.test(t))) throw Error('Check invitations')
+let cards=''
+for(const seat of [0,1]){
+  const c=creators[seat]
+  const link=origin.origin+'/?world#invite='+tokens[seat]
+  const qr=await QRCode.toDataURL(link,{width:264,margin:4,errorCorrectionLevel:'M'})
+  cards+=`<section style="--tone:${c.color}"><h2>${c.handle}</h2>
+    <img width="222" height="222" src="${qr}" alt="Private invite QR for castle ${c.home}">
+    <a href="${link}" target="_blank" rel="noopener noreferrer">Play as ${c.home} ↗</a>
+    <button>Copy private link</button></section>`
+}
+writeFileSync('data/Play-World.html',`<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>Timeline Tactics · Castle invites</title>
+<style>
+body{background:#101617;color:#f3ecde;text-align:center;font:16px/1.5 system-ui;margin:5vh auto;max-width:780px;padding:12px}
+h1{font:36px Georgia,serif;margin:0} h2{font-size:19px;margin:0 0 18px;color:var(--tone)}
+p{color:#c1cecb} main{display:flex;justify-content:center;gap:18px;flex-wrap:wrap}
+section{padding:23px;border:1px solid #3c494a;border-radius:10px;background:#161e20}
+img{display:block;border-radius:5px}
+a,button{display:block;box-sizing:border-box;border:0;border-radius:5px;text-decoration:none;font:inherit;cursor:pointer;width:100%}
+a{background:var(--tone);color:#101617;padding:12px;margin:18px 0 6px;font-weight:650}
+button{padding:9px;background:transparent;color:#eff3f0}
+</style>
+<h1>Timeline Tactics</h1>
+<p>Click a castle to play on this computer or scan its QR code on your phone.</p>
+<main>${cards}</main>
+<p>Keep this file private. Anyone with a link can play that castle.<br>For two players, share only the second castle’s link with someone you trust.</p>
+<script>
+for(const btn of document.querySelectorAll('button')) btn.onclick=async()=>{
+  const url=btn.previousElementSibling.href
+  try { await navigator.clipboard.writeText(url);btn.textContent='Copied' }
+  catch {prompt('Copy this private invite',url)}
+}
+</script></html>`,{mode:0o600})
+console.log('Private launcher ready in data/Play-World.html. Keep it off public hosts.')

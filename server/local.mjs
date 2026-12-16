@@ -19,7 +19,7 @@ export function middleware(store, dev) {
       res.end(JSON.stringify(body))
     }
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return reply(403,{error:'Local only.'})
-    if (/^\/(?:\.env|server\/|data\/)/i.test(url)) return reply(404,{error:'Unavailable.'})
+    if (/^\/(?:\.env|\.dev\.vars|\.wrangler\/|world-server\/|server\/|data\/)/i.test(url)) return reply(404,{error:'Unavailable.'})
     if (!url.startsWith('/api/')) return next()
     const match=/^\/api\/defense\/refresh\/([A-Z][0-9]{1,2})$/.exec(url)
     if (!dev || !match) return reply(404,{error:'Unavailable.'})

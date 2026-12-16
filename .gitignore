@@ -9,3 +9,5 @@ data/
 .vercel/
 screenshots/local/
 screenshots/boss-fight.png
+.dev.vars*
+.wrangler/

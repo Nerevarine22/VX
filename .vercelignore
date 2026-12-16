@@ -5,3 +5,5 @@ screenshots/
 test-results/
 *.sqlite*
 *.log
+.dev.vars*
+.wrangler/
