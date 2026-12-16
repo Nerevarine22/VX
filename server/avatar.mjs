@@ -8,7 +8,7 @@ function imageType(file) {
   if(file.toString('ascii',0,4)==='RIFF' && file.toString('ascii',8,12)==='WEBP') return 'webp'
 }
 
-export async function cacheAvatar(db,handle,tweets,download) {
+export async function downloadAvatar(handle,tweets,previousUrl,download) {
   const author=tweets.find(t=>t?.author?.userName?.toLowerCase()===handle.toLowerCase() && t.author.profilePicture)?.author
   if (!author) return
   const url=new URL(author.profilePicture)
@@ -17,8 +17,7 @@ export async function cacheAvatar(db,handle,tweets,download) {
   url.search=''
   url.hash=''
   url.pathname=url.pathname.replace(/_normal(?=\.)/,'_bigger')
-  const last=db.prepare('SELECT url FROM avatar_cache WHERE handle=?').get(handle)
-  if (last?.url===url.href) return
+  if (previousUrl===url.href) return
   const response=await download(url,{redirect:'error',signal:AbortSignal.timeout(4500)})
   if (!response.ok || !response.body || Number(response.headers.get('content-length'))>maxSize) return
   let size=0
@@ -32,5 +31,5 @@ export async function cacheAvatar(db,handle,tweets,download) {
   const type=imageType(image)
   if (!type) return
   const data='data:image/'+type+';base64,'+image.toString('base64')
-  db.prepare('INSERT OR REPLACE INTO avatar_cache(handle,url,image) VALUES(?,?,?)').run(handle,url.href,data)
+  return {url:url.href,image:data}
 }

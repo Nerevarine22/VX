@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs'
-import { collector } from './collector.mjs'
+import { localStore } from './store.mjs'
+import { embedCache } from './embed.mjs'
 
-// Only the summary of locally stored counters enters the HTML. No browser polling.
-export function embed(html, store, dev) {
-  const payload=JSON.stringify({...store.read(),dev}).replaceAll('<','\\u003c')
-  return html.replace('</head>','<script id="castle-cache" type="application/json">'+payload+'</script></head>')
+async function page(html,store,dev) {
+  try { return embedCache(html,await store.read(),dev) }
+  catch {
+    console.warn('Metrics database unavailable. Serving the game with demo metrics.')
+    return html
+  }
 }
 
 export function middleware(store, dev) {
@@ -25,7 +28,7 @@ export function middleware(store, dev) {
     }
     try {
       const {status,error}=await store.refresh(match[1])
-      return reply(status,{error,...store.read(status===200 ? match[1] : undefined),dev})
+      return reply(status,{error,...await store.read(status===200 ? match[1] : undefined),dev})
     } catch {
       return reply(500,{error:'Unable to save a snapshot. Check local storage.'})
     }
@@ -35,19 +38,19 @@ export function middleware(store, dev) {
 export function localDefense() {
   let store
   function serve(server,dev) {
-    store=collector()
+    store=localStore()
     server.httpServer?.once('close',()=>store.close())
     server.middlewares.use(middleware(store,dev))
-    if (!dev) server.middlewares.use((req,res,next)=>{
+    if (!dev) server.middlewares.use(async (req,res,next)=>{
       if (req.method!=='GET' || !['/','/index.html'].includes(req.url.split('?')[0])) return next()
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'})
-      res.end(embed(readFileSync('dist/index.html','utf8'),store,false))
+      res.end(await page(readFileSync('dist/index.html','utf8'),store,false))
     })
   }
   return {
     name:'local-castle-defense',
     configureServer(server) { serve(server,true) },
     configurePreviewServer(server) { serve(server,false) },
-    transformIndexHtml(html) { return store ? embed(html,store,true) : html },
+    transformIndexHtml(html) { return store ? page(html,store,true) : html },
   }
 }

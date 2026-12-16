@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { collector, originals } from '../server/collector.mjs'
-import { embed, middleware } from '../server/local.mjs'
+import { embedCache } from '../server/embed.mjs'
+import { middleware } from '../server/local.mjs'
 import { fixture, summarize, day, hour, pendingLabel } from '../src/defense/metrics.ts'
 
 const t=Date.UTC(2026,10,18,12)
@@ -83,7 +84,7 @@ test('paid calls need a key and approved castle, serialized per day, failures ke
     s.close()
     s=collector(opts)
     assert.equal(s.read().accounts.J6.snapshot.source,'Cached')
-    assert.ok(!embed('</head>',s,true).includes(fake))
+    assert.ok(!embedCache('</head>',s.read(),true).includes(fake))
     now+=16*hour
     assert.equal((await s.refresh('J6')).status,429)
     now=t+day
