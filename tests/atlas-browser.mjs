@@ -16,6 +16,12 @@ async function open(seat) {
   const page=await browser.newPage(seat?{viewport:{width:390,height:844},isMobile:true,hasTouch:true}:{viewport:{width:1440,height:900}})
   page.setDefaultTimeout(10000)
   page.on('pageerror',err=>errors.push(err.message))
+  await page.addInitScript(()=>{
+    const gl=WebGL2RenderingContext.prototype
+    const draw=gl.drawElementsInstanced
+    window.sceneDraws=0
+    gl.drawElementsInstanced=function(...args){window.sceneDraws++;return draw.apply(this,args)}
+  })
   await page.goto(env.origin+'/?world')
   await page.waitForSelector('#sync.online')
   await page.click('[data-seat="'+seat+'"]')
@@ -38,6 +44,46 @@ async function checkStakes(page) {
   })
   assert.equal(conflicts,0)
   assert.equal(await page.locator('.claim').count(),6)
+}
+
+async function checkScenery(page,touch){
+  const canvas=page.locator('.relief canvas')
+  const control=page.locator('[data-camera=motion]')
+  const toggle=()=>touch?control.tap():control.click()
+  const ready=()=>page.waitForSelector('.relief canvas[data-motion=true]')
+  await ready()
+  // Compare two rendered frames using the same frozen camera.
+  const changed=async()=>{
+    const a=await canvas.screenshot()
+    await page.waitForTimeout(420)
+    return !a.equals(await canvas.screenshot())
+  }
+  assert.ok(await changed())
+  await toggle()
+  await page.waitForSelector('.relief canvas[data-motion=false]')
+  // A fading HTML notification above the canvas can still change pixels.
+  // Count actual instanced draws to check that the GL loop has stopped.
+  await page.waitForTimeout(480)
+  const still=await page.evaluate(()=>window.sceneDraws)
+  assert.ok(still>0)
+  await page.waitForTimeout(500)
+  assert.equal(await page.evaluate(()=>window.sceneDraws),still)
+  await toggle()
+  await ready()
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.waitForSelector('.relief canvas[data-motion=false]')
+  assert.equal(await control.isDisabled(),true)
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await ready()
+  for(let i=0;i<(touch?2:4);i++){
+    await page.click('[data-camera=out]')
+    await page.waitForTimeout(260)
+  }
+  await page.waitForSelector('canvas[data-ready=ready]')
+  assert.equal(await canvas.getAttribute('data-keeps'),'full')
+  await shot(page,touch?'medium-touch':'medium-desktop')
+  await page.click('[data-camera=center]')
+  await ready()
 }
 
 async function checkLayers(page,touch) {
@@ -124,12 +170,15 @@ try {
   const desktop=await open(0), phone=await open(1)
   for(const [page,name] of [[desktop,'desktop'],[phone,'phone']]) {
     await checkStakes(page)
+    await checkScenery(page,name==='phone')
     await checkLayers(page,name==='phone')
     await checkCamera(page,name==='phone')
     await checkStakes(page)
     await shot(page,name)
     await page.click('[data-camera=all]')
     await shot(page,name+'-overview')
+    assert.equal(await page.getAttribute('.relief canvas','data-motion'),'false')
+    assert.equal(await page.getAttribute('.relief canvas','data-keeps'),'distant')
     await page.click('[data-castle="AI27"]')
     assert.match(await page.innerText('#arena'),/No shared border/)
     assert.equal(await page.locator('[data-action=confirm]').count(),0)
@@ -152,6 +201,7 @@ try {
   const stake=await phone.locator('.stake-line.capture .coords span').allTextContents()
   await phone.tap('[data-action=start]')
   await phone.waitForSelector('#combat')
+  assert.equal(await phone.getAttribute('.relief canvas','data-motion'),'false')
   await desktop.waitForSelector('#arena[data-revision="1"]')
   assert.match(await desktop.innerText('#arena'),/is raiding/)
   assert.deepEqual(await desktop.locator('.claim.capture b').allTextContents(),stake)

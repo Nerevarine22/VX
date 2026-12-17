@@ -10,6 +10,7 @@ type Controls={
   home:()=>void
   all:()=>void
   grid:()=>void
+  motion:()=>void
   inspect:(point?:Contact)=>void
   select:(point:Contact,castle?:number)=>void
 }
@@ -38,7 +39,7 @@ export function controls(world:HTMLElement,ui:Controls){
   const tools=region('#map-tools')
   const key=(name:string,label:string,glyph:Parameters<typeof icon>[0])=>
     `<button data-camera="${name}" aria-label="${label}" title="${label}">${icon(glyph,19)}</button>`
-  tools.innerHTML=key('grid','Toggle borders, grid and labels','Layers')+
+  tools.innerHTML=key('motion','Animate map scenery','Wind')+key('grid','Toggle borders, grid and labels','Layers')+
     `<div>${key('left','Rotate left (Q)','RotateCcw')}${key('right','Rotate right (E)','RotateCw')}</div>`+
     key('tilt','Change camera tilt','Box')+
     `<div>${key('in','Zoom in','Plus')}${key('out','Zoom out','Minus')}</div>`+
@@ -50,6 +51,7 @@ export function controls(world:HTMLElement,ui:Controls){
       case 'in':zoom(1.3);break
       case 'out':zoom(1/1.3);break
       case 'grid':ui.grid();break
+      case 'motion':ui.motion();break
       case 'left':turn(-Math.PI/4);break
       case 'right':turn(Math.PI/4);break
       case 'tilt':turn(0,(ui.view().tilt>.74?.18:.93)-ui.view().tilt);break

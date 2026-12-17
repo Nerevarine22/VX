@@ -45,14 +45,12 @@ export function labels(invalidate:()=>void){
   }
   const castles=realms.map((_,i)=>create(i))
   let site:string|undefined
-  function update(territory:Territory,marks:Map<string,RaidMark>,major:number[],seat:number|null,available:Set<number>,siteId?:string,captured:string[]=[]){
+  function update(territory:Territory,totals:number[],marks:Map<string,RaidMark>,major:number[],seat:number|null,available:Set<number>,siteId?:string,captured:string[]=[]){
     site=siteId
     while(castles.length<realms.length)castles.push(create(castles.length))
     while(castles.length>realms.length)castles.pop()!.button.remove()
     primary=major
     order=[...major,...realms.map((_,i)=>i).filter(i=>!major.includes(i))]
-    const totals=realms.map(()=>0)
-    for(const id of Object.values(territory))if(id!==undefined)totals[id]++
     castles.forEach(({button,badge,banner},id)=>{
       const {handle,home}=realms[id]
       button.dataset.castle=home
@@ -97,7 +95,7 @@ export function labels(invalidate:()=>void){
     }
   }
 
-  function position(v:View,size:Size){
+  function position(v:View,size:Size,sizes:number[]){
     const {w,h}=size
     const phone=onPhone.matches, {screen}=projection(v,size)
     const tight=v.scale<52||phone
@@ -120,21 +118,28 @@ export function labels(invalidate:()=>void){
     // Reserve the strongholds first, then place the names around them. Hide
     // a minor label if none of the candidate positions leaves the front clear.
     const spots=locations.map(p=>screen(p.x,p.z))
-    if(!hide)for(const {x,y} of spots)occupied.push({x,y:y-scale*.355,w:scale*.684,h:scale*.947})
+    if(!hide)spots.forEach(({x,y},i)=>{
+      const keep=scale*(sizes[i]??1)
+      occupied.push({x,y:y-keep*.355,w:keep*.684,h:keep*.947})
+    })
     for(const id of order){
       const {button,banner}=castles[id],p=spots[id]
       const main=primary.includes(id)
       const visible=p.x>=-hits && p.x<=w+hits && p.y>=-hits && p.y<=h+hits*1.7
       if(button.hidden===visible)button.hidden=!visible
       if(!visible)continue
-      const anchor=p.y-scale*.306
+      const factor=sizes[id]??1
+      const keep=scale*factor
+      const reach=String(Math.min(1.15,Math.max(.72,factor)).toFixed(3))
+      if(button.style.getPropertyValue('--extent')!==reach)button.style.setProperty('--extent',reach)
+      const anchor=p.y-keep*.306
       move(button,p.x,anchor)
       let show=false
       if(!hide && (main || (!phone && scale>=48))){
         const len=realms[id].handle.length
         const hw=tight?len*3.3+8:main?len*4.05+54:len*3.8+26
         const hh=tight?12:main?17:14
-        const down=p.y+scale*.787+hh, up=p.y-scale*(Math.sin(v.tilt)*1.89+.163)-hh
+        const down=p.y+keep*.787+hh, up=p.y-keep*(Math.sin(v.tilt)*1.89+.163)-hh
         const offsets=main?[0,-hw*.51,hw*.51]:[0]
         const levels=main?[down,up,down+18,up-18,down+36]:[down,up]
         outer:for(const y of levels)for(const dx of offsets){

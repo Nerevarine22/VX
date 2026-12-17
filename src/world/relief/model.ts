@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 // require any shadow passes, normal transforms or per-pixel lighting on props.
 export type Paint=string|number
 type Triple=[number,number,number]
-export type Design={positions:number[];colors:number[];indices:number[]}
+export type Design={positions:number[];colors:number[];indices:number[];joint?:number[]}
 const cube=new BoxGeometry()
 const sphere=new SphereGeometry(1,8,5)
 const cylinders=new Map<string,CylinderGeometry>()

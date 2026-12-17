@@ -1,15 +1,18 @@
-import { DodecahedronGeometry, PlaneGeometry } from 'three'
+import { DodecahedronGeometry } from 'three'
 import { roll } from '../atlas.ts'
 import { model, type Paint } from './model.ts'
 
 const TAU=Math.PI*2
-const {sin,cos,max,abs}=Math
+const {sin,cos,abs}=Math
 // The two keeps share a scale, but the western round tower and eastern
 // square watchtower have distinct rooflines from any approach.
 const stone='#c2b69e',edgeStone='#ded1af',foundation='#837b70',weathered='#a79b85'
 const oak='#835138',iron='#403a34',brass='#ca984b'
+export const mast=(square:boolean)=>({
+  yaw:square?-.51:.49,peak:square?1.458:1.572,mx:square?.106:-.096,mz:-.125,
+})
 export function keep(id:number) {
-  const yaw=id?-.51:.49
+  const {yaw,peak,mx,mz}=mast(!!id)
   const {box,add,ball,cyl,gate,design}=model(yaw)
   let sample=0
   const rng=()=>roll(id,++sample),range=(a:number,b:number)=>a+rng()*(b-a)
@@ -109,8 +112,6 @@ export function keep(id:number) {
     trim(0,h*.5,.75+.055*i,.307+i*.022,h,.062,weathered)
     trim(0,h,.753+.055*i,.314+i*.022,.017,.061,i%2===0?stone:edgeStone)
   }
-  const peak=id?1.458:1.572
-  const mx=id?.106:-.096,mz=-.125
   if(id){
     trim(mx,.634,mz,.499,.989,.475,stone)
     trim(mx,.769,mz,.518,.045,.491,weathered)
@@ -141,13 +142,6 @@ export function keep(id:number) {
   turret(.484,.321,.146,id?.568:.65,!id)
   cyl(mx,peak+.142,mz,.009,.013,.357,iron,9)
   ball(mx,peak+.338,mz,.024,.034,.024,brass)
-  const flag=new PlaneGeometry(.412,.157,12,2),v=flag.attributes.position
-  for(let j=0;j<v.count;j++){
-    const t=v.getX(j)/.412+.5,off=v.getY(j)
-    v.setXYZ(j,.41*t-max(0,(t-.67)*.34)*(1-abs(off)/.0785),off+sin(t*4.76)*.029-.041*t,.047*sin(t*TAU*1.21))
-  }
-  flag.computeVertexNormals()
-  add(flag,mx,peak+.221,mz,[1,1,1],heraldry,[0,-yaw,0])
   return design
 }
 

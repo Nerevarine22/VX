@@ -3,7 +3,8 @@ import { profileFor } from '../../map.ts'
 import { autumn, clamp, eastFork, ford, ground, height, locations, moisture, noise,
   crowded, distanceToKeep, patches, patchWidth, patchRows, plinth, rowStep, seedLocations } from './land.ts'
 
-export type Prop = 'pine'|'oak'|'stone'|'houses'|'fence'|'wheel'|'tower'|'bridge'|'round'|'square'|'sail'
+export type MovingProp = 'flag'|'rotor'|'gull'|'fish'|'stag'
+export type Prop = MovingProp|'pine'|'oak'|'stone'|'houses'|'fence'|'wheel'|'tower'|'bridge'|'round'|'square'|'sail'
 export type Site = {kind:Prop;x:number;y:number;z:number;size:number;tint:number}
 export type Road = {x:number;z:number;dx:number;dz:number}
 const start=seedLocations[0].z
@@ -163,6 +164,65 @@ export function scenery(){
   }
   for(const [x,z] of [[52.4,32.2],[36.1,26.7],[29.5,46.2],[50.25,53.9]]){
     if(height(x,z)<-.23)place('sail',x,z,.87,0xffffff,0)
+  }
+  // Isolated clearings for grazing stags. Check the ground at the feet
+  // before reserving space, including when a player moves a keep.
+  const graze=(x:number,z:number,i:number)=>{
+    if(!suitable(x,z,.34)||distanceToKeep(x,z)<1.52)return false
+    const y=height(x,z)
+    for(const dx of [-.13,.13])for(const dz of [-.1,.1])
+      if(Math.abs(height(x+dx,z+dz)-y)>.033)return false
+    place('stag',x,z,.84+roll(i,901)*.21,0xffffff,y-.008,.64)
+    return true
+  }
+  for(const p of patches){
+    if(!p.land||roll(p.id,842)>.54)continue
+    for(let n=0;n<8;n++){
+      const k=p.id*8+n
+      if(graze(p.x+(roll(k,865)-.5)*4,p.z+(roll(k,908)-.5)*3,k))break
+    }
+  }
+  // Keep a few habitats along the starter route, clear of the raid markers.
+  for(const [x,z] of [[18.4,13.8],[15.6,18.35],[21.34,16.88]]){
+    for(let n=0;n<12;n++)if(graze(x+.49*Math.cos(n*2.4),z+.48*Math.sin(n*2.4),n))break
+  }
+
+  // Each flock or school shares a phase so the animals travel together.
+  // Offsets are world-space anchors. None of them reserve or own a hex.
+  function group(kind:'gull'|'fish',x:number,y:number,z:number,seed:number){
+    const phase=Math.floor(roll(seed,923)*255)<<16
+    const count=kind==='fish'?5:3
+    for(let n=0;n<count;n++){
+      const side=n%2===0?1:-1,k=Math.ceil(n/2)
+      const step=kind==='fish'?.124:.39
+      sites.push({kind,x:x-k*step,y:y+n*.008,z:z+side*k*step*.87,
+        size:(1-.11*k)*(.95+roll(seed+n,921)*.13),tint:phase|(n*45<<8)})
+    }
+  }
+  group('gull',17.67,2.56,start+.37,5)
+  for(let i=0;i<16;i++){
+    const x=4+roll(i,855)*93,z=5+roll(i,856)*58
+    if(Math.hypot(x-17.67,z-start)>10)group('gull',x,x>62?3.86:2.39,z,i+70)
+  }
+  // A full school fits in a radius of 1.3. Only use uninterrupted water.
+  const waters=(x:number,z:number)=>{
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8
+      if(height(x+1.36*Math.cos(a),z+1.36*Math.sin(a))>-.14)return false
+    }
+    return true
+  }
+  for(const [x,z] of [[86.1,34.84],[7.3,23.8],[34.9,26.7],[50.2,54.2],[19.8,37.1],[56.2,6.6]]){
+    if(height(x,z)>-.36||!waters(x,z))continue
+    reserve(x,z,1.45)
+    group('fish',x,.023,z,x*100)
+  }
+  for(let i=0;i<260;i++){
+    const x=1+roll(i,903)*101,z=roll(i,904)*69
+    if(height(x,z)>-.36||!waters(x,z))continue
+    if(!clear(x,z,1.45))continue
+    reserve(x,z,1.45)
+    group('fish',x,.023,z,i)
   }
   return {sites,paths}
 }

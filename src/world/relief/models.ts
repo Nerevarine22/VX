@@ -1,13 +1,22 @@
 import { CylinderGeometry, DodecahedronGeometry, SphereGeometry } from 'three'
 import { model } from './model.ts'
+import { movingDesigns } from './wildlife.ts'
 import { keep, outpost } from './castles.ts'
 import type { Prop } from './scenery.ts'
 
 function tree(pine:boolean,small=false) {
   const {add,cyl,design}=model()
   if(small){
-    cyl(0,.353,0,pine?.016:.181,.292,pine?.794:.48,.89,6)
-    if(!pine)cyl(0,.654,0,.044,.184,.142,1.11,6)
+    // Preserve the trunk and the outline when thinning distant woods.
+    cyl(0,.197,0,.029,.043,.4,'#6a5037',4)
+    if(pine){
+      for(let i=0;i<3;i++)cyl(0,.33+i*.226,0,0,.29-i*.061,.431,.85+i*.17,7,i*.34)
+    }else{
+      const crown=new SphereGeometry(1,5,3)
+      add(crown,0,.518,0,[.335,.353,.317],.97)
+      add(crown,-.105,.643,.053,[.21,.264,.221],1.12)
+      add(crown,.18,.53,.051,[.167,.229,.197],1.03)
+    }
     return design
   }
   cyl(0,.244,0,.029,.049,.53,'#6a5037',6)
@@ -98,12 +107,7 @@ function landmark(beacon:boolean){
   }else{
     cyl(0,h+.126,0,.032,.222,.206,'#8f4732',9)
     box(0,h,.206,.091,.091,.241,'#704531')
-    for(let i=0;i<4;i++){
-      const a=i*Math.PI/2+.61
-      const arm=(r:number,l:number,w:number,c:string)=>box(r*Math.cos(a),h+r*Math.sin(a),.301,l,w,.03,c,0,0,a)
-      arm(.23,.49,.033,'#815733');arm(.325,.303,.091,'#f0deb4')
-      for(let j=0;j<4;j++)arm(.19+.09*j,.013,.099,'#9e7f5a')
-    }
+    box(0,h,.298,.097,.097,.055,'#573d29')
   }
   return design
 }
@@ -121,7 +125,7 @@ function sailboat(){
 }
 
 export function designs(){
-  const close={round:keep(0),square:keep(1),bridge:bridge(),oak:tree(false),pine:tree(true),
+  const close={...movingDesigns(),round:keep(0),square:keep(1),bridge:bridge(),oak:tree(false),pine:tree(true),
     houses:cottages(),fence:fence(),stone:rocks(),wheel:landmark(false),tower:landmark(true),sail:sailboat()}
   const far={round:outpost(false),square:outpost(true),pine:tree(true,true),oak:tree(false,true)}
   return (kind:Prop,small:boolean)=>small&&kind in far?far[kind as keyof typeof far]:close[kind]

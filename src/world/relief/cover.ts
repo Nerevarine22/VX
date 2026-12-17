@@ -46,6 +46,7 @@ export function cover(id:number,sites:Site[],roads:Road[]) {
       case 'sail':stamp(x+.03,z,.31,113,0,2,.46);break
       case 'wheel':case 'tower':cast(.53,.174);cast(.72,.12);cast(.339,.204)
         stamp(x,z,.359,231);break
+      case 'stag':stamp(x+.076,z-.04,.227*s,154,0,1.5,.62);break
       case 'stone':cast(.107,.171,93);break
       case 'houses':stamp(x+.088,z-.049,.378*s,184,0,1.55,.87);break
     }

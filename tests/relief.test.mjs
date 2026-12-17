@@ -2,6 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fit, home, overview, projection, gesture, shortest, blend } from '../src/world/relief/camera.ts'
 import { scenery } from '../src/world/relief/scenery.ts'
+import { Scene } from 'three'
+import { props } from '../src/world/relief/props.ts'
+import { holdings,castleSize,sizeCap } from '../src/world/castleSize.ts'
+import { adaptiveDetail, detailLimits, profiles } from '../src/world/relief/detail.ts'
 import { designs } from '../src/world/relief/models.ts'
 import { ford, eastFork, depth, width, plinth, height, patches, locations, patchRows, patchWidth } from '../src/world/relief/land.ts'
 import { columns,rows } from '../src/world/atlas.ts'
@@ -89,7 +93,7 @@ test('Frontier keeps every capital, navigable waterways and ocean outside the wo
 
 test('the overview uses lighter silhouettes and every instance has a valid mesh',()=>{
   const design=designs()
-  const kinds=new Set(scenery().sites.map(p=>p.kind))
+  const kinds=new Set(['rotor','flag',...scenery().sites.map(p=>p.kind)])
   for(const kind of kinds){
     const close=design(kind,false),far=design(kind,true)
     if(['square','round','pine','oak'].includes(kind))assert.ok(far.indices.length<close.indices.length*.2)
@@ -97,8 +101,97 @@ test('the overview uses lighter silhouettes and every instance has a valid mesh'
       assert.equal(mesh.positions.length/3,mesh.colors.length/4)
       assert.ok(mesh.positions.every(Number.isFinite))
       assert.ok(mesh.colors.every(Number.isFinite))
+      if(mesh.joint)assert.equal(mesh.joint.length,mesh.positions.length/3)
       assert.equal(mesh.indices.length%3,0)
       assert.ok(mesh.indices.length && mesh.indices.every(i=>i>=0 && i<mesh.positions.length/3))
     }
   }
+})
+
+test('castles and layered trees keep their detail at intermediate zoom',()=>{
+  for(const size of screenSizes){
+    const d=detailLimits(size)
+    const before=Math.max(36, Math.sqrt(size.w*size.h)*.041)
+    assert.ok(d.castles<=before*.5)
+    assert.ok(d.castles>overview(size).scale)
+    assert.ok(d.trees<before*.6)
+    const thresholds=profiles.map(p=>detailLimits(size,p))
+    for(const t of thresholds)assert.ok(t.terrain>t.castles)
+    assert.equal(thresholds[1].castles,thresholds[2].castles)
+    assert.ok(thresholds[2].trees<thresholds[3].trees)
+  }
+})
+test('frame timing ignores idle gaps and isolated spikes, backs off first, then restores detail gradually',()=>{
+  const detail=adaptiveDetail()
+  const run=(n,ms)=>{for(let i=0;i<n;i++)detail.frame(ms)}
+  run(140,1600)
+  run(1,75)
+  run(17,16.67)
+  assert.equal(detail.profile,'balanced')
+  run(18,35)
+  assert.equal(detail.profile,'economy')
+  run(24,34)
+  assert.equal(detail.profile,'economy')
+  run(18,41)
+  assert.equal(detail.profile,'low')
+  run(24+54,16)
+  assert.equal(detail.profile,'low')
+  run(18,16)
+  assert.equal(detail.profile,'economy')
+  run(2*(36+72),16.67)
+  assert.equal(detail.profile,'high')
+})
+test('schools stay in water and stags stand in clearings',()=>{
+  const {sites}=scenery()
+  for(const kind of ['gull','fish','stag','wheel'])assert.ok(sites.some(p=>p.kind===kind))
+  for(const p of sites){
+    if(p.kind==='fish'){
+      for(let i=0;i<64;i++){
+        const t=i*Math.PI/32
+        assert.ok(height(p.x+.65*Math.cos(t),p.z+.43*Math.sin(t))<-.01)
+      }
+    }
+    if(p.kind==='stag'){
+      assert.ok(p.y>.16 && p.y<.47)
+      assert.ok(locations.every(c=>Math.hypot(c.x-p.x,c.z-p.z)>1.5))
+    }
+  }
+})
+
+test('forts follow total area and stop growing at 45, with room for adjacent foundations',()=>{
+  assert.equal(sizeCap,45)
+  for(let area=2;area<=sizeCap;area++)assert.ok(castleSize(area)>castleSize(area-1))
+  near(castleSize(18),.98)
+  near(castleSize(45),1.25)
+  assert.equal(castleSize(45),castleSize(5040))
+  const holdingsOf=(a,b)=>Object.fromEntries(worldCells.slice(0,a+b).map(({id},i)=>[id,Number(i>=a)]))
+  const before=holdings(['E6','J6'],holdingsOf(18,16))
+  const after=holdings(['E6','J6'],holdingsOf(21,13))
+  assert.deepEqual(before.totals,[18,16])
+  assert.ok(after.sizes[0]>before.sizes[0]&&after.sizes[1]<before.sizes[1])
+  for(const [b,d] of [['F6',1],['G6',2]]){
+    const sizes=holdings(['E6',b],holdingsOf(50,50)).sizes
+    assert.ok(.81*(sizes[0]+sizes[1])<d)
+  }
+})
+
+test('a transfer resizes the existing instanced model and moves the flag with its mast',()=>{
+  const scene=new Scene()
+  const site=scenery().sites.find(p=>p.kind==='round')
+  const p=props(scene,[site],{value:0})
+  const size={w:890,h:650}
+  const view=home(size,false)
+  const model=scene.children[0].children[0].geometry
+  const flag=p.moving.children[0].geometry
+  try{
+    for(const count of [10,18,21,45,60,13]){
+      const scale=castleSize(count)
+      p.render(view,size,detailLimits(size),[scale])
+      assert.equal(model.instanceCount,1)
+      assert.equal(flag.instanceCount,1)
+      assert.ok(Math.abs(model.attributes.offset.getW(0)-scale)<1e-6)
+      assert.ok(Math.abs(flag.attributes.offset.getW(0)-scale)<1e-6)
+      assert.ok(Math.abs(flag.attributes.offset.getY(0)-site.y-(1.572+.223)*scale)<1e-6)
+    }
+  }finally{p.dispose(true)}
 })

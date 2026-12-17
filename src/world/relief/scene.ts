@@ -3,6 +3,8 @@ import { BufferAttribute, BufferGeometry, Mesh, OrthographicCamera, Raycaster, S
 import { rows } from '../atlas.ts'
 import { patches, patchRows, plinth, type TerrainData } from './land.ts'
 import { worldCells } from '../../map.ts'
+import { detailLimits, type Profile } from './detail.ts'
+import { foreground } from './foreground.ts'
 import { props } from './props.ts'
 import type { Site } from './scenery.ts'
 import { surfaces } from './surface.ts'
@@ -25,6 +27,7 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
   scene.background=new Color(0x1a3c48)
   let objects:ReturnType<typeof props>|undefined
   const floor=surfaces()
+  const ambient=foreground(renderer,camera,scene)
   const parts=new Map<number,ReturnType<typeof terrain>>()
   const grounds:Mesh[]=[]
   const strips=Array.from({length:rows/patchRows},(_,i)=>-i-1)
@@ -59,7 +62,7 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
       initialized=true
       if(pending)return
       objects?.dispose()
-      objects=props(scene,data.sites)
+      objects=props(scene,data.sites,ambient.time)
       // Keep the previous surface in place while its replacement is built.
       for(const id of parts.keys())stale.add(id)
       invalidate()
@@ -82,7 +85,8 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     if(data.id>=0||overview||!loading)invalidate()
   }
   let prevW=0,prevH=0,viewport=1
-  function render(v:View,size:Size,elapsed:number,ratio:number){
+  function render(v:View,size:Size,elapsed:number,ratio:number,motion:{seconds:number;animate:boolean;profile:Profile;sizes:number[]}){
+    const {seconds,animate,profile,sizes}=motion
     const {w,h}=size
     const resized=w!==prevW||h!==prevH
     if(resized){
@@ -110,7 +114,9 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     tick++
     grounds.length=0
     wanted=[]
-    const cutoff=Math.max(32,Math.sqrt(w*h)*.034)
+    const detail=detailLimits(size,profile)
+    if(canvas.dataset.quality!==profile)canvas.dataset.quality=profile
+    const cutoff=detail.terrain
     // Hysteresis prevents repeated swaps around the detail threshold.
     overview=v.scale<cutoff*(overview?1.08:.96)
     for(const patch of patches) {
@@ -132,7 +138,7 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
       strip.material.depthWrite=overview
       if(overview)grounds.push(strip)
     }
-    const limit=Math.max(grounds.length,w<700?24:40)
+    const limit=Math.max(grounds.length+6,w<700?24:40)
     if(used.size>limit){
       const oldest=[...used].filter(([,t])=>t<tick).sort((a,b)=>a[1]-b[1])
       for(const [id] of oldest){
@@ -141,15 +147,21 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
         parts.delete(id);used.delete(id);stale.delete(id)
       }
     }
-    objects?.render(v,size)
+    const visibleMotion=objects?.render(v,size,detail,sizes)
     const distance=(id:number)=>(patches[id].x-v.x)**2+(patches[id].z-v.z)**2
     wanted.sort((a,b)=>distance(a)-distance(b))
     const incomplete=wanted.length||pending||(overview&&strips.some(id=>!parts.has(id)||stale.has(id)))
     load()
-    renderer.render(scene,camera)
+    const live=!!visibleMotion && !incomplete && !overview && animate && ratio===1
+    ambient.paint(objects?.moving,live,seconds)
+    if(overview)ambient.release()
     const status=incomplete?'loading':'ready'
     if(canvas.dataset.lod!==(overview?'regional':'local'))canvas.dataset.lod=overview?'regional':'local'
+    const keeps=v.scale<detail.castles?'distant':'full'
+    if(canvas.dataset.keeps!==keeps)canvas.dataset.keeps=keeps
     if(canvas.dataset.ready!==status)canvas.dataset.ready=status
+    if(canvas.dataset.motion!==String(live))canvas.dataset.motion=String(live)
+    return live
   }
   function pick(x:number,y:number) {
     cursor.set(x*2/prevW-1,1-y*2/prevH)
@@ -159,12 +171,13 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     const mesh=hit.object as Mesh
     return worldCells[mesh.geometry.attributes.cell.getX(hit.face.a)]
   }
-  return {render,pick,floor,rebuild,dispose:()=>{
+  return {render,pick,floor,rebuild,ambient,dispose:()=>{
     worker.terminate()
     for(const land of parts.values())discard(land)
     floor.political.value.dispose()
     floor.detail.value.dispose()
     objects?.dispose(true)
+    ambient.dispose()
     renderer.dispose()
   }}
 }

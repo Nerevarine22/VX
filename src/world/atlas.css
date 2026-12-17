@@ -12,7 +12,7 @@
 .shared #board [data-camera="all"]:is(:hover,[aria-pressed=true]) { border-color:var(--sea); color:var(--sea) }
 .shared #world .capital { translate:0 0; --size:30px; --label-size:13px; --keep:calc(var(--tile)*1.54) }
 .shared #world .capital.minor { --size:25px; --label-size:12px; --keep:calc(var(--tile)*1.22) }
-.shared #world .capital .keep { translate:0 0 }
+.shared #world .capital .keep { translate:0 0; scale:var(--extent,1); transform-origin:50% 65% }
 .shared #world .capital .banner { translate:calc(var(--tile) * var(--offset)) 0 }
 .shared #world .capital.offscreen { visibility:visible }
 .shared #world .capital.offscreen .banner { visibility:hidden }

@@ -7,6 +7,8 @@ import { blend, bound, fit, home, overview, type View, type Contact } from './ca
 import { clamp, depth, indexOf, locations, setLocations, width } from './land.ts'
 import { controls } from './controls.ts'
 import { labels } from './labels.ts'
+import { holdings } from '../castleSize.ts'
+import { adaptiveDetail } from './detail.ts'
 import { createScene } from './scene.ts'
 import './relief.css'
 
@@ -56,20 +58,52 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
   let territory:Territory={},marks=new Map<string,RaidMark>()
   let captured=-Infinity,lastHover=-1,inspectorTimer=0,lost=false
   let requestedAt=0,slow=0,preview=false,restore=0
+  const quality=adaptiveDetail()
   const landscape=createScene(canvas,gl,invalidate)
   const names=labels(invalidate)
   let taken=new Set<string>()
   let homes=initialCastles.map(c=>c.home),locks=worldProtectedTiles
   let placing=false,localSeat:number|null=null
+  let sizes:number[]=[],prior:number[]=[],goal:number[]=[]
 
+  const battle=region('#battle')
+  const setting='vx.frontier.scenery'
+  let enabled=true,timeout=0,animationFrame=0,seconds=0,lastTime=0
+  try{enabled=localStorage.getItem(setting)!=='off'}catch{ /* Private browsing. */ }
+  const active=()=>enabled&&!reduced.matches&&!placing
+  const visible=()=>!document.hidden&&battle.hidden&&!lost
+  function timeStamp(now:number){
+    if(lastTime && active())seconds+=Math.min(.15,Math.max(0,now-lastTime)/1000)
+    lastTime=now
+    return seconds
+  }
+  function stop(){
+    clearTimeout(timeout)
+    if(animationFrame)cancelAnimationFrame(animationFrame)
+    animationFrame=0
+  }
+  // This path does not lay out labels, traverse the terrain or request
+  // another frame when no moving scenery is visible.
+  function schedule(){
+    const interval=1000/(quality.profile==='low'?10:quality.profile==='economy'?12:onPhone.matches?15:20)
+    timeout=window.setTimeout(()=>{
+      if(!frame&&active()&&visible())animationFrame=requestAnimationFrame(now=>{
+        animationFrame=0
+        if(frame||!active()||!visible())return
+        landscape.ambient.animate(timeStamp(now))
+        schedule()
+      })
+    },Math.max(0,interval-(performance.now()-lastTime)-6))
+  }
   function invalidate(){
-    if(frame||document.hidden||lost)return
+    stop()
+    if(frame||!visible())return
     requestedAt=performance.now()
     frame=requestAnimationFrame(draw)
   }
   function draw(time:number){
     frame=0
-    if(lost)return
+    if(!visible())return
     // Count time spent waiting for a requested frame, never idle time between
     // wheel ticks. Restore full resolution once the camera comes to rest.
     const moving=time-started<(duration||94)
@@ -90,9 +124,24 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
     const elapsed=(time-captured)/1000
     // On small viewports an extra compositing layer costs more than the
     // pixels it saves. Only downsample them if frame pacing actually drops.
-    const motionScale=preview?.66:canvas.width*canvas.height>1_300_000?.824:1
-    landscape.render(view,size,Math.min(elapsed,5),moving?motionScale:1)
-    names.position(view,size)
+    const motionScale=preview||quality.profile==='low'?.66:quality.profile==='economy'?.78:
+      canvas.width*canvas.height>1_300_000?.824:1
+    // Sample the very next display frame only. This is independent of
+    // the pointer event rate and the capped idle scenery animation.
+    if(moving && elapsed>=1.85 && canvas.dataset.ready==='ready'){
+      requestAnimationFrame(after=>{
+        if(visible())quality.frame(after-time)
+      })
+    }
+    if(sizes!==goal){
+      const u=clamp((elapsed-.18)/1.22),k=u*u*(3-2*u)
+      sizes=u===1?goal:goal.map((s,i)=>prior[i]+(s-prior[i])*k)
+    }
+    const live=landscape.render(view,size,Math.min(elapsed,5),moving?motionScale:1,{
+      seconds:timeStamp(time),animate:active()&&!moving&&elapsed>=1.85,profile:quality.profile,sizes,
+    })
+    if(live)schedule()
+    names.position(view,size,sizes)
     const far=view.scale<=fit(size,view.tilt,view.yaw)+.02
     if(all.getAttribute('aria-pressed')!==String(far))all.setAttribute('aria-pressed',String(far))
     zoomOut.toggleAttribute('disabled',far)
@@ -188,7 +237,11 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
     }
     const pair=[attacker,defender]
     landscape.floor.write(territory,pair,marks,award?.transferred??[],shared.site,taken)
-    names.update(territory,marks,pair,shared.seat,shared.active?new Set():shared.available??new Set(),shared.site?.castle.home,placing?[]:[...taken])
+    const estates=holdings(homes,territory)
+    goal=estates.sizes
+    prior=sizes
+    if(!award?.transferred.length||prior.length!==goal.length||reduced.matches)sizes=goal
+    names.update(territory,estates.totals,marks,pair,shared.seat,shared.active?new Set():shared.available??new Set(),shared.site?.castle.home,placing?[]:[...taken])
     const watching=shared.active&&attacker!==shared.seat
     const legend=pair.map((id,i)=>{
       const text=watching?(i?'Defender':'Attacker'):shared.seat===null?realms[id].handle:(i?'Enemy land':'Your land')
@@ -208,6 +261,12 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
 
   controls(world,{size,view:()=>target,set,home:reset,inspect,
     all:()=>view.scale<=fit(size,view.tilt,view.yaw)+.02?reset():set(overview(size),290),
+    motion:()=>{
+      enabled=!enabled
+      try{localStorage.setItem(setting,enabled?'on':'off')}catch{ /* In-memory setting. */ }
+      syncMotion()
+      flat.notify(enabled?'Map animations on':'Map animations off')
+    },
     grid:()=>{
       const off=world.classList.toggle('clean')
       landscape.floor.grid.value=Number(!off)
@@ -237,10 +296,29 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
     size.w=w;size.h=h
     set(far?overview(size):{...view,scale:home(size,onPhone.matches).scale*factor})
   }).observe(board)
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true})
+  const motionButton=region('[data-camera=motion]') as HTMLButtonElement
+  function syncMotion(){
+    stop()
+    lastTime=0
+    quality.reset()
+    motionButton.disabled=reduced.matches
+    motionButton.title=reduced.matches?'Animations disabled by reduced motion':'Animate map scenery'
+    motionButton.setAttribute('aria-pressed',String(enabled&&!reduced.matches))
+    if(!active()||!visible()){
+      if(frame)cancelAnimationFrame(frame)
+      frame=0
+      landscape.ambient.release()
+      canvas.dataset.motion='false'
+    }
+    invalidate()
+  }
+  syncMotion()
+  reduced.addEventListener('change',syncMotion)
+  new MutationObserver(syncMotion).observe(battle,{attributes:true,attributeFilter:['hidden']})
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;syncMotion()})
   canvas.addEventListener('webglcontextrestored',()=>{lost=false;invalidate()})
-  document.addEventListener('visibilitychange',invalidate)
-  window.addEventListener('pagehide',e=>{if(!e.persisted)landscape.dispose()})
+  document.addEventListener('visibilitychange',syncMotion)
+  window.addEventListener('pagehide',e=>{stop();if(!e.persisted)landscape.dispose()})
   invalidate()
   return {paint,focus,reset,siteFocus,overview:()=>set(overview(size),260)}
 }

@@ -1,3 +1,4 @@
+import { holdings } from './world/castleSize.ts'
 import { roster } from './world/roster.ts'
 import type { SitePlan } from './world/settlement.ts'
 import { byId as sharedById, cells as practiceCells, creators as practiceCreators, HEIGHT as practiceHeight,
@@ -137,8 +138,7 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:nu
   const grid = mesh(territory)
   // Selected provinces render above their quieter neighbors.
   const order = (shared ? creators : practiceCreators).map((_,id)=>id).filter(id=>!major(id)).concat([opponent,attacker])
-  const totals=Array<number>(order.length).fill(0)
-  for (const id of Object.values(territory)) if (id!==undefined) totals[id]++
+  const {totals,sizes}=holdings(creators.map(c=>c.home),territory)
   tiles.innerHTML = `${defs()}
     ${expanded?`<image href="/frontier.webp" width="${WIDTH}" height="${HEIGHT}" preserveAspectRatio="none" clip-path="url(#land)" pointer-events="none"/>`: ''}
     ${order.map(id => province(territory, id, major(id), id === winner)).join('')}
@@ -172,7 +172,7 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:nu
     const clearance=onPhone.matches ? 2.14 : 2.3
     const shift=conflict ? Math.sign(x-conflict.x)*Math.max(0,clearance-Math.abs(x-conflict.x)/PITCH) : 0
     return `<button class="capital ${close?'front-line':''} ${shared?.selected===id?'selected':''} ${major(id) ? 'major' : 'minor'} ${near ? 'near' : ''}"
-      data-owner="${id}" data-castle="${c.home}" aria-label="${description}" title="${description}" style="--tone:${c.color};--offset:${shift};${position(x, y)}">
+      data-owner="${id}" data-castle="${c.home}" aria-label="${description}" title="${description}" style="--tone:${c.color};--extent:${shared?sizes[id]:1};--offset:${shift};${position(x, y)}">
       <span class="keep" style="background-position:${sprite(id)}"><i class="castle-pin ${canRaid ? 'eligible' : ''}">${icon(badge,16)}</i></span>
       <span class="banner">${avatar(id)}<span class="handle">${c.handle}</span>
         <span class="land-count">${icon('Hexagon', 14)}${n}</span>

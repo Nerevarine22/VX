@@ -1,11 +1,14 @@
 import { DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferGeometry,
   InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, ShaderMaterial, type Scene } from 'three'
 import type { Size, View } from './camera.ts'
+import type { detailLimits } from './detail.ts'
 import type { Design } from './model.ts'
+import { mast } from './castles.ts'
+import { animation, moves } from './motion.ts'
 import { designs } from './models.ts'
 import type { Prop, Site } from './scenery.ts'
 
-const material=new ShaderMaterial({
+const still=new ShaderMaterial({
   side:DoubleSide,
   vertexShader:`
     attribute vec4 offset, pigment;
@@ -22,15 +25,16 @@ const material=new ShaderMaterial({
 
 // One draw per visible kind, not per chunk or castle. Both resolutions read
 // the same compact list of transforms. No uploads on unchanged visibility.
-function batch(scene:Group,items:Site[],near:Design,far:Design) {
+function batch(scene:Group,items:Site[],near:Design,far:Design,material:ShaderMaterial) {
   const buffer=new InstancedInterleavedBuffer(new Float32Array(items.length*7),7)
   buffer.setUsage(DynamicDrawUsage)
-  function mesh({positions,colors,indices}:Design){
+  function mesh({positions,colors,indices,joint}:Design){
     const geo=new InstancedBufferGeometry()
     geo.setAttribute('position',new Float32BufferAttribute(positions,3))
     geo.setAttribute('pigment',new Float32BufferAttribute(colors,4))
     geo.setAttribute('offset',new InterleavedBufferAttribute(buffer,4,0))
     geo.setAttribute('dye',new InterleavedBufferAttribute(buffer,3,4))
+    if(joint)geo.setAttribute('joint',new Float32BufferAttribute(joint,1))
     geo.setIndex(indices)
     const m=new Mesh(geo,material)
     m.frustumCulled=false
@@ -42,46 +46,54 @@ function batch(scene:Group,items:Site[],near:Design,far:Design) {
   const fort=group==='round'||group==='square'
   const order=new Int32Array(items.length).fill(-1)
   const trees=group==='pine'||group==='oak'
+  const scales=fort||group==='flag'
   const bins=new Map<number,number[]>()
   items.forEach((p,i)=>{
     const key=Math.floor(p.x/6)+32*Math.floor(p.z/6)
     if(!bins.has(key))bins.set(key,[])
     bins.get(key)!.push(i)
   })
-  return (v:View,{w,h}:Size)=>{
-    // Wide screens can have every castle visible at 40+ pixels per hex.
-    if(!fort && v.scale<(trees?11:group==='bridge'?14:26)){
+  return (v:View,{w,h}:Size,detail:ReturnType<typeof detailLimits>)=>{
+    const min=group==='flag'?detail.castles:fort?0:trees?9:group==='bridge'?11:
+      group==='wheel'||group==='rotor'||group==='tower'?15:moves(group)?Math.max(26,detail.trees):18
+    if(v.scale<min){
       full.visible=false
       if(lite)lite.visible=false
-      return
+      return false
     }
-    const coarse=v.scale<Math.max(fort?36:31,Math.sqrt(w*h)*.041)
+    const coarse=v.scale<(fort?detail.castles:detail.trees)
     const m=coarse&&lite?lite:full
     const cos=Math.cos(v.yaw),sin=Math.sin(v.yaw),tilt=Math.cos(v.tilt)
-    const dx=w*.5/v.scale+(fort?1:.83),dz=h*.5/v.scale+(fort?2.53:1.93)
+    const dx=w*.5/v.scale+(group==='gull'?4.2:fort?1.27:.98)
+    const dz=h*.5/v.scale+(group==='gull'?7.9:fort?3.04:1.93)
     let count=0,changed=false
     const rx=Math.abs(cos)*dx+Math.abs(sin)*dz,rz=Math.abs(sin)*dx+Math.abs(cos)*dz
-    const step=trees && v.scale<25?4:1
+    const step=!trees||v.scale>=17?1:v.scale>=12?2:4
     for(let z=Math.max(0,Math.floor((v.z-rz)/6));z<=Math.min(12,(v.z+rz)/6);z++)
     for(let x=Math.max(0,Math.floor((v.x-rx)/6));x<=Math.min(17,(v.x+rx)/6);x++){
       const ids=bins.get(x+32*z)
       if(!ids)continue
       for(let j=0;j<ids.length;j+=step){
-      const i=ids[j],p=items[i],x=p.x-v.x,z=p.z-v.z
-      if(Math.abs(x*cos-z*sin)>dx||Math.abs((x*sin+z*cos)*tilt)>dz)continue
-      if(order[count]!==i){
-        changed=true
-        order[count]=i
-        const index=count*7
-        buffer.array[index]=p.x
-        buffer.array[index+1]=p.y
-        buffer.array[index+2]=p.z
-        buffer.array[index+3]=p.size
-        buffer.array[index+4]=(p.tint>>16)/255
-        buffer.array[index+5]=(p.tint>>8&255)/255
-        buffer.array[index+6]=(p.tint&255)/255
-      }
-      count++
+        const i=ids[j],p=items[i],x=p.x-v.x,z=p.z-v.z
+        if(Math.abs(x*cos-z*sin)>dx||Math.abs((x*sin+z*cos)*tilt)>dz)continue
+        if(moves(group)){
+          const radius=group==='gull'?4.13:group==='fish'?1:group==='stag'?.5:.62
+          if(Math.abs(x*cos-z*sin)>w*.5/v.scale+radius||
+            Math.abs((x*sin+z*cos)*tilt-(p.y-.235)*Math.sin(v.tilt))>h*.5/v.scale+radius)continue
+        }
+        if(order[count]!==i||scales&&buffer.array[count*7+3]!==Math.fround(p.size)){
+          changed=true
+          order[count]=i
+          const index=count*7
+          buffer.array[index]=p.x
+          buffer.array[index+1]=p.y
+          buffer.array[index+2]=p.z
+          buffer.array[index+3]=p.size
+          buffer.array[index+4]=(p.tint>>16)/255
+          buffer.array[index+5]=(p.tint>>8&255)/255
+          buffer.array[index+6]=(p.tint&255)/255
+        }
+        count++
       }
     }
     full.visible=m===full&&count>0
@@ -92,23 +104,56 @@ function batch(scene:Group,items:Site[],near:Design,far:Design) {
       buffer.addUpdateRange(0,count*7)
       buffer.needsUpdate=true
     }
+    return count>0
   }
 }
 
 let cached:ReturnType<typeof designs>|undefined
-export function props(scene:Scene,sites:Site[]){
+export function props(scene:Scene,sites:Site[],time:{value:number}){
   const design=cached??=designs()
-  const group=new Group()
-  scene.add(group)
+  const group=new Group(),moving=new Group()
+  scene.add(group,moving)
   const groups=new Map<Prop,Site[]>()
-  for(const p of sites){
+  function insert(p:Site){
     if(!groups.has(p.kind))groups.set(p.kind,[])
     groups.get(p.kind)!.push(p)
   }
-  const batches=Array.from(groups,([kind,items])=>batch(group,items,design(kind,false),design(kind,true)))
-  return {render:(v:View,size:Size)=>{for(const draw of batches)draw(v,size)},dispose:(final=false)=>{
-    scene.remove(group)
+  const castles:((size:number)=>void)[]=[]
+  for(const p of sites){
+    insert(p)
+    if(p.kind==='round'||p.kind==='square'){
+      const {mx,mz,yaw,peak}=mast(p.kind==='square')
+      const flag:Site={...p,kind:'flag'}
+      const dx=mx*Math.cos(yaw)+mz*Math.sin(yaw),dz=mz*Math.cos(yaw)-mx*Math.sin(yaw)
+      const resize=(size:number)=>{
+        if(p.size===size&&flag.y!==p.y)return
+        p.size=flag.size=size
+        flag.x=p.x+dx*size
+        flag.y=p.y+(peak+.223)*size
+        flag.z=p.z+dz*size
+      }
+      resize(p.size)
+      insert(flag)
+      castles.push(resize)
+    }else if(p.kind==='wheel'){
+      insert({...p,kind:'rotor',x:p.x+.324*Math.sin(.22),y:p.y+.628,z:p.z+.324*Math.cos(.22)})
+    }
+  }
+  const batches=Array.from(groups,([kind,items])=>{
+    const material=moves(kind)?animation(kind,time):still
+    const animated=material!==still
+    return {animated,draw:batch(animated?moving:group,items,design(kind,false),design(kind,true),material)}
+  })
+  return {moving,render:(v:View,size:Size,detail:ReturnType<typeof detailLimits>,sizes:number[])=>{
+    if(sizes.length===castles.length)castles.forEach((resize,i)=>resize(sizes[i]))
+    let active=false
+    for(const b of batches)if(b.draw(v,size,detail)&&b.animated)active=true
+    return active
+  },dispose:(final=false)=>{
+    group.removeFromParent()
+    moving.removeFromParent()
     for(const mesh of group.children)if(mesh instanceof Mesh)mesh.geometry.dispose()
-    if(final)material.dispose()
+    for(const mesh of moving.children)if(mesh instanceof Mesh){mesh.geometry.dispose();mesh.material.dispose()}
+    if(final)still.dispose()
   }}
 }
