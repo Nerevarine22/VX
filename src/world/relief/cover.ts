@@ -1,55 +1,59 @@
-import { roll } from '../atlas.ts'
-import { locations, patches, villages } from './land.ts'
+import { patches } from './land.ts'
+import type { Road, Site } from './scenery.ts'
 
-// The roads connect the closest capitals across each valley. A second
-// channel stores baked contact shadows, so neither needs a draw call.
+// RG atlas in world coordinates. Bake the afternoon shadows and cart tracks
+// just once per patch, including anything casting a shadow across a seam.
 export const coverSize=256
-const trails=locations.flatMap((p,i)=>locations.flatMap((q,j)=>{
-  const length=Math.hypot(p.x-q.x,p.z-q.z)
-  if(i>=j || length>5.38)return []
-  const bend=(roll(i,j)-.5)*.88
-  return [{p,q,length,bend}]
-}))
-
-export function cover(id:number,forest:number[],stones:number[]) {
+export function cover(id:number,sites:Site[],roads:Road[]) {
   const p=patches[id],n=coverSize
   const tex=new Uint8Array(n*n*2)
-  const stamp=(x:number,z:number,r:number,opacity:number,channel=0)=>{
+  function stamp(x:number,z:number,r:number,opacity:number,channel=0,hardness=1,aspect=1){
     const cx=(x-p.x+4)*n/8-.5,cy=(z-p.z+4)*n/8-.5,size=r*n/8
-    const endX=Math.min(n-1,cx+size), endY=Math.min(n-1,cy+size)
-    for(let j=Math.max(0,Math.floor(cy-size));j<=endY;j++)
+    const endX=Math.min(n-1,cx+size),endY=Math.min(n-1,cy+size*aspect)
+    const sx=1/(size*size),sy=sx/(aspect*aspect)
+    for(let j=Math.max(0,Math.floor(cy-size*aspect));j<=endY;j++){
+      const row=1-(j-cy)**2*sy
       for(let i=Math.max(0,Math.floor(cx-size));i<=endX;i++){
-        const d=1-((i-cx)**2+(j-cy)**2)/(size*size)
+        const d=row-(i-cx)**2*sx
         const k=(j*n+i)*2+channel
-        if(d>0)tex[k]=Math.max(tex[k],Math.min(240,d*opacity))
+        if(d>0)tex[k]=Math.max(tex[k],opacity*Math.min(1,d*hardness))
       }
-  }
-  for(const objects of [forest,stones])for(let i=0;i<objects.length;i+=6){
-    const x=objects[i],z=objects[i+2],size=objects[i+3]
-    stamp(x,z,size*.58,153)
-    stamp(x+size*.28,z+size*.19,size*.49,178)
-    stamp(x+size*.53,z+size*.36,size*.36,128)
-  }
-  for(const {x,z} of locations){
-    if(Math.abs(x-p.x)>5 || Math.abs(z-p.z)>5)continue
-    stamp(x,z,.69,306)
-    stamp(x+.21,z+.2,.77,255)
-    stamp(x+.47,z+.34,.55,177)
-  }
-  for(const {x,z,size} of villages){
-    if(Math.abs(x-p.x)>4 || Math.abs(z-p.z)>4)continue
-    stamp(x+.05*size,z+.035*size,.155*size,213)
-    stamp(x+.21*size,z+.103*size,.121*size,189)
-    stamp(x-.075*size,z+.18*size,.104*size,182)
-  }
-  for(const {p:a,q:b,length,bend} of trails){
-    if(Math.abs((a.x+b.x)*.5-p.x)>7 || Math.abs((a.z+b.z)*.5-p.z)>7)continue
-    const dx=b.x-a.x,dz=b.z-a.z
-    for(let i=0;i<length*48;i++){
-      const t=i/(length*48)
-      const offset=(bend*Math.sin(t*6.28)+.095*Math.sin(t*15.71))/length
-      stamp(a.x+t*dx+dz*offset,a.z+t*dz-dx*offset,.05,310,1)
     }
+  }
+  for(const {x,z,kind,size:s} of sites){
+    if(Math.abs(x-p.x)>5.9 || Math.abs(z-p.z)>5.4)continue
+    const cast=(h:number,r:number,opacity=205)=>stamp(x+h*s*.84,z-h*s*.39,r*s,opacity,0,3.6,.92)
+    switch(kind){
+      case 'round':case 'square':
+        stamp(x,z,1.03,247,0,1.38,.93)
+        cast(.46,.746)
+        cast(.84,.56)
+        cast(1.15,.356)
+        cast(1.39,.196)
+        break
+      case 'pine':case 'oak':{
+        const wide=kind==='oak'
+        stamp(x,z,.49*s,157)
+        cast(.16,.283)
+        cast(.36,wide?.34:.278)
+        cast(.58,wide?.32:.208)
+        cast(.776,wide?.22:.131)
+        if(!wide)cast(.92,.069)
+        break
+      }
+      case 'fence':stamp(x+.061,z-.038,.394*s,132,0,1,.36);break
+      case 'bridge':stamp(x+.091,z-.095,.649,158,0,2,.41);break
+      case 'sail':stamp(x+.03,z,.31,113,0,2,.46);break
+      case 'wheel':case 'tower':cast(.53,.174);cast(.72,.12);cast(.339,.204)
+        stamp(x,z,.359,231);break
+      case 'stone':cast(.107,.171,93);break
+      case 'houses':stamp(x+.088,z-.049,.378*s,184,0,1.55,.87);break
+    }
+  }
+  for(const {x,z,dx,dz} of roads){
+    if(Math.abs(x-p.x)>4.2 || Math.abs(z-p.z)>4.2)continue
+    stamp(x,z,.138,149,1,1.46)
+    for(const d of [-.052,.052])stamp(x+dz*d,z-dx*d,.046,249,1,1.32)
   }
   return tex
 }

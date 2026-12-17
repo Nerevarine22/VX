@@ -16,9 +16,12 @@ Use **Review raid** then **Start raid**. Play with a keyboard and mouse or the e
 
 - Drag with the left mouse button or one finger to move. Scroll or pinch to zoom at the pointer or midpoint. Right-drag horizontally to rotate and vertically to tilt. Q and E turn by 45°. Two fingers can twist the map while pinching.
 - The cube changes the tilt. The compass restores north while keeping your position. The crosshair resets the view. **World** toggles the overview.
+- Tap the layers button to explore Frontier without territory colors, borders, labels or raid markers. Tap it again to restore them. Amber outlines mark the target tiles and teal outlines mark the tiles at risk.
 - The shared map uses local Three.js modules with WebGL 2. Browsers without WebGL 2 use the flat SVG map and keep the same world and controls for selecting castles. Practice retains its own SVG board and local saves.
 
-The [renderer](src/world/relief) uses the existing hex IDs, neighbors and capital positions. A browser worker generates 6×5 patches in order of distance from the camera. Visible patches reuse tree and stone geometry, and a distant view uses simpler models. The terrain stores roads and soft shadows. A small texture carries ownership, highlights and edge flags, so a transfer can change borders without rebuilding geometry. Frames are requested on input, updates or animations. The drawing buffer is capped at 3.45 million pixels and 2× density. Several late camera frames temporarily reduce the rendering viewport. HTML labels keep their display resolution.
+The [renderer](src/world/relief) uses the existing hex IDs, neighbors and capital positions. A browser worker places scenery deterministically and builds 6×5 patches nearest the camera first. It bakes the roads and shadows into each patch. The renderer draws visible copies of each model together and switches to simpler castles and trees in the overview. A small texture stores ownership and raid status so a border can move without rebuilding the terrain.
+
+The map draws on input, updates and animations. The drawing buffer is capped at 3.45 million pixels and 2× density. While the camera moves, large views render at a lower resolution. Small views keep their resolution unless the renderer falls behind. The terrain returns to full detail at rest and the HTML labels stay sharp during gestures.
 
 ## Development
 

@@ -40,6 +40,21 @@ async function checkStakes(page) {
   assert.equal(await page.locator('.claim').count(),6)
 }
 
+async function checkLayers(page,touch) {
+  const layers=page.locator('[data-camera=grid]')
+  const toggle=()=>touch?layers.tap():layers.click()
+  const canvas=page.locator('.relief canvas')
+  const before=await canvas.evaluate(el=>[el.width,el.height])
+  await toggle()
+  assert.equal(await layers.getAttribute('aria-pressed'),'false')
+  assert.equal(await page.locator('.claim:visible').count(),0)
+  assert.equal(await page.locator('.capital .banner:visible').count(),0)
+  await toggle()
+  assert.equal(await layers.getAttribute('aria-pressed'),'true')
+  await checkStakes(page)
+  assert.deepEqual(await canvas.evaluate(el=>[el.width,el.height]),before)
+}
+
 async function checkCamera(page,touch) {
   const board=await page.locator('#board').boundingBox()
   const cx=board.width*.5,cy=board.y+board.height*.52
@@ -76,6 +91,7 @@ async function checkCamera(page,touch) {
   assert.ok(await distance()>before*1.23,'zoom did not change')
   assert.equal(await page.innerText('.realm-id strong'),label,'accidental selection')
   await shot(page,touch?'twist':'orbit')
+  assert.equal(await page.locator('.relief canvas').evaluate(el=>el.style.scale),'','scale should return to native sharpness')
   await page.click('[data-camera=north]')
   await page.waitForTimeout(340)
   assert.ok(Math.abs(await rotation())<.001)
@@ -108,6 +124,7 @@ try {
   const desktop=await open(0), phone=await open(1)
   for(const [page,name] of [[desktop,'desktop'],[phone,'phone']]) {
     await checkStakes(page)
+    await checkLayers(page,name==='phone')
     await checkCamera(page,name==='phone')
     await checkStakes(page)
     await shot(page,name)
@@ -164,11 +181,14 @@ try {
   assert.equal(await fallback.locator('#board').getAttribute('data-renderer'),'svg')
   assert.equal(await fallback.locator('.cell').count(),1260)
   await fallback.click('[data-seat="0"]')
+  // A click during the async session handshake is deliberately ignored.
+  await fallback.waitForSelector('.world-user')
+  await fallback.waitForSelector('#arena:not([aria-busy])')
   await fallback.click('[data-castle="D2"]')
   assert.ok((await fallback.innerText('#arena')).includes(realms[2].handle))
   await fallback.close()
   assert.deepEqual(errors,[])
-  console.log('PASS orbit, pinch, twist, rotated picks, SVG fallback, 48 castles, 1260 cells, every eligible border, mobile NPC raid, resume, loss, live update and shield')
+  console.log('PASS layers, sharpness restoration, orbit, pinch, twist, rotated picks, SVG fallback, 48 castles, 1260 cells, every eligible border, mobile NPC raid, resume, loss, live update and shield')
 } finally {
   await browser.close()
   await env.close()

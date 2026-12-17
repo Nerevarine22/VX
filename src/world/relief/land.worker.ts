@@ -1,31 +1,34 @@
 import { cover } from './cover.ts'
-import { columns, rows, roll } from '../atlas.ts'
+import { columns, rows } from '../atlas.ts'
 import { height, moisture, distanceToKeep, autumn, clamp, smooth, patches, north, rowStep,
-  patchRows, patchWidth, noise, type TerrainData } from './land.ts'
+  patchRows, patchWidth, type TerrainData } from './land.ts'
+import { scenery } from './scenery.ts'
+
+const {sites,paths}=scenery()
+self.postMessage({sites})
 
 type RGB = [number,number,number]
 const blend=(a:RGB,b:RGB,t:number):RGB=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]
 function paint(x:number,z:number,h:number) {
-  if(h<0) {
-    const sea=blend([21,56,72],[36,132,149],smooth(-.42,-.015,h))
-    return blend(sea,[150,202,189],smooth(-.075,.015,h)*.78)
+  if(h<=0){
+    const deep=blend([26,60,72],[49,114,127],smooth(-.68,-.26,h))
+    return blend(deep,[103,174,165],smooth(-.196,0,h))
   }
-  const wet=moisture(x,z)
-  const field=blend([161,159,96],[61,104,75],clamp(.38+wet))
-  let c=blend(field,blend([181,115,69],[145,140,84],wet+.4),clamp(autumn(x,z)*.8))
-  c=blend([216,191,136],c,smooth(.016,.143,h))
-  c=blend(c,[116,122,120],smooth(.29,.56,h))
-  c=blend(c,[230,239,233],smooth(.52,.9,h-.09*wet))
-  const grove=smooth(.03,.51,wet)*smooth(.06,.18,h)*(1-smooth(.23,.46,h))
-  const base=distanceToKeep(x,z)
-  const shade=(1-.28*grove)*(1-.34*(1-smooth(.46,.86,base)))
-  return c.map(v=>v*shade) as RGB
+  const wet=moisture(x,z),warm=autumn(x,z)
+  const meadow=blend([211,192,111],[86,139,82],clamp(.45+wet*1.184))
+  const fall=blend([201,153,91],[125,142,79],clamp(.5+wet))
+  let c=blend(meadow,fall,clamp(warm*.97))
+  const d=distanceToKeep(x,z)
+  c=blend([185,164,112],c,smooth(.72,.91,d))
+  c=blend([221,193,139],c,smooth(.039,.173,h))
+  const bare=smooth(.38,.79,h+wet*.068)
+  c=blend(c,blend([164,147,117],[120,128,123],clamp(.4+wet)),bare)
+  return blend(c,[232,235,222],smooth(.96,1.37,h-.105*wet))
 }
 
 function build(id:number):TerrainData {
   const patch=patches[id]
   const positions:number[]=[],colors:number[]=[],sides:number[]=[],triangles:number[]=[]
-  const forest:number[]=[],stones:number[]=[]
   const n=5
   // Each wedge carries its own edge distance. The shader draws a continuous
   // grid and border at screen-pixel widths regardless of camera scale.
@@ -62,28 +65,13 @@ function build(id:number):TerrainData {
         if(k<r)triangles.push(t,t+1,t+r+2)
       }
     }
-    const seed=(row+5)*64+col+4
-    const samples=18
-    for(let i=0;i<samples;i++){
-      const x=cx+roll(seed,i*4)-.5,z=cz+(roll(seed,i*4+1)-.5)*rowStep
-      const h=height(x,z)
-      const d=distanceToKeep(x,z)
-      if(h<.04||d<.64)continue
-      const wet=moisture(x,z), variation=roll(seed,i*4+2), scale=roll(seed,i*4+3)
-      if(h<.39 && h>.095 && wet>.085 && (wet+.12)*1.5>variation) {
-        const burn=clamp(autumn(x,z)+noise(x*1.7,z*1.7)*.46+variation*.12)
-        forest.push(x,h-.011,z,.128+scale*.2,variation,burn)
-      } else if(((h>.33 && h<.69 && variation<.22) || h<.105 || variation<.021) && scale>.36) {
-        stones.push(x,h-.026,z,(h>.33?.185:.117)*scale,variation,clamp((h-.3)*2))
-      }
-    }
   }
-  return {id,cover:cover(id,forest,stones),positions:new Float32Array(positions),colors:new Uint8Array(colors),sides:new Float32Array(sides),
-    triangles:new Uint16Array(triangles),forest:new Float32Array(forest),stones:new Float32Array(stones)}
+  return {id,cover:cover(id,sites,paths),positions:new Float32Array(positions),colors:new Uint8Array(colors),sides:new Float32Array(sides),
+    triangles:new Uint16Array(triangles)}
 }
 
 self.onmessage=({data:id}:MessageEvent<number>)=>{
   const patch=build(id)
   self.postMessage(patch,{transfer:[patch.cover.buffer,patch.positions.buffer,patch.colors.buffer,patch.sides.buffer,
-    patch.triangles.buffer,patch.forest.buffer,patch.stones.buffer]})
+    patch.triangles.buffer]})
 }

@@ -1,0 +1,165 @@
+import { roll } from '../atlas.ts'
+import { realms } from '../../map.ts'
+import { autumn, clamp, eastFork, ford, ground, height, locations, moisture, noise,
+  distanceToKeep, patches, patchWidth, patchRows, plinth, rowStep } from './land.ts'
+
+export type Prop = 'pine'|'oak'|'stone'|'houses'|'fence'|'wheel'|'tower'|'bridge'|'round'|'square'|'sail'
+export type Site = {kind:Prop;x:number;y:number;z:number;size:number;tint:number}
+export type Road = {x:number;z:number;dx:number;dz:number}
+const start=locations[0].z
+const spans=[1.79,start+.045,8.92].map(z=>({x:ford(z),z})).concat(
+  [2.85,6.64,14.31,17.67,22.74].map(z=>({x:eastFork(z),z})))
+
+const dyes=[0x2d6061,0xa74d31,0x48638b,0x695589,0x617444,0x974757]
+function livery(id:number){
+  if(dyes[id])return dyes[id]
+  const color=parseInt(realms[id].fill.slice(1),16)
+  const band=(k:number)=>Math.round((color>>k&255)*.72+17)<<k
+  return band(16)|band(8)|band(0)
+}
+
+// Sample the thoroughfares once. A signed normal places two cart tracks on
+// each road, and the same samples keep trees out of the middle of a road.
+function roads(){
+  const path:Road[]=[]
+  // Join each pier to a castle on the corresponding bank. The first
+  // crossing has a hand-shaped approach aligned with the gatehouse stairs.
+  for(const span of spans)for(const side of [-1,1]){
+    if(span.z===start+.045)continue
+    const distance=(p:{x:number;z:number})=>Math.hypot(p.x-span.x,p.z-span.z)
+    const end=locations.filter(p=>(p.x-span.x)*side>1).sort((a,b)=>distance(a)-distance(b))[0]
+    const x=span.x+side*.452,dx=end.x-x,dz=end.z-span.z,length=Math.hypot(dx,dz)
+    for(let k=0;k<length*42;k++){
+      const t=k/(length*42)
+      path.push({x:x+dx*t,z:span.z+dz*t*t*(3-2*t),dx:dx/length,dz:dz/length})
+    }
+  }
+  for(const [i,p] of locations.entries())for(const [j,q] of locations.entries()){
+    if(i>=j)continue
+    const dx=q.x-p.x,dz=q.z-p.z,length=Math.hypot(dx,dz)
+    if(length>5.38 || (i!==0 && length>4.71 && roll(i,j)<.33))continue
+    const bend=(roll(i,j)-.5)*.83
+    const begin=path.length
+    for(let k=0;k<=length*42;k++){
+      const t=k/(length*42),x=p.x+dx*t,z=p.z+dz*t
+      if(i===0 && j===1){
+        const u=clamp((Math.abs(x-7.5)-.44)/1.69)
+        path.push({x,z:z+.045+.716*u*u*(3-2*u)+.049*Math.sin(6.28*u),dx:1,dz:0})
+      }else{
+        const curve=(bend*Math.sin(t*6.28)+.064*Math.sin(t*15.71))/length
+        const u=x+dz*curve,v=z-dx*curve
+        // Avoid parallel roads that would end in open water or a cliff.
+        if(k%6===0){
+          const y=height(u,v)
+          if(y<.057||y>.682){path.length=begin;break}
+        }
+        path.push({x:u,z:v,dx:dx/length,dz:dz/length})
+      }
+    }
+  }
+  return path
+}
+
+// All placement is deterministic and runs in the terrain worker. The bins
+// also contain neighboring obstacles, so forests cross chunk seams cleanly.
+export function scenery(){
+  const paths=roads(),sites:Site[]=[]
+  const bins=new Map<number,{x:number;z:number;r:number}[]>()
+  const bin=(x:number,z:number)=>Math.floor(x)+64*Math.floor(z)
+  function reserve(x:number,z:number,r:number){
+    const key=bin(x,z)
+    let list=bins.get(key)
+    if(!list){list=[];bins.set(key,list)}
+    list.push({x,z,r})
+  }
+  function clear(x:number,z:number,r:number){
+    const key=bin(x,z)
+    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
+      const list=bins.get(key+64*a+b)
+      if(list)for(const p of list)if((x-p.x)**2+(z-p.z)**2<(p.r+r)**2)return false
+    }
+    return true
+  }
+  function place(kind:Prop,x:number,z:number,size=1,tint=0xffffff,y=ground(x,z),radius=.29*size) {
+    sites.push({kind,x,y,z,size,tint})
+    reserve(x,z,radius)
+  }
+  locations.forEach(({x,z},id)=>place(id%2?'square':'round',x,z,id<2?.98:.864,livery(id),plinth,.71))
+  for(const {x,z} of spans){
+    if(distanceToKeep(x,z)<1.34)continue
+    const y=Math.max(.128,(ground(x-.54,z)+ground(x+.54,z))*.5)
+    place('bridge',x,z,1,0xffffff,y,.61)
+  }
+  for(let i=0;i<paths.length;i+=5)reserve(paths[i].x,paths[i].z,.119)
+  // Landmark sites: coastal signal beacons, windmills and little groups of
+  // cottages on flatter ground. These are scenery, never new capitals.
+  function suitable(x:number,z:number,r:number){
+    if(distanceToKeep(x,z)<1.15 || !clear(x,z,r))return false
+    const y=height(x,z)
+    return y>.17 && y<.46 && Math.abs(height(x+.2,z)-y)<.066 && Math.abs(height(x,z-.18)-y)<.078
+  }
+  for(const [x,z] of [[3.24,7.02],[12.04,4.06],[23.27,8.83],[29.25,12.41],[36.96,21.29],[11.39,21.86],[19.62,16.57]]){
+    for(let j=0;j<18;j++){
+      const a=x+.53*Math.cos(j*2.4),b=z+.53*Math.sin(j*2.4)
+      if(!suitable(a,b,.44))continue
+      place('wheel',a,b)
+      break
+    }
+  }
+  for(const [x,z] of [[2.04,2.77],[3.23,13.75],[41.96,11.8],[41.39,21.85],[13.42,25.12],[27.54,10.58]]){
+    for(let j=0;j<20;j++){
+      const a=x+.058*j*Math.cos(j*2.4),b=z+.058*j*Math.sin(j*2.4)
+      const y=height(a,b)
+      if(y<.11||!clear(a,b,.38)||distanceToKeep(a,b)<1.51)continue
+      place('tower',a,b)
+      break
+    }
+  }
+  for(let i=0;i<locations.length;i++){
+    const c=locations[i]
+    for(let j=0;j<9;j++){
+      const a=roll(i,322+j)*Math.PI*2,x=c.x+1.51*Math.cos(a),z=c.z+1.38*Math.sin(a)
+      if(i<2 && Math.abs(x-7.5)<2.65 || !suitable(x,z,.39))continue
+      place('houses',x,z,.86+.29*roll(i,334))
+      break
+    }
+  }
+  for(let i=0;i<220;i++){
+    const x=1+roll(i,488)*41,z=1+roll(i,489)*24
+    if(suitable(x,z,.405)&&height(x,z)<.29)place('fence',x,z,.82+.28*roll(i,490))
+  }
+  for(const p of patches)for(let j=0;j<141;j++){
+    const k=p.id*160+j
+    const x=p.x+patchWidth*(roll(k,114)-.5),z=p.z+patchRows*rowStep*(roll(k,115)-.5)
+    const y=height(x,z),d=distanceToKeep(x,z),v=roll(k,116),s=roll(k,117)
+    if(d<1.08 || y<.05)continue
+    // A clear sightline between the first two gatehouses.
+    if(Math.abs(z-start)<1.87 && Math.abs(x-7.5)<1.37)continue
+    const wet=moisture(x,z)
+    if(y>.146 && y<.673 && wet+.352>v*.831){
+      const size=.49+s*.48
+      if(!clear(x,z,.323*size))continue
+      const autumnal=autumn(x,z)+noise(x*.88,z*.88)*.43
+      const oak=y<.43 && roll(k,121)<.38+.45*autumnal
+      const hue=oak?(autumnal+roll(k,125)*.72>.734
+        ?[0xb76734,0xc1843d,0xae6332,0xb98545]
+        :[0x728247,0x7b8c48,0x69804b,0x87954e])
+        :[0x396046,0x416e50,0x3a6252,0x43684d]
+      place(oak?'oak':'pine',x,z,size,hue[k%4],y-.034)
+    }else if(y<.9 && (v<.103 || y>.46 || y<.123)&&clear(x,z,.131)){
+      place('stone',x,z,(y>.46?.45:.255)+s*(y>.46?.547:.344),0xffffff,y-.043)
+    }
+  }
+  // A broken strand of cobbles at the two riverbanks.
+  for(let i=0;i<294;i++){
+    const z=.68+roll(i,711)*24.71
+    const x=(z<10 && i%3!==0?ford(z):eastFork(z))+(i%2?1:-1)*(.262+roll(i,712)*.13)
+    const y=height(x,z)
+    if(y>-.073 && y<.099 && clear(x,z,.061))
+      place('stone',x,z,.162+roll(i,713)*.188,0xffffff,Math.max(0,y)-.017)
+  }
+  for(const [x,z] of [[.98,6.86],[.49,18.56],[22.6,25.54],[42.72,20.14],[26,10.64],[7.09,21.27]]){
+    if(height(x,z)<-.23)place('sail',x,z,.87,0xffffff,0)
+  }
+  return {sites,paths}
+}

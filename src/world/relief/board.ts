@@ -43,7 +43,7 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
   region('#tiles').remove()
   region('.terrain').replaceWith(canvas)
   world.classList.add('relief','raiding')
-  let view=home(size,onPhone.matches),target=view,from=view,frame=0,started=0,duration=0
+  let view=home(size,onPhone.matches),target=view,from=view,frame=0,started=-Infinity,duration=0
   let territory:Territory={},marks=new Map<string,RaidMark>()
   let captured=-Infinity,lastHover=-1,inspectorTimer=0,lost=false
   let requestedAt=0,slow=0,preview=false,restore=0
@@ -60,26 +60,31 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
     if(lost)return
     // Count time spent waiting for a requested frame, never idle time between
     // wheel ticks. Restore full resolution once the camera comes to rest.
-    if(time-started<110||duration){
+    const moving=time-started<(duration||94)
+    if(moving){
       slow=Math.max(0,slow+(performance.now()-requestedAt>23?1:-1))
       if(slow>=4)preview=true
-      if(preview){
-        clearTimeout(restore)
-        restore=window.setTimeout(()=>{slow=0; preview=false; invalidate()},155)
-      }
-    }else slow=0
+      clearTimeout(restore)
+      if(!duration)restore=window.setTimeout(invalidate,126)
+    }else{
+      slow=0
+      preview=false
+    }
     if(duration) {
       const k=Math.min(1,Math.max(0,(time-started)/duration))
       view=blend(from,target,1-(1-k)**3)
       if(k>=1){duration=0;view=target}
     }
     const elapsed=(time-captured)/1000
-    landscape.render(view,size,Math.min(elapsed,5),preview)
+    // On small viewports an extra compositing layer costs more than the
+    // pixels it saves. Only downsample them if frame pacing actually drops.
+    const motionScale=preview?.66:canvas.width*canvas.height>1_300_000?.824:1
+    landscape.render(view,size,Math.min(elapsed,5),moving?motionScale:1)
     names.position(view,size)
     const far=view.scale<=fit(size,view.tilt,view.yaw)+.02
-    region('[data-camera=all]').setAttribute('aria-pressed',String(far))
-    region('[data-camera=out]').toggleAttribute('disabled',far)
-    region('[data-camera=in]').toggleAttribute('disabled',view.scale>=bound({...view,scale:1e4},size).scale-.01)
+    if(all.getAttribute('aria-pressed')!==String(far))all.setAttribute('aria-pressed',String(far))
+    zoomOut.toggleAttribute('disabled',far)
+    zoomIn.toggleAttribute('disabled',view.scale>=bound({...view,scale:1e4},size).scale-.01)
     if(duration||elapsed<1.85)invalidate()
   }
   function set(next:View,ms=0){
@@ -174,6 +179,7 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
       select(territory[cell.id]!)
     },
   })
+  const all=region('[data-camera=all]'),zoomIn=region('[data-camera=in]'),zoomOut=region('[data-camera=out]')
   new ResizeObserver(()=>{
     const w=board.clientWidth,h=board.clientHeight
     if(!w||!h||w===size.w&&h===size.h)return

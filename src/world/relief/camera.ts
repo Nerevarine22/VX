@@ -13,8 +13,8 @@ export function fit({w,h}:Size,tilt=flatTilt,yaw=0) {
 
 export function home(size:Size,phone:boolean):View{
   const {w,h}=size
-  const scale=phone ? Math.min(w/8.48,Math.max(35,h/7.65),66) : clamp(Math.min(w/13.7,h/9.1),49,115)
-  return {x:(locations[0].x+locations[1].x)/2,z:locations[0].z,scale,yaw:0,tilt:phone?.53:.675}
+  const scale=phone ? Math.min(w/8.14,Math.max(35,h/6.67),70) : clamp(Math.min(w/11.72,h/7.93),49,148)
+  return {x:(locations[0].x+locations[1].x)/2,z:locations[0].z,scale,yaw:0,tilt:phone?.602:.75}
 }
 export const overview=(size:Size):View=>({x:width/2,z:depth/2,scale:fit(size),yaw:0,tilt:flatTilt})
 

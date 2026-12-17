@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fit, home, overview, projection, gesture, shortest, blend } from '../src/world/relief/camera.ts'
-import { depth, width, plinth, height, patches, locations, patchRows, patchWidth } from '../src/world/relief/land.ts'
+import { scenery } from '../src/world/relief/scenery.ts'
+import { designs } from '../src/world/relief/models.ts'
+import { ford, eastFork, depth, width, plinth, height, patches, locations, patchRows, patchWidth } from '../src/world/relief/land.ts'
 import { worldCells, realms } from '../src/map.ts'
 
 const near=(u,v)=>assert.ok(Math.abs(u-v)<1e-7,`${u} != ${v}`)
@@ -42,5 +44,50 @@ test('overview fits every castle and north reset takes the shorter turn',()=>{
     }
     const midway=blend({...v,yaw:3.1},{...v,yaw:-3.1},.5)
     near(midway.yaw,Math.PI)
+  }
+})
+
+test('Frontier keeps every capital, navigable waterways and ocean outside the world',()=>{
+  const {sites,paths}=scenery()
+  const keeps=sites.filter(p=>p.kind==='square'||p.kind==='round')
+  assert.deepEqual(keeps.map(({x,z})=>({x,z})),locations)
+  assert.deepEqual(sites,scenery().sites)
+  for(const keep of keeps) {
+    near(keep.y,plinth)
+    for(let i=0;i<12;i++){
+      const r=keep.size*.81
+      near(height(keep.x+r*Math.cos(i*Math.PI/6),keep.z+r*Math.sin(i*Math.PI/6)),plinth)
+    }
+  }
+  assert.ok(paths.length>0)
+  const spans=sites.filter(p=>p.kind==='bridge')
+  assert.ok(spans.some(s=>Math.abs(s.z-locations[0].z)<.1 && s.x>locations[0].x && s.x<locations[1].x))
+  for(const s of spans){
+    assert.ok(height(s.x,s.z)<0)
+    for(const side of [-1,1])assert.ok(height(s.x+side*.57,s.z)>0)
+  }
+  for(let z=0;z<depth;z+=.08){
+    assert.ok(height(eastFork(z),z)<0)
+    if(z<9.9)assert.ok(height(ford(z),z)<0)
+    assert.ok(height(-.4,z)<0 && height(width+1,z)<0)
+  }
+  for(let x=0;x<=width;x+=.1){
+    assert.ok(height(x,-1.2)<0 && height(x,depth+1.2)<0)
+  }
+})
+
+test('the overview uses lighter silhouettes and every instance has a valid mesh',()=>{
+  const design=designs()
+  const kinds=new Set(scenery().sites.map(p=>p.kind))
+  for(const kind of kinds){
+    const close=design(kind,false),far=design(kind,true)
+    if(['square','round','pine','oak'].includes(kind))assert.ok(far.indices.length<close.indices.length*.2)
+    for(const mesh of new Set([close,far])){
+      assert.equal(mesh.positions.length/3,mesh.colors.length/4)
+      assert.ok(mesh.positions.every(Number.isFinite))
+      assert.ok(mesh.colors.every(Number.isFinite))
+      assert.equal(mesh.indices.length%3,0)
+      assert.ok(mesh.indices.length && mesh.indices.every(i=>i>=0 && i<mesh.positions.length/3))
+    }
   }
 })

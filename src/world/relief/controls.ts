@@ -38,7 +38,7 @@ export function controls(world:HTMLElement,ui:Controls){
   const tools=region('#map-tools')
   const key=(name:string,label:string,glyph:Parameters<typeof icon>[0])=>
     `<button data-camera="${name}" aria-label="${label}" title="${label}">${icon(glyph,19)}</button>`
-  tools.innerHTML=key('grid','Toggle grid and labels','Layers')+
+  tools.innerHTML=key('grid','Toggle borders, grid and labels','Layers')+
     `<div>${key('left','Rotate left (Q)','RotateCcw')}${key('right','Rotate right (E)','RotateCw')}</div>`+
     key('tilt','Change camera tilt','Box')+
     `<div>${key('in','Zoom in','Plus')}${key('out','Zoom out','Minus')}</div>`+

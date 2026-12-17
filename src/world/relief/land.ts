@@ -27,32 +27,57 @@ export function noise(x:number,z:number) {
   return mix(mix(hash(i,j),hash(i+1,j),u),mix(hash(i,j+1),hash(i+1,j+1),u),v)
 }
 
-// Winding rivers, glacial ridges and the coastal shelf use absolute coordinates.
-// Neither the detail level nor the order in which patches arrive affects the seed.
-export const ford=(z:number)=>6.42+.37*Math.cos(z*1.54)+1.25*Math.exp(-((z-5.45)**2)/3.1)
+// The west ford passes between E6 and J6. The same curves drive the water,
+// the crossings and the tracks so their positions do not depend on patch order.
+const sq=(x:number)=>x*x
+const bell=(x:number)=>Math.exp(-sq(x))
+export function ford(z:number) {
+  const t=z-locations[0].z
+  const meander=7.5+.65*Math.sin(t*1.25)-.21*Math.sin(t*2.46)
+  const bypass=6.11+.29*Math.sin(z*1.69)+.14*Math.sin(z*2.89)
+  return mix(meander,bypass,t<0?smooth(1.42,2.88,-t):smooth(.91,3.07,t))
+}
+export const inlet=(x:number)=>10.26+.37*Math.sin(x*1.08)+.08*Math.sin(x*2.63)
+export const eastFork=(z:number)=>27.13+.47*Math.sin(z*.82)+.21*Math.cos(z*1.49)+1.41*bell((z-2)/2.21)+.54*bell((z-13)/1.74)-1.16*bell((z-9.56)/1.55)
+const tarn=(x:number,z:number,cx:number,cz:number,a:number,b:number)=>
+  (Math.sqrt(sq((x-cx)/a)+sq((z-cz)/b))-1)*Math.min(a,b)
 function river(x:number,z:number) {
-  const fork=ford(z)
-  const branch=10.12+.32*Math.sin(x*1.08)+.08*Math.sin(x*2.63)
-  const west=Math.hypot(x-fork,Math.max(0,z-branch))
-  const delta=Math.hypot(Math.max(0,x-fork),z-branch)
-  const east=Math.abs(x-26.4-.66*Math.sin(z*.72)-.34*Math.cos(z*1.44))
-  return Math.min(west,delta,east)
+  const fork=ford(z),branch=inlet(x)
+  const delta=Math.min(Math.sqrt(sq(x-fork)+sq(Math.max(0,z-branch))),
+    Math.sqrt(sq(Math.max(0,x-fork))+sq(z-branch)))
+  const west=delta-.319-.041*Math.cos(3.1*z)-.04*Math.sin(1.6*z)
+  const east=Math.abs(x-eastFork(z))-.277-.079*Math.sin(1.3*z)
+  // Glacial lake, a chain of tarns and a rocky island in the eastern basin.
+  const lake=Math.max(tarn(x,z,27.22,10.45,2.15,1.2),-tarn(x,z,27.54,10.58,.43,.29))
+  const tarns=Math.min(tarn(x,z,13.1,18.9,1.23,.69),tarn(x,z,34.9,3.68,1.3,.65),
+    tarn(x,z,6.97,21.21,1.17,1.65),tarn(x,z,37.2,16.55,1.68,.76))
+  return Math.min(west,east,lake,tarns)+noise(x*2,z*2)*.061+noise(x*5,z*5)*.032
 }
 function shore(x:number,z:number) {
-  return Math.min(x-1.28, width-x+.29, z+1.57,depth+.66-z)
-    +noise(x*.68,z*.68)*.44+noise(x*2.14,z*2.14)*.18
+  // Cut bays into the neutral margins, leaving every keep on solid ground.
+  const northEdge=.45+.51*Math.sin(.51*x)+1.37*bell((x-13.9)/1.4)
+  const southEdge=depth-.26+.43*Math.cos(.98*x)-2.21*bell((x-22.6)/1.58)
+  const west=1.4+.44*Math.sin(.59*z)+1.32*bell((z-13.3)/2.3)
+  const east=width-.36-.54*Math.cos(z*.83)-1.86*bell((z-20.1)/2.16)
+  return Math.min(x-west,east-x,z-northEdge,southEdge-z)
+    +noise(x*.93,z*.93)*.53+noise(x*2.64,z*2.64)*.18
 }
 
 const ridge=(t:number)=>Math.max(0,1-t*t)
 function range(x:number,z:number) {
-  const n=noise(x*1.2,z*1.2)
-  const polar=ridge((z-.05-.32*Math.sin(x*1.78))/1.26)*(.84+.36*noise(x*.62,0))
-  const spine=ridge((x-17.9-1.24*Math.sin(z*.8)-.42*n)/2.3)
-  const coast=ridge((x-2.8-.3*n)/1.55)*ridge((z-4.15)/1.5)
-  const south=ridge((z-11.54-.71*Math.sin(x*.78)-.37*n)/1.68)
-  const high=ridge((z-18-.89*Math.sin(x*.83)-.3*n)/2.2)
-  const r=Math.max(polar,coast*1.19,south*.9,high*.89,spine*1.02)
-  return r*r*Math.max(.08,.82+.45*n+.26*noise(x*3.84,z*3.84))
+  const n=noise(x*.94,z*.94)
+  const north=ridge((z-1.02-.54*Math.cos(x*.81)-.32*n)/1.54)*(.69+.6*noise(x*.43,0))
+  const spine=ridge((x-17.62-1.56*Math.sin(z*.69)-.55*n)/2.31)
+  const coast=ridge((x-2.39-.39*n)/1.51)*ridge((z-4.35)/2.73)
+  const divide=ridge((z-11.42-1.14*Math.sin(x*.53)-.46*n)/1.94)
+  const highlands=ridge((z-19.29-1.38*Math.sin(x*.59)-.52*n)/2.14)
+  const bluff=ridge((x-33.04-1.18*Math.sin(z*.81)-.42*n)/1.67)
+  // Low saddles, exposed cliffs and separated snowy peaks instead of a wall.
+  const peaks=Math.max(north,coast*1.14,spine*(1+.3*Math.sin(z*1.4)),
+    divide*(.8+.42*Math.sin(x*.91)),highlands*(.98+.38*Math.cos(x*.89)),
+    bluff*(.64+.51*Math.cos(z*.95)))
+  const strata=.99+.29*n+.21*noise(x*2.14,z*2.14)+.087*noise(x*5.17,z*5.17)
+  return Math.min(1.72,peaks*peaks*strata)
 }
 
 // Flatten a small terrace under every keep, with a gradual slope at its foot.
@@ -64,31 +89,26 @@ export function distanceToKeep(x:number,z:number){
   for(const c of castles[i+j*columns/patchWidth]) d=Math.min(d,(c.x-x)**2+(c.z-z)**2)
   return Math.sqrt(d)
 }
-export const plinth=.245
+export const plinth=.235
 export function height(x:number,z:number) {
   const d=distanceToKeep(x,z)
-  if(d<.55)return plinth
-  const bank=river(x,z)+.035*noise(x*4,z*4)
-  const land=shore(x,z)
-  const h=.189+.071*noise(x*.84,z*.84)+.029*noise(x*2.63,z*2.63)+range(x,z)*smooth(.08,.68,bank)
-  const ground=h*smooth(-.2,.34,bank-.12)
-  const water=ground-.155*(1-smooth(.07,.31,bank))
-  return mix(plinth,Math.min(water,land*.44),smooth(.55,1.16,d))
+  if(d<.81)return plinth
+  const bank=river(x,z),land=shore(x,z)
+  const wet=Math.min(bank,land)
+  if(wet<-.08 && d>1.62)return Math.max(-.68,wet*.83)
+  const lawn=.236+.128*noise(x*.68,z*.68)+.047*noise(x*1.82,z*1.82)
+  const h=lawn+range(x,z)*smooth(.16,.93,wet)*smooth(1.08,2.37,d)
+  // Soft banks have a shallow sand shelf. Leave negative depths for shading.
+  const shoreHeight=wet<0?wet*.83:mix(Math.min(h,.038+wet*.96),h,smooth(.05,.44,wet))
+  return mix(plinth,shoreHeight,smooth(.81,1.58,d))
 }
 export const ground=(x:number,z:number)=>Math.max(0,height(x,z))
 export function moisture(x:number,z:number) {
-  return noise(x*.87,z*.87)*.64+noise(x*2.04,z*2.04)*.36
+  return noise(x*.67,z*.67)*.68+noise(x*1.71,z*1.71)*.32
 }
-export function autumn(x:number,z:number){
-  return smooth(14,36,x+5*noise(x*.22,z*.22))*.94+.18*smooth(7,13,z)
+export function autumn(x:number,z:number) {
+  return smooth(18,38,x+6*noise(x*.22,z*.22))*.72+.21*smooth(8,23,z)
 }
-// Use one layout for the instanced roofs and the shadows baked by the worker.
-export const villages=locations.flatMap((c,id)=>[-1,1].flatMap(dir=>{
-  const x=c.x+(.83+.3*roll(id,dir+55))*dir,z=c.z+roll(id,dir+32)*1.15-.645
-  const y=ground(x,z)
-  if(y<.148||y>.28||Math.abs(ground(x+.14,z)-y)>.052||roll(id,dir+47)<.3)return []
-  return [{x,y,z,size:.88+roll(id,dir+40)*.36}]
-}))
 
 export type TerrainData = {
   id:number
@@ -96,7 +116,5 @@ export type TerrainData = {
   colors:Uint8Array
   sides:Float32Array
   triangles:Uint16Array
-  forest:Float32Array
-  stones:Float32Array
   cover:Uint8Array
 }

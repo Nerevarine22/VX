@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, LinearMipMapLinearFilter, RedFormat, RGFormat, RepeatWrapping, ShaderMaterial } from 'three'
+import { DataTexture, LinearFilter, LinearMipMapLinearFilter, CanvasTexture, RGFormat, RepeatWrapping, ShaderMaterial } from 'three'
 import { realms, worldCells, type Territory } from '../../map.ts'
 import { roll } from '../atlas.ts'
 import { patches, type TerrainData } from './land.ts'
@@ -36,14 +36,42 @@ export function heraldry() {
   return {texture,write}
 }
 
-function grain() {
-  const bytes=Uint8Array.from({length:256*256},(_,i)=>roll(i,21)*255)
-  const texture=new DataTexture(bytes,256,256,RedFormat)
-  texture.magFilter=LinearFilter
-  texture.minFilter=LinearMipMapLinearFilter
-  texture.generateMipmaps=true
+// A small seamless brush sheet. Its channels carry grass marks, broken
+// washes, and ripples. All three are sampled together in the terrain pass.
+function grain(){
+  const n=384
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=n
+  const c=canvas.getContext('2d')!
+  let i=0
+  const u=()=>roll(++i,71)
+  c.fillStyle='#808000'
+  c.fillRect(0,0,n,n)
+  function mark(x:number,z:number,w:number,h:number,a:number,color:string){
+    c.fillStyle=color
+    const pad=Math.max(w,h)
+    for(let dx=x+pad>n?-n:0;dx<=(x<pad?n:0);dx+=n)for(let dz=z+pad>n?-n:0;dz<=(z<pad?n:0);dz+=n){
+      c.beginPath()
+      c.ellipse(x+dx,z+dz,w,h,a,0,Math.PI*2)
+      c.fill()
+    }
+  }
+  for(let k=0;k<1170;k++){
+    mark(n*u(),n*u(),4+u()*30,1+u()*9,-.41+u()*.22,u()>.52?'#7fff001f':'#7f000021')
+  }
+  for(let k=0;k<5300;k++){
+    mark(n*u(),n*u(),.5+u()*3.5,.33+u()*.69,u()*.45-.66,u()>.5?'#ff800078':'#00800065')
+  }
+  for(let k=0;k<66;k++){
+    const x=u()*n,z=u()*n
+    mark(x+2,z+1,4,1,-.2,'#007000ba')
+    for(const d of [-1,0,1])mark(x+d*2,z-1,1,1.7+u()*2,d*.46,d?'#005100e4':'#ff9e00')
+  }
+  for(let k=0;k<167;k++){
+    mark(n*u(),n*u(),1+u()*9,.44+u()*.63,-.082+u()*.13,k%3?'#807fff7b':'#807fff')
+  }
+  const texture=new CanvasTexture(canvas)
   texture.wrapS=texture.wrapT=RepeatWrapping
-  texture.needsUpdate=true
   return texture
 }
 
@@ -88,52 +116,59 @@ const fragment=`
   varying vec2 uvLand;
   void main(){
     vec3 normal=normalize(cross(dFdx(pos),dFdy(pos)));
-    float lit=dot(normal,vec3(-.53,.71,-.46));
-    float closeup=smoothstep(22.,62.,scale);
-    float grain=texture2D(detail,pos.xz*vec2(.24,.28)).r-.5;
-    float cloud=texture2D(detail,pos.xz*.035).r-.5;
+    float lit=dot(normal,vec3(-.616,.734,.286));
+    float closeup=smoothstep(18.,55.,scale);
+    vec3 detailRGB=texture2D(detail,pos.xz*.247).rgb;
+    float grain=detailRGB.r-.5;
+    float cloud=detailRGB.g-.5;
     vec2 cover=texture2D(shade,uvLand).rg;
-    vec3 color=pigment*(.54+.62*lit+grain*.17+cloud*.12);
-    color+=vec3(.039,.064,.092)*(1.-lit);
-    float water=1.-smoothstep(-.018,.026,edge.z);
-    float foam=1.-smoothstep(.0,.02,abs(edge.z+.018+grain*.02));
-    float ribbon=texture2D(detail,pos.xz*vec2(.07,.35)).r;
-    color=mix(color,pigment*(.94+cloud*.16+ribbon*.15)+vec3(.29,.39,.4)*smoothstep(.815,1.,ribbon),water);
-    color+=foam*vec3(.23,.24,.21);
-    float road=cover.g*closeup*smoothstep(.05,.11,edge.z)*(1.-smoothstep(.32,.48,edge.z));
-    color=mix(color,vec3(.83,.686,.43)*(.66+lit*.38+grain*.18),road*.76);
+    float water=1.-smoothstep(-.018,.023,edge.z);
+    float shore=1.-smoothstep(.001,.023,abs(edge.z+.023+grain*.042));
+    float relief=clamp(.76+.359*lit,.44,1.116);
+    vec3 color=pigment*vec3(1.017,1.005,.933)*(relief+grain*.323+cloud*.324);
+    color+=vec3(.022,.043,.073)*(1.-lit);
+    float deep=1.-smoothstep(-.647,-.385,edge.z);
+    vec3 ripples=pigment+((.086*cloud)+.357*detailRGB.b)*(1.-deep);
+    color=mix(color,ripples,water);
+    color+=shore*vec3(.32,.297,.223);
+    color=mix(color,vec3(.424,.367,.227),.52*(1.-smoothstep(.003,.043,abs(edge.z-.073+grain*.024))));
+    float road=cover.g*smoothstep(.05,.152,edge.z)*(1.-smoothstep(.38,.65,edge.z));
+    vec3 dirt=mix(vec3(.727,.567,.321),vec3(.982,.846,.585),cover.g);
+    color=mix(color,dirt*(relief+grain*.27),smoothstep(.091,.858,road+grain*.228));
+    color=mix(color,color*vec3(.503,.612,.734)+vec3(.012,.027,.042),cover.r);
     float role=edge.w;
     float px=edge.x*scale;
-    float edgeAA=max(.57,fwidth(px)*.63);
-    if(role>0.5) {
+    float edgeAA=max(.48,fwidth(px)*.61);
+    if(role>0.5 && grid>.5) {
       float major=step(1.5,role);
       vec3 wash=tint*.84+trim*.16;
-      float opacity=(.26+.16*major)*(1.-.68*water);
-      color=mix(color,wash*(.64+.55*lit+grain*.14),opacity);
+      float opacity=mix(.39,.072,closeup)+.081*major;
+      color=mix(color,wash*(.71+.415*lit+grain*.132),opacity*(1.-.71*water));
       if(edge.y>.5) {
-        float thickness=(1.04+.88*major)*(.95+.34*closeup);
-        float fade=1.-smoothstep(0.,.16,edge.x);
-        color=mix(color,trim,.21*fade);
-        color=mix(color,vec3(.035,.084,.09),1.-smoothstep(thickness+.7-edgeAA,thickness+.7+edgeAA,px));
-        color=mix(color,trim,1.-smoothstep(thickness-edgeAA,thickness+edgeAA,px));
+        float thickness=(.87+.815*major)*(.81+.27*closeup);
+        float fade=1.-smoothstep(0.,.17,edge.x);
+        color=mix(color,tint,.17*fade);
+        vec3 ink=mix(tint*.784,trim,.19+(1.-closeup)*.4);
+        color=mix(color,vec3(.107,.129,.092),.69*(1.-smoothstep(thickness+.56-edgeAA,thickness+.56+edgeAA,px)));
+        color=mix(color,ink,1.-smoothstep(thickness-edgeAA,thickness+edgeAA,px));
       }
       if(role>2.5 && role<4.5){
-        vec3 flag=vec3(1.,.805,.398);
-        color=mix(color,vec3(.039,.094,.119),.36);
-        float inset=abs(edge.x-.078)*scale;
-        color=mix(color,vec3(.06,.05,.025),1.-smoothstep(.8,2.5,inset));
-        color=mix(color,flag,1.-smoothstep(.46,1.57,inset));
+        vec3 flag=role<3.5?vec3(1.,.851,.438):vec3(.739,1.,.92);
+        vec3 stake=role<3.5?vec3(.977,.624,.174):vec3(.034,.577,.535);
+        color=mix(color,stake,.358);
+        float inset=abs(edge.x-.054)*scale;
+        color=mix(color,vec3(.13,.126,.095),1.-smoothstep(1.,2.41,inset));
+        color=mix(color,flag,1.-smoothstep(.41,1.59,inset));
       }
-      if(role>4.5){
-        float t=clamp((seconds-.16*(role-5.))*.72,0.,1.);
-        color=mix(color,mix(vec3(1.,.97,.73),trim,t),(1.-t)*.89);
-      }
+    }
+    if(role>4.5){
+      float t=clamp((seconds-.16*(role-5.))*.72,0.,1.);
+      color=mix(color,mix(vec3(1.,.97,.73),trim,t),(1.-t)*.89);
     }
     if(role>=-.01 && edge.y<.5) {
-      float line=(1.-smoothstep(.0,1.15,px))*grid*closeup;
-      color=mix(color,vec3(.92,.94,.83),line*.42*(1.-water*.66));
+      float line=(1.-smoothstep(.0,1.06,px))*grid*closeup;
+      color=mix(color,vec3(.985,.948,.831),line*.39*(1.-water*.64));
     }
-    color*=1.-cover.r*.57;
     gl_FragColor=vec4(color,1.);
   }`
 
