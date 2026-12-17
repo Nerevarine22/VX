@@ -1,0 +1,47 @@
+.shared #world.relief { will-change:auto; background:#163a49 }
+.relief canvas { width:100%; height:100%; display:block; transform-origin:left bottom; touch-action:none }
+.shared #world.relief .capital {
+  top:0; left:0; display:block; width:var(--reach); height:var(--reach);
+  filter:none; translate:none; transition:none; touch-action:none;
+}
+.shared #world.relief .capital .banner {
+  position:absolute; top:50%; left:50%; translate:none; margin:0; border-radius:20px 5px 5px 20px;
+  background-color:#101b1eee; border:1px solid var(--tone); box-shadow:0 3px 8px #030f154d;
+  padding-right:9px; color:#f9f4e8; white-space:nowrap;
+}
+.shared #world.relief .capital:hover .banner { background:#071316; border-color:ivory }
+.shared #world.relief [hidden] { display:none!important }
+.shared #world.relief .capital .land-count { font-weight:600; gap:5px }
+.shared #world.relief .capital.minor .land-count {display:none}
+.shared #world.relief #banners.compact .capital .banner {
+  --label-size:11px; --size:21px; padding:0 6px; border-radius:4px;
+}
+.shared #world.relief #banners.compact .capital :is(.avatar,.land-count) { display:none }
+.shared #world.relief .castle-target:not(:empty){
+  position:absolute; display:grid; place-items:center; top:2%; right:0; border-radius:50%; color:var(--tone);
+  background:#0d1c21; border:1px solid var(--tone); width:23px; height:23px;
+}
+.shared #world.relief .compact .castle-target:not(:empty){display:none}
+.shared #world.relief .claim { left:0; top:0; gap:0; filter:none; color:#fff9ea; text-shadow:0 1px 2px #000 }
+.shared #world.relief .claim b {font-size:13px; line-height:16px}
+.shared #world.relief .claim svg {width:18px; height:18px}
+.shared #world.relief .small .claim b {font-size:10px;line-height:12px}
+.shared #world.relief .small .claim svg {width:13px;height:13px}
+.shared #board[data-renderer="three"] #compass {pointer-events:auto; transform-origin:center; width:68px}
+.shared #board[data-renderer="three"] #compass button {display:block; width:100%}
+.shared #board[data-renderer="three"] #compass svg {display:block}
+.shared #board[data-renderer="three"] #map-tools {gap:6px}
+.shared #board[data-renderer="three"] #map-tools>div {display:flex;flex-direction:column}
+.shared #board[data-renderer="three"] #map-tools button:hover {color:var(--sea)}
+@media (max-width:1120px) {
+  .shared #board[data-renderer="three"] #compass{width:44px;top:8px;left:8px}
+  .shared #board[data-renderer="three"] #map-tools>div{flex-direction:row}
+  .shared #board[data-renderer="three"] #map-tools {flex-direction:row;right:10px;bottom:10px}
+  .shared #board[data-renderer="three"] #map-tools button +button { border-right:none;border-left:1px solid #435053 }
+}
+@media (max-width:540px),(max-height:540px){
+  .shared #board[data-renderer="three"] #map-tools [data-camera=grid]{display:none}
+  .shared #board[data-renderer="three"] #map-tools {gap:4px}
+  .shared #board[data-renderer="three"] #map-tools button {width:35px;height:35px}
+  .shared #board[data-renderer="three"] #legend {display:none}
+}

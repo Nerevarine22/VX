@@ -1,0 +1,191 @@
+import * as flat from '../../board.ts'
+import { byId, PITCH, realms, worldCells, worldProtectedTiles, type Territory } from '../../map.ts'
+import { previewRaid } from '../../raid/state.ts'
+import { icon, onPhone, raidMarks, region, type RaidMark } from '../../ui.ts'
+import { blend, bound, fit, home, overview, type View, type Contact } from './camera.ts'
+import { indexOf, locations } from './land.ts'
+import { controls } from './controls.ts'
+import { labels } from './labels.ts'
+import { createScene } from './scene.ts'
+import './relief.css'
+
+export { notify } from '../../board.ts'
+type Paint=typeof flat.paintMap
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const board=region('#board')
+const world=region('#world')
+const size={w:board.clientWidth,h:board.clientHeight}
+let map:ReturnType<typeof relief>|undefined
+export const paintMap:Paint=(...args)=>map?map.paint(...args):flat.paintMap(...args)
+export function centerMap(smooth=true){
+  if(map)map.reset(smooth)
+  else flat.centerMap(smooth)
+}
+export function focusCastle(id:number,seat:number|null){
+  if(map)map.focus(id,seat)
+  else flat.focusCastle(id,seat)
+}
+
+export function initMap(select:(id:number)=>void){
+  const canvas=document.createElement('canvas')
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'})
+  if(gl) {
+    map=relief(canvas,gl,select)
+    board.dataset.renderer='three'
+  } else {
+    board.dataset.renderer='svg'
+    flat.initMap(select,true)
+  }
+}
+
+function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:number)=>void){
+  canvas.setAttribute('aria-label','Rotatable terrain with '+worldCells.length+' hexes. Drag to pan. Right drag or twist to rotate.')
+  region('#tiles').remove()
+  region('.terrain').replaceWith(canvas)
+  world.classList.add('relief','raiding')
+  let view=home(size,onPhone.matches),target=view,from=view,frame=0,started=0,duration=0
+  let territory:Territory={},marks=new Map<string,RaidMark>()
+  let captured=-Infinity,lastHover=-1,inspectorTimer=0,lost=false
+  let requestedAt=0,slow=0,preview=false,restore=0
+  const landscape=createScene(canvas,gl,invalidate)
+  const names=labels()
+
+  function invalidate(){
+    if(frame||document.hidden||lost)return
+    requestedAt=performance.now()
+    frame=requestAnimationFrame(draw)
+  }
+  function draw(time:number){
+    frame=0
+    if(lost)return
+    // Count time spent waiting for a requested frame, never idle time between
+    // wheel ticks. Restore full resolution once the camera comes to rest.
+    if(time-started<110||duration){
+      slow=Math.max(0,slow+(performance.now()-requestedAt>23?1:-1))
+      if(slow>=4)preview=true
+      if(preview){
+        clearTimeout(restore)
+        restore=window.setTimeout(()=>{slow=0; preview=false; invalidate()},155)
+      }
+    }else slow=0
+    if(duration) {
+      const k=Math.min(1,Math.max(0,(time-started)/duration))
+      view=blend(from,target,1-(1-k)**3)
+      if(k>=1){duration=0;view=target}
+    }
+    const elapsed=(time-captured)/1000
+    landscape.render(view,size,Math.min(elapsed,5),preview)
+    names.position(view,size)
+    const far=view.scale<=fit(size,view.tilt,view.yaw)+.02
+    region('[data-camera=all]').setAttribute('aria-pressed',String(far))
+    region('[data-camera=out]').toggleAttribute('disabled',far)
+    region('[data-camera=in]').toggleAttribute('disabled',view.scale>=bound({...view,scale:1e4},size).scale-.01)
+    if(duration||elapsed<1.85)invalidate()
+  }
+  function set(next:View,ms=0){
+    if(performance.now()-started>duration+140)slow=0
+    duration=reduced.matches?0:ms
+    from=view
+    target=bound(next,size)
+    if(!duration)view=target
+    started=performance.now()
+    invalidate()
+  }
+  function reset(smooth=true){set(home(size,onPhone.matches),smooth?260:0)}
+  function focus(id:number,seat:number|null){
+    const point=locations[id],goal=home(size,onPhone.matches)
+    let {x,z}=point
+    if(seat!==null){
+      const other=locations[seat]
+      if(Math.hypot(x-other.x,z-other.z)<6.2){x=(x+other.x)*.5;z=(z+other.z)*.5}
+    }
+    set({...goal,x,z,yaw:view.yaw,tilt:Math.min(.73,view.tilt)},255)
+  }
+  let hover=0,pending:Contact|undefined
+  function inspect(p?:Contact,tap=false) {
+    if(p&&!tap) {
+      pending=p
+      if(!hover)hover=requestAnimationFrame(()=>{hover=0; showCell(pending)})
+      return
+    }
+    if(hover){cancelAnimationFrame(hover);hover=0}
+    showCell(p,tap)
+  }
+  function showCell(p?:Contact,tap=false) {
+    const cell=p?landscape.pick(p.x,p.y):undefined
+    const idx=cell?indexOf.get(cell.id)!:-1
+    if(idx===lastHover&&!tap)return
+    clearTimeout(inspectorTimer)
+    lastHover=landscape.floor.hover.value=idx
+    invalidate()
+    const info=region('#inspector')
+    info.hidden=!cell
+    if(!cell)return
+    const id=territory[cell.id],owner=id===undefined?null:realms[id]
+    const mark=marks.get(cell.id)
+    const status=mark?raidMarks[mark].label:worldProtectedTiles.has(cell.id)?'Protected':''
+    info.style.setProperty('--tone',owner?.color??'#bbbdb5')
+    info.innerHTML=`<strong>${icon('Hexagon',15)} ${cell.id} · ${owner?.handle??'Neutral'}</strong>
+      ${status?`<span>${icon(mark?raidMarks[mark].icon:'LockKeyhole',14)} ${status}</span>`:''}`
+    if(tap)inspectorTimer=window.setTimeout(()=>inspect(),2500)
+  }
+  const paint:Paint=(game,_side,award,shared)=>{
+    if(!shared)return
+    inspect()
+    territory=game.territory
+    const {attacker,defender,stakes,reason}=previewRaid(game)
+    marks=new Map()
+    if(!award&&!reason&&shared.showStakes){
+      if(!shared.defending)for(const id of stakes.win)marks.set(id,'capture')
+      for(const id of stakes.loss)marks.set(id,'risk')
+    }
+    const pair=[attacker,defender]
+    landscape.floor.write(territory,pair,marks,award?.transferred??[])
+    names.update(territory,marks,pair,shared.seat,shared.active?new Set():shared.available??new Set())
+    const watching=shared.active&&attacker!==shared.seat
+    const legend=pair.map((id,i)=>{
+      const text=watching?(i?'Defender':'Attacker'):shared.seat===null?realms[id].handle:(i?'Enemy land':'Your land')
+      return `<span style="--tone:${realms[id].color}">${icon('Hexagon',15)}${text}</span>`
+    })
+    if(marks.size)legend.push(`<span style="--tone:#ffcf70" class="at-stake">${icon('Hexagon',15)}At stake</span>`)
+    region('#legend').innerHTML=legend.join('')
+    if(award?.transferred.length){
+      const c=byId[award.transferred[1]]
+      captured=reduced.matches?-Infinity:performance.now()
+      set({...home(size,onPhone.matches),x:c.x/PITCH,z:c.y/PITCH})
+      flat.notify(realms[award.winner!].handle+' captured '+award.transferred.join(' · '))
+    }
+    invalidate()
+  }
+
+  controls(world,{size,view:()=>target,set,home:reset,inspect,
+    all:()=>view.scale<=fit(size,view.tilt,view.yaw)+.02?reset():set(overview(size),290),
+    grid:()=>{
+      const off=world.classList.toggle('clean')
+      landscape.floor.grid.value=Number(!off)
+      region('[data-camera=grid]').setAttribute('aria-pressed',String(!off))
+      invalidate()
+    },
+    select:(p,castle)=>{
+      if(castle!==undefined)return select(castle)
+      const cell=landscape.pick(p.x,p.y)
+      if(!cell)return
+      if(marks.has(cell.id)||territory[cell.id]===undefined)return inspect(p,true)
+      select(territory[cell.id]!)
+    },
+  })
+  new ResizeObserver(()=>{
+    const w=board.clientWidth,h=board.clientHeight
+    if(!w||!h||w===size.w&&h===size.h)return
+    const far=view.scale<=fit(size,view.tilt,view.yaw)+.02
+    const factor=view.scale/home(size,onPhone.matches).scale
+    size.w=w;size.h=h
+    set(far?overview(size):{...view,scale:home(size,onPhone.matches).scale*factor})
+  }).observe(board)
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true})
+  canvas.addEventListener('webglcontextrestored',()=>{lost=false;invalidate()})
+  document.addEventListener('visibilitychange',invalidate)
+  window.addEventListener('pagehide',e=>{if(!e.persisted)landscape.dispose()})
+  invalidate()
+  return {paint,focus,reset}
+}

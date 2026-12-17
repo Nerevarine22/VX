@@ -21,7 +21,9 @@ async function open(seat) {
   await page.click('[data-seat="'+seat+'"]')
   await page.waitForSelector('[data-action=confirm]')
   assert.equal(await page.locator('.capital').count(),48)
-  assert.equal(await page.locator('.cell').count(),1260)
+  assert.equal(await page.locator('#board').getAttribute('data-renderer'),'three')
+  await page.waitForSelector('.relief canvas[data-ready="ready"]')
+  assert.match(await page.locator('.relief canvas').getAttribute('aria-label'),/1260 hexes/)
   return page
 }
 
@@ -38,9 +40,67 @@ async function checkStakes(page) {
   assert.equal(await page.locator('.claim').count(),6)
 }
 
+async function checkCamera(page,touch) {
+  const board=await page.locator('#board').boundingBox()
+  const cx=board.width*.5,cy=board.y+board.height*.52
+  const rotation=()=>page.locator('#compass').evaluate(el=>parseFloat(el.style.transform.slice(7)))
+  const distance=()=>page.evaluate(()=>{
+    const pos=id=>document.querySelector('[data-castle="'+id+'"]').getBoundingClientRect()
+    const a=pos('E6'),b=pos('J6')
+    return Math.hypot(a.x-b.x,a.y-b.y)
+  })
+  const label=await page.innerText('.realm-id strong')
+  const before=await distance()
+  if(touch) {
+    const cdp=await page.context().newCDPSession(page)
+    function tick(type,n) {
+      const r=45+n*3,dx=r*Math.cos(n*.047),dy=r*Math.sin(n*.047)
+      return cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[
+        {id:1,x:cx-dx,y:cy-dy},{id:2,x:cx+dx,y:cy+dy}]})
+    }
+    await tick('touchStart',0)
+    for(let i=1;i<=15;i++)await tick('touchMove',i)
+    await tick('touchEnd',15)
+    await cdp.detach()
+  }else{
+    await page.mouse.move(cx,cy)
+    await page.mouse.down({button:'right'})
+    await page.mouse.move(cx+118,cy+36,{steps:9})
+    await page.mouse.up({button:'right'})
+    await page.mouse.move(cx,cy)
+    await page.mouse.wheel(0,-200)
+    await page.mouse.wheel(0,-170)
+  }
+  await page.waitForTimeout(250)
+  assert.ok(Math.abs(await rotation())>.45,'rotation did not change')
+  assert.ok(await distance()>before*1.23,'zoom did not change')
+  assert.equal(await page.innerText('.realm-id strong'),label,'accidental selection')
+  await shot(page,touch?'twist':'orbit')
+  await page.click('[data-camera=north]')
+  await page.waitForTimeout(340)
+  assert.ok(Math.abs(await rotation())<.001)
+  await page.click('[data-camera=center]')
+  await page.waitForTimeout(365)
+  if(!touch){
+    await page.keyboard.press('e')
+    await page.waitForTimeout(300)
+    assert.ok((await rotation())>.7)
+    const mark=page.locator('.claim.capture').first()
+    const tile=await mark.locator('b').textContent()
+    const bounds=await mark.boundingBox()
+    await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2)
+    await page.waitForTimeout(80)
+    assert.ok((await page.innerText('#inspector')).includes(tile),'rotated ray selected the wrong cell')
+    await page.click('[data-camera=center]')
+    await page.waitForTimeout(380)
+  }
+}
+
 try {
   const desktop=await open(0), phone=await open(1)
   for(const [page,name] of [[desktop,'desktop'],[phone,'phone']]) {
+    await checkStakes(page)
+    await checkCamera(page,name==='phone')
     await checkStakes(page)
     await shot(page,name)
     await page.click('[data-camera=all]')
@@ -62,7 +122,7 @@ try {
     await page.click('[data-action=select][data-id="7"]')
     await shot(page,name+'-npc')
   }
-  const before=await phone.locator('.cell[data-owner="7"]').count()
+  const before=Number(await phone.locator('.capital[data-owner="7"] .land-count').textContent())
   await phone.tap('[data-action=confirm]')
   const stake=await phone.locator('.stake-line.capture .coords span').allTextContents()
   await phone.tap('[data-action=start]')
@@ -81,13 +141,26 @@ try {
   await phone.waitForSelector('.report')
   await phone.tap('[data-action=raid-return]')
   await desktop.waitForSelector('#arena[data-revision="2"]')
-  assert.equal(await desktop.locator('.cell[data-owner="7"]').count(),before+3)
+  assert.equal(Number(await desktop.locator('.capital[data-owner="7"] .land-count').textContent()),before+3)
   assert.match(await desktop.innerText('#arena'),/Shielded/)
   await desktop.click('[data-action=log]')
   assert.ok((await desktop.innerText('#arena')).includes(realms[7].handle))
   assert.equal((await env.db.query('SELECT cell FROM world_transfers')).rows.length,3)
+  const fallback=await browser.newPage()
+  await fallback.addInitScript(()=>{
+    const get=HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext=function(t,...args){return t==='webgl2'?null:get.call(this,t,...args)}
+  })
+  await fallback.goto(env.origin+'/?world')
+  await fallback.waitForSelector('#sync.online')
+  assert.equal(await fallback.locator('#board').getAttribute('data-renderer'),'svg')
+  assert.equal(await fallback.locator('.cell').count(),1260)
+  await fallback.click('[data-seat="0"]')
+  await fallback.click('[data-castle="D2"]')
+  assert.ok((await fallback.innerText('#arena')).includes(realms[2].handle))
+  await fallback.close()
   assert.deepEqual(errors,[])
-  console.log('PASS 48 castles, 1260 cells, every eligible border, mobile NPC raid, resume, loss, live update and shield')
+  console.log('PASS orbit, pinch, twist, rotated picks, SVG fallback, 48 castles, 1260 cells, every eligible border, mobile NPC raid, resume, loss, live update and shield')
 } finally {
   await browser.close()
   await env.close()

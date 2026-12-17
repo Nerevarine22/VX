@@ -6,7 +6,7 @@ import '../raid/touch.css'
 import '../phone.css'
 import './world.css'
 import './atlas.css'
-import { centerMap, focusCastle, initMap, notify, paintMap } from '../board.ts'
+import { centerMap, focusCastle, initMap, notify, paintMap } from './relief/board.ts'
 import { avatar, clock, icon, region } from '../ui.ts'
 import { creators } from '../map.ts'
 import { assign, dayNumber, lineup, type Card } from '../defense/lineup.ts'
@@ -252,7 +252,7 @@ async function act(action:string,button:HTMLButtonElement) {
 
 header()
 arena.innerHTML='<section class="world-panel"><p>Connecting to the frontier…</p></section>'
-initMap(id=>{if (board && !fight && !busy) choose(id)},true)
+initMap(id=>{if (board && !fight && !busy) choose(id)})
 const reconnect=watch(update,status)
 grip.addEventListener('click',()=>expand(grip.getAttribute('aria-expanded')!=='true'))
 matchMedia('(orientation: landscape)').addEventListener('change',()=>expand())

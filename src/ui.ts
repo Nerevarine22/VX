@@ -1,7 +1,7 @@
 import {
   ArrowRight, ArrowRightLeft, ChevronDown, ChevronRight, CircleCheck, CircleHelp,
   Clock3, Crosshair, Eye, FastForward, Flag, FlaskConical, Heart, Hexagon, History,
-  Layers, Map as MapIcon, MessageCircle, Minus, Plus, Quote, Repeat2, RotateCcw,
+  Layers, Map as MapIcon, MessageCircle, Minus, Plus, Quote, Repeat2, RotateCcw, RotateCw, Box,
   ScrollText, Shield, ShieldCheck, Swords, Trophy, Users, X, Castle, Crown, Keyboard, Pause, Play, Footprints, Hourglass, HeartPulse, LockKeyhole, Wind, Move, Menu, Maximize, Minimize, Gamepad2, Smartphone, createElement,
 } from 'lucide'
 import { realms as creators } from './map.ts'
@@ -10,7 +10,7 @@ import type { CreatorId } from './map.ts'
 const icons = {
   ArrowRight, ArrowRightLeft, ChevronDown, ChevronRight, CircleCheck, CircleHelp,
   Clock3, Crosshair, Eye, FastForward, Flag, FlaskConical, Heart, Hexagon, History,
-  Layers, MapIcon, MessageCircle, Minus, Plus, Quote, Repeat2, RotateCcw,
+  Layers, MapIcon, MessageCircle, Minus, Plus, Quote, Repeat2, RotateCcw, RotateCw, Box,
   ScrollText, Shield, ShieldCheck, Swords, Trophy, Users, X, Castle, Crown, Keyboard, Pause, Play, Footprints, Hourglass, HeartPulse, LockKeyhole, Wind, Move, Menu, Maximize, Minimize, Gamepad2, Smartphone,
 }
 

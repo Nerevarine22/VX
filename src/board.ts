@@ -307,7 +307,7 @@ function zoomAt(factor: number, x: number, y: number, smooth = true) {
   moveTo({ x: x - (x-camera.x) * ratio, y: y - (y-camera.y) * ratio, zoom }, smooth)
 }
 
-function compassRose() {
+export function compassRose() {
   return `<svg viewBox="-46 -60 92 108" fill="none" stroke="currentColor" stroke-width=".9">
     <text y="-44" text-anchor="middle" fill="currentColor" stroke="none" font-size="14">N</text>
     <circle r="29"/><circle r="25" stroke-width=".6"/>
@@ -344,6 +344,7 @@ function inspectTile(path: SVGPathElement, temporary = false) {
 }
 
 export function initMap(select: (id: CreatorId, castle: boolean) => void, atlas=false) {
+  if (!atlas) region('.terrain').setAttribute('src','/terrain.webp')
   if (atlas) {
     expanded=true
     cells=worldCells

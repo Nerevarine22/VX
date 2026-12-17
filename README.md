@@ -6,6 +6,8 @@ A Vite and TypeScript territory game that runs locally or on Vercel. Castle Defe
 
 Open [Timeline Tactics](https://vx-ruddy.vercel.app/) to watch the shared frontier. **World** reveals all 48 castles and **Nearby** lists the current borders and eligible raids. The 46 fictional defenders use seeded stats and never consume X requests. Use a private castle link to play E6 or J6. [Practice](https://vx-ruddy.vercel.app/?practice) has unlimited local raids and the demo duel. See [World setup and operations](WORLD.md) for access, deployment and local testing.
 
+On WebGL 2 devices the world has 3D terrain and castles rendered with Three.js. Right-drag to orbit or tilt, scroll to zoom, or use two fingers to pinch and rotate. The compass faces north.
+
 ## Run
 
 Use Node 24.13 or newer with built-in SQLite support. Install packages once. Keep the same browser profile and port to retain the original localStorage game.

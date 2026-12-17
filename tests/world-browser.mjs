@@ -17,7 +17,7 @@ async function open(mobile=false) {
   return p
 }
 const shot=(p,file)=>p.screenshot({path:'test-results/world-'+file+'.png'})
-const owner=(p,n)=>p.locator('.cell[data-owner="'+n+'"]').count()
+const owner=async(p,n)=>Number(await p.locator('.capital[data-owner="'+n+'"] .land-count').textContent())
 const rev=(p,n)=>p.waitForSelector('#arena[data-revision="'+n+'"]')
 async function fight(p) {
   const keys=new Set()

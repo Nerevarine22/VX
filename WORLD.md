@@ -12,6 +12,14 @@ Use **World** to see the entire map, then tap a castle to inspect it. The crossh
 
 Use **Review raid** then **Start raid**. Play with a keyboard and mouse or the existing phone controls. Winning transfers three legal border tiles. A defeat, forfeit or 10-minute timeout reverses the transfer. A 24-hour shield protects the defender. Time continues while paused. A refresh in the same tab can resume from recent recorded inputs. If browser storage is disabled or the tab is lost, the server reservation and timer remain. Use **Practice** for unlimited unsaved raids and the original mock 24-hour duel. Practice does not affect the shared map.
 
+## Map controls and rendering
+
+- Drag with the left mouse button or one finger to move. Scroll or pinch to zoom at the pointer or midpoint. Right-drag horizontally to rotate and vertically to tilt. Q and E turn by 45°. Two fingers can twist the map while pinching.
+- The cube changes the tilt. The compass restores north while keeping your position. The crosshair resets the view. **World** toggles the overview.
+- The shared map uses local Three.js modules with WebGL 2. Browsers without WebGL 2 use the flat SVG map and keep the same world and controls for selecting castles. Practice retains its own SVG board and local saves.
+
+The [renderer](src/world/relief) uses the existing hex IDs, neighbors and capital positions. A browser worker generates 6×5 patches in order of distance from the camera. Visible patches reuse tree and stone geometry, and a distant view uses simpler models. The terrain stores roads and soft shadows. A small texture carries ownership, highlights and edge flags, so a transfer can change borders without rebuilding geometry. Frames are requested on input, updates or animations. The drawing buffer is capped at 3.45 million pixels and 2× density. Several late camera frames temporarily reduce the rendering viewport. HTML labels keep their display resolution.
+
 ## Development
 
 Use Node 24.13 or newer.
@@ -22,6 +30,14 @@ npm run world:local
 ```
 
 Open [the local map](http://127.0.0.1:4175/?world) in two tabs. The local-only seat picker issues loopback test invites, with a separate PGlite data directory at `data/world-pg`. Miniflare runs the Worker and Durable Objects on port 8787. Only the database adapter and development invitations differ. The simulator never sends paid requests. The normal `npm run dev` opens practice. The Vercel build opens the shared map by default and keeps practice at `/?practice`. [Public origins](world-server/hosts.mjs) are included in the build and the private launcher. The Worker accepts the exact Vercel production origin from `APP_ORIGIN`. Keep all database and provider credentials server-side.
+
+### Reproducing map checks
+
+With the local map running, use `npm run test:profile` with Chrome installed. Set `FRONTIER_TEST_URL` to use another spectator URL. The script opens fresh Chrome sessions for 2560×1440 and touch emulation at 390×844 with a 3× device scale. It pans, scrolls or sends two simultaneous touch contacts for about five seconds per continuous action. Requests use browser pacing, so the number of input events can vary. Compare the same browser, GPU and display refresh rate. Test on physical phones separately.
+
+The profile reports animation callback cadence (FPS, 95th percentile, longest interval in milliseconds, intervals over 50 ms), long tasks and Chrome CPU as a percentage of logical processor capacity. On Windows with PowerShell 7 it samples the test browser's private working set and dedicated GPU memory in MiB at the end of each phase, plus 3D engine activity from Windows counters where available. These figures cover the browser processes. They do not measure server load or frame presentation on a physical phone.
+
+`npm run test:atlas` and `npm run test:world` create isolated local worlds for input, fallback, combat and synchronization tests. They do not use live player sessions.
 
 ## Cloud setup
 
