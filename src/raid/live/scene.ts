@@ -1,0 +1,106 @@
+import { Matrix4, OrthographicCamera, Scene, TextureLoader, WebGLRenderer, type Texture } from 'three'
+import type { Combat } from '../combat.ts'
+import { company } from './actors.ts'
+import { landscape } from './land.ts'
+import { lights } from './light.ts'
+import { magic } from './effects.ts'
+import { markings } from './marks.ts'
+import clearing from '../art/soil-0.webp'
+import pass from '../art/soil-1.webp'
+import crown from '../art/soil-2.webp'
+
+export type Battlefield={
+  render:(s:Combat,width:number,reduced:boolean)=>void
+  dispose:()=>void
+}
+
+export async function open(canvas:HTMLCanvasElement,compact:boolean,signal:AbortSignal,initial:Combat,reduced:boolean):Promise<Battlefield|null> {
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'})
+  if(!gl)return null
+  const renderer=new WebGLRenderer({canvas,context:gl,antialias:true})
+  renderer.debug.onShaderError=(gl,p,v,f)=>{
+    throw Error('3D shader: '+(gl.getProgramInfoLog(p)||gl.getShaderInfoLog(v)||gl.getShaderInfoLog(f)))
+  }
+  renderer.autoClear=false
+  renderer.setClearColor(0,1)
+  const camera=new OrthographicCamera(-768,768,512,-512,1,4400)
+  camera.position.set(0,1600,1200)
+  camera.lookAt(0,0,0)
+  const projection=camera.projectionMatrix.clone()
+  const parallax=new Matrix4()
+  let tilt=0,last=initial.seconds
+  const light=lights()
+  const squad=company(light.uniforms,compact)
+  const telegraphs=new Scene()
+  const spells=magic(light.uniforms)
+  const marks=markings(telegraphs,light.uniforms)
+  let field:ReturnType<typeof landscape>|undefined
+  const soils:Texture[]=[]
+  let current=-1,closed=false
+  function dispose(){
+    if(closed)return
+    closed=true
+    signal.removeEventListener('abort',dispose)
+    field?.dispose()
+    marks.dispose()
+    squad.dispose()
+    spells.dispose()
+    for(const texture of soils)texture.dispose()
+    renderer.dispose()
+    if(!gl!.isContextLost())renderer.forceContextLoss()
+  }
+  signal.addEventListener('abort',dispose,{once:true})
+  try{
+    const loader=new TextureLoader()
+    await Promise.all([clearing,pass,crown].map(async(url,i)=>{
+      const tex=await loader.loadAsync(url)
+      if(closed)tex.dispose()
+      else soils[i]=tex
+    }))
+    if(closed)return null
+    current=initial.room
+    light.update(initial,reduced)
+    squad.update(initial,reduced)
+    field=landscape(renderer,camera,light.uniforms,soils[current],current,compact)
+    await Promise.all([field.scene,field.terrain,telegraphs,squad.actors,spells.scene].map(scene=>renderer.compileAsync(scene,camera)))
+    if(closed)return null
+    if(gl.isContextLost()){dispose();return null}
+    field.project()
+  } catch(e) {
+    dispose()
+    throw e
+  }
+  function render(s:Combat,width:number,reduced:boolean){
+    if(closed)return
+    if(canvas.width!==width)renderer.setSize(width,width*2/3,false)
+    light.update(s,reduced)
+    // Retain shader programs across the transition by releasing the
+    // outgoing geometries after the first render of the new room.
+    let previous
+    if(s.room!==current){
+      previous=field
+      field=landscape(renderer,camera,light.uniforms,soils[s.room],s.room,compact)
+      field.project()
+      current=s.room
+    }
+    squad.update(s,reduced)
+    marks.update(s)
+    spells.update(s,squad.crystal,reduced,squad.trails)
+    // A small lateral shift at canopy height. The ground (Y=0) stays
+    // fixed under the cursor and touch controls, including near the edges.
+    const dt=Math.min(.1,Math.max(0,s.seconds-last))
+    last=s.seconds
+    tilt=reduced?0:tilt+((s.player.x-768)*.00015-tilt)*(1-Math.exp(-4*dt))
+    parallax.identity().elements[4]=tilt
+    camera.projectionMatrix.copy(projection).multiply(camera.matrixWorldInverse).multiply(parallax).multiply(camera.matrixWorld)
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    squad.shadows(renderer,camera)
+    renderer.clear()
+    renderer.render(field!.scene,camera)
+    renderer.render(telegraphs,camera)
+    renderer.render(squad.actors,camera)
+    renderer.render(spells.scene,camera)
+    previous?.dispose()
+  }
+  return {render,dispose}
+}

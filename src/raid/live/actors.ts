@@ -1,0 +1,220 @@
+import { Bone, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshPhongMaterial, MeshBasicMaterial, Scene,
+  ShaderMaterial, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3, WebGLRenderTarget,
+  type Camera, type WebGLRenderer } from 'three'
+import type { Combat, Point } from '../combat.ts'
+import type { Role } from '../poses.ts'
+import { assemble } from './rig.js'
+import { animate, motion } from './motion.ts'
+import { heading, sharedLight, zOf, type Lighting } from './light.ts'
+
+// Convert the articulated model into one skin. Armor follows its own joint
+// rigidly. Skin vertices are expressed in the undeformed rig's bind space.
+function buildRig(kind:Role,existing?:BufferGeometry) {
+  const scene=new Group()
+  const rig=assemble(scene,kind,true)
+  const bones:Bone[]=[]
+  const parts:Mesh<BufferGeometry, MeshPhongMaterial|MeshBasicMaterial>[]=[]
+  rig.root.traverse(node=>{
+    if(node instanceof Bone)bones.push(node)
+    if(node instanceof Mesh)parts.push(node)
+  })
+  scene.updateMatrixWorld(true)
+  const skeleton=new Skeleton(bones)
+  const geo=existing??new BufferGeometry()
+  if(!existing){
+    const xyz:number[]=[],rgb:number[]=[],indices:number[]=[],weights:number[]=[],joints:number[]=[]
+    const v=new Vector3()
+    for(const part of parts){
+      const base=xyz.length/3
+      const a=part.geometry.attributes.position
+      const material=part.material
+      const tint=material.color.clone().convertLinearToSRGB()
+      const bone=bones.indexOf(part.parent as Bone)
+      const sheen=material instanceof MeshBasicMaterial?2:material.shininess>10?1:0
+      for(let i=0;i<a.count;i++){
+        v.fromBufferAttribute(a,i).applyMatrix4(part.matrixWorld)
+        xyz.push(v.x,v.y,v.z)
+        rgb.push(tint.r,tint.g,tint.b,sheen)
+        joints.push(bone,0,0,0)
+        weights.push(1,0,0,0)
+      }
+      if(part.geometry.index)for(const k of part.geometry.index.array)indices.push(base+k)
+      else for(let k=0;k<a.count;k++)indices.push(base+k)
+    }
+    geo.setIndex(indices)
+    geo.setAttribute('position',new Float32BufferAttribute(xyz,3))
+    geo.setAttribute('dye',new Float32BufferAttribute(rgb,4))
+    geo.setAttribute('skinIndex',new Uint16BufferAttribute(joints,4))
+    geo.setAttribute('skinWeight',new Float32BufferAttribute(weights,4))
+  }
+  for(const part of parts)part.removeFromParent()
+  return {rig,skeleton,geo}
+}
+
+// Each vertex belongs to a single joint, so one matrix fetch is enough in
+// both the shaded and depth passes. The rig's root transform is in the bones.
+const skin=/* glsl */`
+  #include <skinning_pars_vertex>
+  vec3 vertexWorld() {
+    return (getBoneMatrix(skinIndex.x)*vec4(position,1.)).xyz;
+  }
+`
+
+const character=/* glsl */`
+  varying vec3 world;
+  varying vec4 paint;
+  uniform float flash,evade,team,fade;
+  void main(){
+    vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+    vec3 eye=vec3(0.,.8,.6);
+    vec3 ray=normalize(vec3(-.78,1.,.28));
+    float metal=step(.5,paint.a);
+    float glint=pow(max(0.,dot(n,normalize(eye+ray))),13.);
+    float lit=.34+.66*sunlight(world);
+    float rim=pow(1.-clamp(dot(eye,n),0.,1.),2.5);
+    float warm=max(dot(n,ray),0.);
+    float cool=max(dot(n,normalize(vec3(.73,.49,-.9))),0.);
+    vec3 gold=vec3(1.,.78,.4);
+    vec3 sunHue=room>1.5 ? vec3(.77,.9,1.08) : vec3(1.13,.99,.79);
+    vec3 bounce=vec3(.314,.365,.482)+.08*n.y;
+    vec3 color=paint.rgb*(bounce+.87*warm*sunHue*lit+.76*cool*vec3(1.,.92,.79));
+    color+=glint*mix(.044,.47,metal)*sunHue+(metal*.22+.14)*pow(cool,5.)*gold;
+    vec3 tint=mix(vec3(1.,.56,.24),vec3(.29,1.,.94),team);
+    color+=rim*(.23+metal*.19)*tint;
+    if(paint.a>1.5)color=paint.rgb*1.16;
+    color+=(castLight(world)*.26+fireLight(world)*.57)*(.39+paint.rgb);
+    color=mix(color,vec3(.22,1.,.92),evade*(.23+.56*rim));
+    color=mix(color,vec3(1.,.95,.81),flash);
+    if(fade>0.) {
+      float grain=fract(dot(floor(world/5.),vec3(.137,.669,.483)));
+      float level=world.y/204.+grain*.34-fade*1.53;
+      if(level<0.)discard;
+      color=mix(vec3(1.,.61,.19),color,smoothstep(.06,.24,level));
+    }
+    gl_FragColor=vec4(color,1.);
+  }
+`
+
+function actor(kind:Role,uniforms:Lighting,geometry?:BufferGeometry) {
+  const {rig,skeleton,geo}=buildRig(kind,geometry)
+  const state={fade:{value:0},flash:{value:0},evade:{value:0},team:{value:Number(kind==='hero')}}
+  const material=new ShaderMaterial({
+    uniforms:{...uniforms,...state},side:DoubleSide,
+    vertexShader:skin+`
+      attribute vec4 dye;
+      varying vec4 paint;
+      varying vec3 world;
+      void main(){
+        world=vertexWorld();
+        paint=dye;
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader:sharedLight+character,
+  })
+  const mesh=new SkinnedMesh(geo,material)
+  mesh.add(rig.root)
+  mesh.bind(skeleton)
+  mesh.frustumCulled=false
+  return {kind,mesh,state,rig,owner:null as Point|null,motion:motion({x:0,y:0},0)}
+}
+
+const scale={hero:56,guard:48,archer:49,king:74}
+
+export function company(uniforms:Lighting,compact:boolean) {
+  const actors=new Scene()
+  const pool:ReturnType<typeof actor>[]=[]
+  const shapes=new Map<Role,BufferGeometry>()
+  const depth=new ShaderMaterial({
+    side:DoubleSide,
+    vertexShader:skin+`
+      void main(){
+        vec3 p=vertexWorld();
+        vec2 coord=(p.xz+p.y*vec2(1.06,.67))/vec2(1536.,1280.);
+        gl_Position=vec4(2.*coord,-p.y/440.,1.);
+      }`,
+    fragmentShader:'void main(){gl_FragColor=vec4(1.);}',
+  })
+  const mask=new WebGLRenderTarget(compact?768:1280,compact?640:1056)
+  uniforms.shade.value=mask.texture
+  const crystal=new Vector3()
+  const trails:{x:number;z:number;stride:number;heading:number}[]=[]
+  function allocate(kind:Role) {
+    const a=actor(kind,uniforms,shapes.get(kind))
+    shapes.set(kind,a.mesh.geometry)
+    actors.add(a.mesh)
+    pool.push(a)
+    return a
+  }
+  function update(s:Combat,reduced:boolean) {
+    for(const a of pool)a.mesh.visible=false
+    let running=0
+    const place=(p:Point,role:Role,direction:number,hit:number,wind:number,release:number,dash:number,growth:number)=>{
+      let a=pool.find(it=>it.owner===p)
+      const angle=heading(direction)
+      if(!a){
+        a=pool.find(it=>it.kind===role&&!it.owner)??allocate(role)
+        a.owner=p
+        a.motion=motion(p,angle)
+      }
+      const k=scale[role]*growth
+      a.mesh.visible=true
+      a.mesh.rotation.y=0
+      a.mesh.position.set(p.x-768,0,zOf(p.y+(role==='king'?27:14)))
+      a.mesh.scale.set(k,k*1.55,k)
+      a.state.fade.value=0
+      a.state.flash.value=reduced?0:Math.min(.87,hit*7.4)
+      a.state.evade.value=!reduced&&role==='hero'&&s.invulnerable>0?1:0
+      animate(a.rig,a.motion,role,p,angle,s.seconds,wind,release,dash,hit,reduced)
+      if(a.motion.mix>.25&&!reduced){
+        const trail=trails[running]??={x:0,z:0,stride:0,heading:0}
+        trail.x=a.mesh.position.x
+        trail.z=a.mesh.position.z
+        trail.stride=a.motion.cycle
+        trail.heading=a.motion.pace
+        running++
+      }
+      if(role==='hero'){
+        crystal.set(0,1.06,0)
+        a.rig.limbs[0].grip.localToWorld(crystal)
+      }
+    }
+    place(s.player,'hero',s.dashTime?s.dashAngle:s.face,s.flash,0,s.cast/.55,s.dashTime,1)
+    for(const e of s.enemies){
+      const tell=e.windup[0]
+      const growth=e.spawned&&!reduced?Math.min(1,.32+4.8*(s.roomTime-e.spawned)):1
+      place(e,e.kind,e.direction,e.flash,tell?1-tell.left/tell.duration:0,e.recoil/.28,0,growth)
+    }
+    trails.length=running
+    for(const a of pool){
+      if(a.mesh.visible||!a.owner)continue
+      // A removed enemy no longer has a target or attack. Keep only its
+      // last skeletal pose briefly as the armor dissolves into the sparks.
+      const old=a.owner
+      const impact=!reduced&&s.fx.find(fx=>fx.kind==='death' && fx.age<.34 && fx.x===old.x && fx.y===old.y)
+      if(!impact){a.owner=null;continue}
+      const f=impact.age/.34
+      a.mesh.visible=true
+      a.mesh.position.y=18*f
+      a.mesh.rotation.y=.19*f
+      a.state.fade.value=f
+      a.state.flash.value=.78*Math.max(0,1-4*f)
+    }
+  }
+  function shadows(renderer:WebGLRenderer,camera:Camera){
+    renderer.setRenderTarget(mask)
+    renderer.clear()
+    for(const a of pool)if(a.state.fade.value>0)a.mesh.visible=false
+    actors.overrideMaterial=depth
+    renderer.render(actors,camera)
+    actors.overrideMaterial=null
+    for(const a of pool)if(a.owner)a.mesh.visible=true
+    renderer.setRenderTarget(null)
+  }
+  function dispose() {
+    for(const {mesh} of pool){mesh.material.dispose(); mesh.skeleton.dispose()}
+    for(const geo of shapes.values())geo.dispose()
+    mask.dispose()
+    depth.dispose()
+  }
+  return {update,shadows,actors,crystal,trails,dispose}
+}

@@ -27,7 +27,27 @@ function slotsView(slots:Slot[],editable=false) {
       `<span>${card}<small>Tier ${tier}</small></span>`}
   </div>`).join('')}</div>`
 }
+function localSeats(b:Board,target:number|null,now:number) {
+  const options=[0,1].map(id=>{
+    const rivals=neighbors(b,id,now)
+    const count=rivals.filter(n=>!n.reason).length
+    const reason=target===null||b.active ? '' : target===id ? 'Your castle' :
+      rivals.find(n=>n.id===target)?.reason ?? 'No shared border.'
+    const review=target!==null&&!b.active&&!reason
+    return {id,count,reason,review}
+  }).sort((a,b)=>Number(b.review)-Number(a.review))
+  const hint=target===null||b.active?'Choose a castle to play.':
+    options.some(o=>o.review)?'Choose your attacker to review the raid.':'Choose a castle to find another target.'
+  return `<div class="seat-picker"><p>${hint}</p>
+    ${options.map(({id,count,reason,review},index)=>`<button data-action="seat" data-seat="${id}"
+      ${review?`data-review="${target}"`:''} class="${index===0?'primary':''}">
+      ${icon(review?'Swords':'Castle',19)}<span>${review?'Review raid':'Play'} as ${creators[id].handle}
+      ${review||b.active?'':`<small>${reason?reason.replace(/\.$/,'')+' · ':''}${count} ${count===1?'raid':'raids'} available</small>`}</span>
+    </button>`).join('')}</div>`
+}
+
 export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:number|null,draft?:Card[],canResume=false) {
+  const localGuest=seat===null&&import.meta.env.VITE_LOCAL_SEATS
   const active=b.active
   const nearby=seat===null?[]:neighbors(b,seat,now)
   const locked=active?.run.loadout
@@ -35,7 +55,7 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
     <span>${icon('Crown',17)} ${creators[seat].home} · ${count(b.territory,seat)} hexes</span>
     <button data-action="relocate" ${locked&&(seat===locked.defender||seat===locked.attacker)?'disabled':''}>${icon('Move',16)} Move castle</button>
     </div>`
-  const header=`<div class="world-heading"><h2>${screen==='nearby'?'Neighbors':screen==='log'?'Battle log':screen==='defense'?'My defense':seat===null?'Shared world':'Castle raid'}</h2>
+  const header=`<div class="world-heading"><h2>${screen==='nearby'?'Neighbors':screen==='log'?'Battle log':screen==='defense'?'My defense':localGuest?'Spectating':seat===null?'Shared world':'Castle raid'}</h2>
     ${screen==='map'?`<div class="realm-actions">
       ${seat!==null&&!active?`<button data-action="nearby">${icon('Castle',16)} Nearby <b>${nearby.filter(n=>!n.reason).length}</b></button>`:''}
       <button data-action="log" aria-label="Battle log">${icon('History',20)} Log</button></div>`:back}</div>`
@@ -51,15 +71,17 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
         ${icon(reason?'LockKeyhole':'Swords',18)}</button>`).join('')}</div>`
   }
   if (seat===null) {
+    const personal=personalKey()
+    const home=`<button class="${localGuest?'realm-back':'primary'}" data-action="${personal?'rejoin':'found'}">
+      ${icon('Castle',20)} ${personal?'Return to my castle':'Found a castle'}</button>`
     return header+`<span class="defender-art"></span>
-      ${personalKey()?'<button class="primary" data-action="rejoin">Return to my castle</button>':
-        `<button class="primary" data-action="found">${icon('Castle',20)} Found a castle</button>`}
-      ${selected===null?`<div>${profile(b,0)}${profile(b,1)}</div>`:`<div>${profile(b,selected)}</div>
-        <p>${fmt(creators[selected].followers)} followers · ${defense(selected).tier} garrison</p>`}
+      ${localGuest?'':home}
+      ${selected===null?(localGuest?'':`<div>${profile(b,0)}${profile(b,1)}</div>`):`<div>${profile(b,selected)}
+        <p>${fmt(creators[selected].followers)} followers · ${defense(selected).tier} garrison</p></div>`}
       ${active?`<div class="world-status">Raid in progress · ${left(active.expires,now)}</div>`:''}
+      ${localGuest?localSeats(b,selected,now)+home:''}
       ${log[0]??'<p>You’re watching the frontier. Captures appear here as they happen.</p>'}
-      ${import.meta.env.VITE_LOCAL_SEATS?`<div class="seat-picker"><h3>Choose a local castle</h3>
-        ${[0,1].map(id=>`<button data-action="seat" data-seat="${id}">${icon('Castle',17)} Play as ${creators[id].handle}</button>`).join('')}</div>`:
+      ${localGuest?'':
       `<form id="world-join"><label for="invite">Have a castle invite?</label>
         <div><input id="invite" type="password" name="invite" autocomplete="off" required placeholder="Private link or code"><button type="submit">Join</button></div>
       </form>`}
@@ -74,7 +96,7 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
   const source=`${stats.source}${stale(stats,now)?' · Stale':''} · ${stamp(stats.at)}`
   if (screen==='defense') {
     const slots=buildSlots(draft??info.queued??info.active,stakes.loss,stats,bracket(seat))
-    return header+profile(b,seat)+mine+`<p>${info.locked?'Today’s cards are locked. Edit tomorrow’s lineup.':'Choose a card for each room. Picking an equipped card swaps the two.'}</p>
+    return header+profile(b,seat)+mine+`<p>${info.locked?'Today’s cards are locked. Edit tomorrow’s lineup.':'Choose a card for each stage. Picking an equipped card swaps the two.'}</p>
       ${slotsView(slots,true)}
       <p class="world-source">${source}<br>${stats.baselineId?'24h change · '+(stats.matched+stats.fresh)+' posts':pendingLabel}</p>
       ${info.locked?`<p>Today · ${info.active.join(' → ')}</p>`:''}

@@ -124,9 +124,15 @@ function sailboat(){
   return design
 }
 
+// Combat only needs a handful of the Frontier models. Keep the atlas
+// castles and moving wildlife out of the raid's first frame.
+export function woodland(){
+  return {bridge:bridge(),oak:tree(false),pine:tree(true),stone:rocks()}
+}
+
 export function designs(){
-  const close={...movingDesigns(),round:keep(0),square:keep(1),bridge:bridge(),oak:tree(false),pine:tree(true),
-    houses:cottages(),fence:fence(),stone:rocks(),wheel:landmark(false),tower:landmark(true),sail:sailboat()}
+  const close={...movingDesigns(),round:keep(0),square:keep(1),...woodland(),
+    houses:cottages(),fence:fence(),wheel:landmark(false),tower:landmark(true),sail:sailboat()}
   const far={round:outpost(false),square:outpost(true),pine:tree(true,true),oak:tree(false,true)}
   return (kind:Prop,small:boolean)=>small&&kind in far?far[kind as keyof typeof far]:close[kind]
 }

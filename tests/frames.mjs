@@ -63,6 +63,7 @@ try {
     await page.mouse.down()
     await page.waitForTimeout(500)
   })
+  console.log('Raid renderer',await page.locator('#combat').getAttribute('data-renderer'))
   await sample('Gatehouse sustained fire',()=>page.waitForTimeout(10200))
   await page.mouse.up()
   assert.ok(await page.locator('#combat').isVisible())

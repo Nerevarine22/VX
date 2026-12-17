@@ -3,6 +3,20 @@
   user-select: none; isolation: isolate;
 }
 #battle:before { content:''; position:absolute; inset:0; background:#0b1118e8 }
+.field-loading {
+  position:absolute; inset:0; display:grid; place-items:center;
+  color:var(--text); font:650 17px var(--title); text-align:center;
+}
+.field-loading div { display:grid; justify-items:center; gap:10px; color:#d0ccc1; font:500 13px Inter, sans-serif }
+.field-loading svg { color:#f1d299 }
+.field-loading strong { font:640 27px var(--title); color:#fff4db }
+.field-loading div::after {
+  content:''; width:165px; height:2px; margin-top:8px; background:#73dbc7;
+  animation:preparing 1.2s ease-in-out infinite alternate; transform-origin:center;
+}
+@keyframes preparing { from{transform:scaleX(.2);opacity:.32} to{transform:scaleX(1);opacity:1} }
+@media(prefers-reduced-motion:reduce){.field-loading div::after{animation:none}}
+#battle .field-loading ~ :not(#pause-veil) { visibility:hidden }
 .raid-vitals.critical #life { background:var(--rust) }
 .raid-vitals.critical #hp { color:var(--rust) }
 #battle:has(.report):before { display:none }
@@ -12,11 +26,15 @@
   background-size: 100% 100%; box-shadow: 0 0 75px 35px #0a0e16ad;
 }
 .stage:after { content:''; position:absolute; inset:0; pointer-events:none; box-shadow: inset 0 -45px 65px -27px #070c13b0,inset 0 84px 90px -53px #070c13e3 }
-#combat { cursor: none; width: 100%; height: 100%; position: absolute; inset: 0 }
+#combat, .live-field { width:100%; height:100%; position:absolute; inset:0 }
+#combat { cursor:none }
+.live-field { pointer-events:none }
 #hero-foot, #targets, #targets .foe { position: absolute; pointer-events: none }
-#targets { inset: 0 }
-.foe { width: 4.1%; height: 7px; transform: translate(-50%, max(-93px,-9.6dvh)); background:#271413; border:1.5px solid #171110; box-shadow:0 1px 4px #090b0f }
-.foe i { display: block; height: 100%; background: #ff8865; border-top: 1px solid #ffbd9f }
+#targets { inset: 0; container-type:size }
+.foe { width: 4.1%; height: 7px; transform: translate(-50%,-11.35cqh); background:#271413; border:1.5px solid #171110; box-shadow:0 1px 4px #090b0f }
+#targets .foe.below { transform:translate(-50%,3.4cqh) }
+.foe:not(.king) { border-radius:2px; overflow:hidden }
+.foe i { display: block; height: 100%; background: #ee694a; border-top: 1px solid #ffbd9f }
 .foe.king { opacity:0; transform:translate(-50%,-6dvh) }
 #hero-foot { width: 2px; height: 2px }
 .hud {
@@ -43,6 +61,7 @@
 .dash-line .meter i { transition:none; background:#a6c7e9 }
 .dash-line b { font-weight:540; min-width:34px; text-align:right }
 .enemy-info { padding:13px 14px 13px 18px; --size:37px; text-align:right; font-size:14px }
+#battle:not(.touch-raid) #world-time { position:static; padding:4px 0; background:transparent; color:#eddfbc }
 .enemy-info small { display:block; font-size:12px; margin-top:4px; color:#d0ccc1 }
 #pause { display:grid; place-items:center; width:38px; height:38px; pointer-events:auto; border:1px solid #ffffff30; margin-left:5px; border-radius:5px; background:#ffffff08 }
 #pause:hover { background:#ffffff26 }
@@ -50,6 +69,22 @@
 .eyebrow { text-transform:uppercase; letter-spacing:.18em; font-size:11px; font-weight:700; color:#f0e4c6; display:flex; justify-content:center; align-items:center; gap:13px }
 .eyebrow i { width:6px; height:6px; transform:rotate(45deg); border:1px solid #f0e4c6 }
 .location h2 { font:650 clamp(19px,2.8vh,31px) var(--title); letter-spacing:.04em; margin:4px 0 0 }
+@media (min-width:736px) {
+  #battle:not(.touch-raid) .location {
+    padding:8px clamp(24px,2.3vw,38px) 10px;
+    min-width:min(230px,25vw); color:#fff4d8; isolation:isolate;
+  }
+  #battle:not(.touch-raid) .location::before,
+  #battle:not(.touch-raid) .location::after {
+    content:''; position:absolute; inset:0; z-index:-1;
+    background:#ceac70; opacity:.92;
+    clip-path:polygon(0 0,100% 0,calc(100% - 9px) 50%,100% 100%,0 100%,9px 50%);
+  }
+  #battle:not(.touch-raid) .location::after { inset:1px 2px; background:#10191c }
+  #battle:not(.touch-raid) .location .eyebrow { color:#e6c894 }
+  #battle:not(.touch-raid) .location h2 { margin-top:2px; font-size:clamp(17px,2.35vh,27px) }
+  #battle:not(.touch-raid) .boss-meter { width:min(23vw,350px); margin:5px auto 0 }
+}
 .boss-meter { position:relative; width:min(27vw,390px); height:11px; border:1px solid #b48d67; background:#3b201d; box-shadow:0 0 0 2px #140e0f; margin:7px 0 0 }
 .boss-meter i { background:#d95237 }
 .boss-meter:after { content:''; position:absolute; top:0; bottom:0; left:33%; width:33%; border-inline: 2px solid #251b17 }
@@ -109,7 +144,10 @@
   .hud { top:max(0px,calc(50% - 39vw - 160px)); padding-top:10px }
   .hint-bar { bottom:max(8px,calc(50% - 39vw - 110px)) }
   #objective { bottom:max(64px,calc(50% - 39vw - 53px)) }
-  .foe { transform:translate(-50%,max(-93px,-7.6vw)); height:5px }
+  .foe { height:5px }
+}
+@media (max-width:840px) {
+  #battle:not(.touch-raid) .enemy-info:has(#world-time) .avatar { display:none }
 }
 @media (max-width:735px) {
   .raid-vitals, .enemy-info { --size:24px; padding:8px; gap:7px }

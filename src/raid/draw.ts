@@ -1,21 +1,15 @@
-import { sprites } from './art.ts'
+import { shadow, sprites } from './art.ts'
 import { GATE, warded } from './combat.ts'
-import type { Combat, Point, Warning, EnemyKind } from './combat.ts'
+import type { Combat, Point, Warning } from './combat.ts'
+import rects from './art/rects.json'
+import { anchor, pose } from './poses.ts'
+import type { Role } from './poses.ts'
+import { braziers, channel, standards } from './field.ts'
 
 type Pen = CanvasRenderingContext2D
 const TAU = Math.PI*2
 const teal = '#63ffe1'
 const flame = '#ff754a'
-const candles = [
-  [[188,354],[1348,354],[158,637],[1377,637],[600,84],[937,84]],
-  [[464,200],[1072,200],[414,317],[1122,317],[351,470],[1183,470],[275,679],[1258,679]],
-  [[425,201],[1108,201],[232,520],[1301,520],[380,851],[1154,851]],
-]
-const frames = {
-  hero:[0,0,627,627, .40], guard:[628,0,625,627, .49],
-  archer:[0,630,584,624, .44], king:[586,627,668,627, .45],
-}
-
 function ellipse(c: Pen,x:number,y:number,rx:number,ry:number,fill:string) {
   c.beginPath()
   c.ellipse(x,y,rx,ry,0,0,TAU)
@@ -42,55 +36,70 @@ function light(c: Pen, x:number, y:number, r:number, color:string) {
   c.drawImage(texture,x-r,y-r,2*r,2*r)
 }
 
-type Texture=HTMLCanvasElement|ImageBitmap
-const atlas=new Map<string,Texture>()
-
-// Resize off the main thread when supported. Use the small result again for
-// hit feedback so no full-resolution image is resampled inside a raid.
-async function resizeSprite(x:number,y:number,w:number,h:number,width:number,height:number):Promise<Texture> {
-  if (typeof createImageBitmap==='function') {
-    try {
-      return await createImageBitmap(sprites,x,y,w,h,{resizeWidth:width,resizeHeight:height,resizeQuality:'high'})
-    } catch { /* Support browsers without bitmap crop and resize. */ }
-  }
-  const sprite=document.createElement('canvas')
-  sprite.width=width
-  sprite.height=height
-  sprite.getContext('2d')!.drawImage(sprites,x,y,w,h,0,0,width,height)
-  return sprite
-}
-
-export async function warmSprites() {
-  if (!sprites.naturalWidth) return
-  await Promise.all(Object.entries(frames).map(async ([kind,[x,y,w,h]])=>{
-    const width=kind==='king'?400:224
-    const height=Math.round(width*h/w)
-    const sprite=await resizeSprite(x,y,w,h,width,height)
-    atlas.set(kind,sprite)
-    const flash=document.createElement('canvas')
-    flash.width=width
-    flash.height=height
-    const pen=flash.getContext('2d')!
-    pen.drawImage(sprite,0,0,width,height)
-    pen.globalCompositeOperation='source-atop'
-    pen.fillStyle='#fff7cf88'
-    pen.fillRect(0,0,width,height)
-    atlas.set(kind+'-hit',flash)
-  }))
-}
-
-function torchlight(c: Pen, s: Combat, reduced:boolean) {
-  const t = reduced ? 0 : s.seconds
+// Cloth, sparks and current move independently of the cached landscape.
+function outdoors(c:Pen,s:Combat,reduced:boolean) {
+  const t=reduced?0:s.seconds
   c.save()
-  c.globalCompositeOperation = 'lighter'
-  for (const [x,y] of candles[s.room]) {
-    const flicker = .87 + Math.sin(9*t+x)*.12 + Math.sin(21*t+y)*.065
-    light(c,x,y,125*flicker,'#ff691529')
-    light(c,x,y-5,46*flicker,'#ff911b5c')
-    for (let j=0;j<7;j++) {
-      const f = (j/7+t*(.44 + j*.02))%1
-      const offset = Math.sin(x+j*61+f*4)*(8+f*20)
-      ellipse(c,x+offset,y-80*f,1.5*(1-f)+.4,2*(1-f)+.6,'#ffc05c')
+  for(const [x,y] of standards[s.room]) {
+    const wave=t*3.8+x
+    const color=s.phase==='exit'?'#027c73':'#aa301d'
+    const point=(u:number,v:number)=>{
+      const rise=u*(5*Math.sin(wave-5*u)+4)
+      return [x+3+u*64-14*Math.max(0,1-Math.abs(v-.5)*2)*u**7,
+        y-77+v*35+rise] as const
+    }
+    const strip=(left:number,right:number,top:number,bottom:number,dye:string)=>{
+      c.beginPath()
+      c.moveTo(...point(left,top))
+      c.lineTo(...point(right,top))
+      c.lineTo(...point(right,bottom))
+      c.lineTo(...point(left,bottom))
+      c.fillStyle=dye
+      c.fill()
+    }
+    for(let i=0;i<10;i++){
+      const u=i/10
+      strip(u,u+.113,0,1,'#ffc56d')
+      strip(u,u+.113,.072,.928,color)
+      c.globalAlpha=.28+.22*Math.sin(5*u-wave)
+      strip(u,u+.113,0,1,'#4d1520')
+      c.globalAlpha=1
+    }
+    c.save()
+    c.translate(...point(.31,.5))
+    c.rotate(Math.PI/4)
+    c.fillStyle='#ffe4aa'
+    c.fillRect(-6,-6,12,12)
+    c.fillStyle=color
+    c.fillRect(-3,-3,6,6)
+    c.restore()
+  }
+  if(s.room===2)for(const {x,y,scale} of braziers){
+    const cy=y-104*scale
+    light(c,x,cy,69,'#ff762180')
+    for(let j=0;j<8;j++) {
+      const f=(j/8+t*(.74+j*.066))%1
+      const dx=Math.sin(4*t+j*61+x)*10+6*f
+      ellipse(c,x+dx,cy-38*f,9*(1-f),14*(1-f),j%3?'#ff9232':'#ffd464')
+    }
+    ellipse(c,x,cy-4,10,8,'#fff18f')
+  }
+  if(!reduced) {
+    for(let i=0;i<49;i++) {
+      const y=i*20.8+11*Math.sin(t*.7+i*11)
+      if(s.room===0 && Math.abs(y-528)<53 || s.room===1 && Math.abs(y-294)<67) continue
+      const x=channel(s.room,y)+Math.sin(i*119)*39
+      c.fillStyle='rgba(217,255,245,'+(.32+.29*Math.sin(t*2+i*39))+')'
+      c.fillRect(x,y,6+8*Math.cos(i+t),1.9)
+    }
+    for(let i=0;i<25;i++){
+      const x=(i*383+t*(34+i%4*12))%1656-60
+      const y=36+i*41+17*Math.sin(t+i*7)
+      c.save()
+      c.translate(x,y)
+      c.rotate(t*2+i)
+      ellipse(c,0,0,4.5,1.7+.8*Math.cos(i+t*5),i%2?'#ffcf61aa':'#fff2b5bd')
+      c.restore()
     }
   }
   c.restore()
@@ -103,16 +112,16 @@ function warning(c: Pen, a: Warning, burst = false) {
   c.translate(a.x,a.y)
   c.rotate(a.angle)
   if (a.shape === 'ray') {
-    c.fillStyle = '#ff523233'
+    c.fillStyle = '#b3181363'
     c.fillRect(0,-13,a.radius,26)
-    c.fillStyle = '#ff875e'
+    c.fillStyle = '#bc321f'
     c.fillRect(0,-1.5,a.radius,3)
     c.fillStyle = '#ffe2b8'
     c.fillRect(0,-2,a.radius*f,4)
     for (let i=0;i<10;i++) {
       const x = ((i+f)*101)%a.radius
       c.beginPath(); c.moveTo(x,-7); c.lineTo(x+9,0); c.lineTo(x,7)
-      c.lineWidth=2; c.strokeStyle='#ffb786'; c.stroke()
+      c.lineWidth=2; c.strokeStyle='#fff3d8'; c.stroke()
     }
   } else {
     const circle = a.shape === 'circle'
@@ -125,10 +134,13 @@ function warning(c: Pen, a: Warning, burst = false) {
     }
     arc(a.radius)
     const signal=a.label==='Signal burst'
-    c.fillStyle = burst ? '#ffbb7ba6' : signal ? '#b649dd78' : '#c92d2759'
+    c.fillStyle = burst ? '#ffbb7ba6' : signal ? '#79399892' : '#af20166b'
     c.fill()
+    c.lineWidth=7
+    c.strokeStyle=signal?'#471f63':'#952419'
+    c.stroke()
     c.lineWidth = 3.5
-    c.strokeStyle = signal ? '#f5b3ff' : '#ff7d59'
+    c.strokeStyle = signal ? '#f5b3ff' : '#ff9560'
     c.stroke()
     c.save()
     c.clip()
@@ -140,13 +152,13 @@ function warning(c: Pen, a: Warning, burst = false) {
     c.stroke()
     c.restore()
     arc(a.radius*f)
-    c.fillStyle = '#ff684738'
+    c.fillStyle = signal ? '#bf63ed59' : '#ff684738'
     c.fill()
-    c.strokeStyle = '#ffcc99'
+    c.strokeStyle = signal?'#f6d4ff':'#ffcc99'
     c.lineWidth = 2.6
     c.stroke()
     c.lineWidth = 2
-    c.strokeStyle = '#ff9978'
+    c.strokeStyle = signal?'#f5c6ff':'#ffe7ad'
     c.beginPath(); c.arc(0,0,a.radius-11,-half,half); c.stroke()
     const n = circle ? 12 : 6
     for (let i=0;i<n;i++) {
@@ -162,34 +174,87 @@ function warning(c: Pen, a: Warning, burst = false) {
 
 function ring(c:Pen, p:Point, r:number, color:string) {
   c.beginPath(); c.ellipse(p.x,p.y,r,r*.59,0,0,TAU)
+  c.strokeStyle='#0e2428a6'; c.lineWidth=6; c.stroke()
   c.strokeStyle=color; c.lineWidth=2.8; c.stroke()
 }
 
-function figure(c: Pen, p: Point, kind: EnemyKind|'hero', bearing: number, stride:number,
-  hit:number, action:number, t:number, reduced:boolean) {
-  const king = kind === 'king', hero = kind === 'hero'
-  const size = king ? 217 : hero ? 121 : kind === 'guard' ? 108 : 103
-  const [,,w,h,anchor] = frames[kind]
-  const walking = reduced ? 0 : Math.abs(Math.sin(stride))
-  const kick = reduced ? 0 : Math.sin(Math.PI*action)*(king ? 23 : 11)
-  const foot = p.y + size*.16
-  ellipse(c,p.x,foot-8,size*.38,size*.13,'#0408126e')
-  ellipse(c,p.x,foot-8,size*.26,size*.085,'#02050abf')
-  if (hero || king) {
-    light(c,p.x,p.y-18,size*.89,hero?'#27f6d43c':'#f342142d')
-    ring(c,{x:p.x,y:foot-7},size*.38,hero?'#78f9d7':'#ff7856')
-  }
+// Only the current animation frame needs a tinted copy on impact.
+const flash=document.createElement('canvas')
+flash.width=flash.height=272
+const fx=flash.getContext('2d')!
+
+function figure(c:Pen,p:Point,kind:Role,bearing:number,stride:number,hit:number,
+                wind:number,release:number,dash:number,t:number,reduced:boolean) {
+  const hero=kind==='hero',king=kind==='king'
+  const size=king?324:hero?216:kind==='guard'?182:190
+  const {frame,row,moving,cycle,travel}=pose(p,kind,bearing,stride,t,wind,release,dash,reduced)
+  const foot=p.y+(king?28:16)
+  const radius=king?68:hero?41:34
   c.save()
-  const hop = 5*walking + (reduced ? 0 : 1.7*Math.sin(3*t+p.x))
-  c.translate(p.x + Math.cos(bearing)*kick, foot-hop + Math.sin(bearing)*kick)
-  if (Math.cos(bearing) > 0) c.scale(-1,1)
-  const sprite=atlas.get(kind+(hit>0?'-hit':''))
-  if (sprite) c.drawImage(sprite,-anchor*size,-size*h/w,size,size*h/w)
-  else ellipse(c,0,-size*.37,size*.34,size*.38,hero?teal:flame)
-  if (hero) light(c,-size*.23,-size*.71,34,'#41ffc985')
-  if (king) {
-    light(c,-size*.34,-size*.39,43,'#ff831565')
-    light(c,size*.24,-size*.4,43,'#ff831565')
+  c.translate(p.x,foot)
+  const sprite=sprites[kind],sheet=rects[kind]
+  const [x,y,w,h,l,top]=sheet.frames[row*sheet.columns+frame]
+  const scale=size/sheet.size
+  const left=scale*l-size/2,dy=scale*top-size*anchor
+  if(shadow.naturalWidth && sprite?.naturalWidth){
+    const ratio=shadow.naturalWidth/sprite.naturalWidth
+    c.save()
+    c.globalAlpha*=.42
+    c.transform(.94,0,-.845,-.418,0,-4)
+    c.drawImage(shadow,x*ratio,sheet.shadowY+y*ratio,w*ratio,h*ratio,left,dy,w*scale,h*scale)
+    c.restore()
+  }
+  ellipse(c,0,-4,radius*.91,radius*.445,'#12162383')
+  ellipse(c,0,-3,radius*.64,radius*.265,'#10111e7c')
+  if (hero || king) {
+    ellipse(c,0,-5,radius,radius*.59,hero?'#00595654':'#691e1180')
+    ring(c,{x:0,y:-5},radius,hero?'#78f9d7':'#ff8252')
+    if(hero){
+      c.save()
+      c.translate(0,-5)
+      c.scale(1,.59)
+      for(let i=0;i<4;i++){
+        c.rotate(Math.PI*.5)
+        c.beginPath()
+        c.arc(0,0,radius+6,.19,1.38)
+        c.strokeStyle='#94ffedb0'
+        c.lineWidth=2.3
+        c.stroke()
+        c.save()
+        c.translate(radius+5,0)
+        c.rotate(Math.PI/4)
+        c.fillStyle='#c8fff5'
+        c.fillRect(-3,-3,6,6)
+        c.restore()
+      }
+      c.restore()
+    }
+  }
+  if (moving && !reduced) {
+    for(let i=0;i<4;i++){
+      const age=(cycle*2+i*.28)%1
+      const d=age*radius*1.3+10
+      const x=-Math.cos(travel)*d+Math.sin(travel)*(i-1.5)*8
+      const y=-Math.sin(travel)*d-15*age
+      ellipse(c,x,y,3+age*7,2+age*6,'rgba(249,221,162,'+(.56*(1-age))+')')
+    }
+  }
+  const kick=reduced?0:Math.sin(Math.PI*Math.max(0,(release-.48)/.52))*(king?15:7)
+  const idle=reduced || moving || wind || dash ? 0 : Math.sin(t*3.35+p.x)*1.6
+  c.translate(Math.cos(bearing)*kick,Math.sin(bearing)*kick-idle)
+  if (sprite?.naturalWidth) {
+    if(hit>0 && !reduced) {
+      fx.clearRect(0,0,w,h)
+      fx.drawImage(sprite,x,y,w,h,0,0,w,h)
+      fx.globalCompositeOperation='source-atop'
+      fx.fillStyle='#fff9d8a8'
+      fx.fillRect(0,0,w,h)
+      fx.globalCompositeOperation='source-over'
+      c.drawImage(flash,0,0,w,h,left,dy,w*scale,h*scale)
+    } else c.drawImage(sprite,x,y,w,h,left,dy,w*scale,h*scale)
+  } else ellipse(c,0,-size*.25,size*.16,size*.21,hero?teal:flame)
+  if(hero && release>.66 && !reduced) {
+    light(c,Math.cos(bearing)*43,-48+Math.sin(bearing)*36,52,'#49ffe7bd')
   }
   c.restore()
 }
@@ -209,11 +274,118 @@ function sparks(c: Pen, p:Point, age:number, color:string, size:number) {
   c.restore()
 }
 
-export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean, reticle:'idle'|'aim'|'mouse'='mouse') {
+// Follow the bolt's actual bearing and leading edge. The long, tapered
+// wake sits behind the collision point so the tip remains easy to dodge.
+function projectile(c:Pen,b:Combat['bolts'][number],t:number,reduced:boolean) {
+  c.save()
+  c.translate(b.x,b.y-16)
+  c.rotate(b.direction)
+  const ember=b.hostile
+  light(c,-6,0,ember?44:51,ember?'#ff570abd':'#08f4daad')
+  c.beginPath()
+  c.moveTo(-71,0)
+  c.quadraticCurveTo(-36,-3,-11,-10)
+  c.lineTo(ember?12:8,0)
+  c.lineTo(-11,10)
+  c.quadraticCurveTo(-36,3,-71,0)
+  c.fillStyle=ember?'#de3b15':'#009b9e'
+  c.fill()
+  if (ember) {
+    c.beginPath()
+    c.moveTo(-42,0); c.lineTo(4,0)
+    c.strokeStyle='#ffeb98'
+    c.lineWidth=3
+    c.stroke()
+    c.beginPath()
+    c.moveTo(12,0); c.lineTo(-10,-8); c.lineTo(-4,0); c.lineTo(-10,8)
+    c.fillStyle='#fff4ce'
+    c.fill()
+  } else {
+    ellipse(c,-3,0,13,9,'#4effee')
+    ellipse(c,-1,0,9,6,'#eeffff')
+    for (let i=0;i<2;i++) {
+      const d=(i?1:-1)*Math.sin(t*21)
+      c.beginPath()
+      c.moveTo(-59,0)
+      c.bezierCurveTo(-50,11*d,-27,-15*d,-7,-4*d)
+      c.lineWidth=2
+      c.strokeStyle='#d3fff5'
+      c.stroke()
+    }
+  }
+  if (!reduced) for(let i=0;i<7;i++){
+    const f=(t*3+i*.17)%1
+    ellipse(c,-10-68*f,(6+f*8)*Math.sin(i*7+t*11),2.1-f,1.9-f,ember?'#ffbe50':teal)
+  }
+  c.restore()
+}
+
+function impact(c:Pen,a:Warning,age:number) {
+  const f=age/.35
+  c.save()
+  c.translate(a.x,a.y)
+  c.rotate(a.angle)
+  if(a.shape==='sector'){
+    const r=Math.min(a.radius*.95,254)
+    // The cutting edge crosses the sector as the attack releases.
+    const end=a.half*Math.min(1,f*4-1)
+    const start=Math.max(-a.half,end-a.half*1.43)
+    c.beginPath()
+    c.arc(0,0,r,start,end)
+    c.arc(0,0,r-9-12*f,end,start,true)
+    c.closePath()
+    c.fillStyle='#ff9d4f'
+    c.fill()
+    c.beginPath()
+    c.arc(0,0,r,start,end)
+    c.strokeStyle='#fff5ce'
+    c.lineWidth=5
+    c.stroke()
+  } else {
+    const magic=a.label==='Signal burst'
+    light(c,0,0,a.radius,magic?'#ee90ffbf':'#ff913bab')
+    c.beginPath()
+    c.arc(0,0,a.radius*(.35+.65*Math.sqrt(f)),0,TAU)
+    c.lineWidth=8*(1-f)
+    c.strokeStyle=magic?'#f7bcff':'#ffecad'
+    c.stroke()
+  }
+  c.restore()
+}
+
+function ward(c:Pen,x:number,y:number,t:number){
+  c.save()
+  c.translate(x,y-53)
+  ellipse(c,0,0,116,116,'#ffc25e17')
+  c.beginPath()
+  c.arc(0,0,116,0,TAU)
+  c.strokeStyle='#ffda9285'
+  c.lineWidth=2
+  c.stroke()
+  c.rotate(.32*t)
+  for(let i=0;i<6;i++){
+    c.rotate(TAU/6)
+    c.beginPath()
+    c.arc(0,0,112,.09,.96)
+    c.lineWidth=3.5
+    c.strokeStyle='#ffdf92'
+    c.stroke()
+    c.beginPath()
+    c.moveTo(103,0); c.lineTo(113,-6); c.lineTo(123,0); c.lineTo(113,6)
+    c.closePath()
+    c.fillStyle='#ffd36d'
+    c.fill()
+    ellipse(c,113,0,3,3,'#fff9d7')
+  }
+  c.restore()
+}
+
+export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean, reticle:'idle'|'aim'|'mouse'='mouse', live=false) {
   c.clearRect(0,0,1536,1024)
-  torchlight(c,s,reduced)
+  if(!live)outdoors(c,s,reduced)
   const t = reduced ? 0 : s.seconds
   if (s.phase === 'exit') {
+    ellipse(c,GATE.x,GATE.y,97,58,'#07473dc2')
     light(c,GATE.x,GATE.y,151,'#41ffc473')
     ring(c,GATE,97,teal)
     ring(c,GATE,75+Math.sin(t*4)*9,'#b6ffec')
@@ -228,62 +400,40 @@ export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean, reticl
   if (s.room === 2) c.ellipse(768,538,495,422,0,0,TAU)
   else if (s.room === 0) c.rect(249,181,1038,669)
   else {
-    c.moveTo(518,166); c.lineTo(1018,166); c.lineTo(1325,1024); c.lineTo(211,1024)
+    c.moveTo(518,166); c.lineTo(1018,166); c.lineTo(1296,938); c.lineTo(240,938)
     c.closePath()
   }
   c.clip()
-  for (const marker of s.signal) warning(c,marker)
-  for (const e of s.enemies) for (const a of e.windup) warning(c,a)
+  if(!live){
+    for (const marker of s.signal) warning(c,marker)
+    for (const e of s.enemies) for (const a of e.windup) warning(c,a)
+  }
   for (const fx of s.fx) {
     if (fx.kind === 'blast' && fx.age < .35) {
       c.globalAlpha = 1-fx.age/.35
-      warning(c,fx.area!,true)
+      if(!live)warning(c,fx.area!,true)
+      if(!reduced)impact(c,fx.area!,fx.age)
       c.globalAlpha = 1
     }
-    if (fx.kind === 'dash' && fx.age < .36 && !reduced) {
+    if (!live && fx.kind === 'dash' && fx.age < .36 && !reduced) {
       c.globalAlpha = 1-fx.age/.36
       light(c,fx.x,fx.y-19,45,'#6ffff481')
       c.globalAlpha = 1
     }
   }
   c.restore()
-  const faces = [
-    ...s.enemies.map(e => ({ y:e.y, paint() {
-      if (e.bonus) ring(c,{x:e.x,y:e.y+7},40,e.bonus==='Momentum'?'#92baff':e.bonus==='Reach'?'#92efd7':'#ffb28c')
-      const f = reticle!=='mouse' && e.spawned===0 ? 1 : Math.min(1,(s.roomTime-e.spawned)*3.5)
-      c.globalAlpha = f
-      figure(c,e,e.kind,e.direction,e.stride,e.flash,e.recoil/.28,t,reduced)
-      c.globalAlpha = 1
-      if (e.kind === 'king' && warded(s)) {
-        c.lineWidth = 4; c.strokeStyle = '#ffcf97'; c.fillStyle = '#ff974523'
-        c.beginPath(); c.arc(e.x,e.y-60,114,0,TAU); c.fill(); c.stroke()
-      }
-    }})),
-    {y:s.player.y,paint() {
-      if (s.invulnerable>0 && !s.flash && !reduced) c.globalAlpha=.67
-      figure(c,s.player,'hero',s.face,s.stride,s.flash,Math.max(0,(s.cast-.31)/.24),t,reduced)
-      c.globalAlpha=1
-      c.save(); c.translate(s.player.x,s.player.y-13); c.rotate(s.face)
-      c.fillStyle = teal; c.beginPath(); c.moveTo(82,0); c.lineTo(66,-7); c.lineTo(69,0); c.lineTo(66,7); c.fill()
-      c.restore()
-    }},
-  ]
-  faces.sort((a,b) => a.y-b.y).forEach(f => f.paint())
-  for (const b of s.bolts) {
-    c.save()
-    c.translate(b.x,b.y-18); c.rotate(b.direction)
-    const tint = b.hostile ? flame : teal
-    light(c,0,0,42,tint+'9c')
-    c.fillStyle=tint
-    c.beginPath(); c.moveTo(-62,0); c.lineTo(0,-10); c.lineTo(9,0); c.lineTo(0,10); c.fill()
-    ellipse(c,0,0,10,10,tint)
-    ellipse(c,0,0,8,5,'#fffbe9')
-    if (!reduced) for (let i=1; i<7; i++) ellipse(c,-9*i,8*Math.sin(t*15+i*7),2,2,tint)
+  if(!live)drawSprites(c,s,reduced,t)
+  if(reticle!=='idle') {
+    c.save(); c.translate(s.player.x,s.player.y-13); c.rotate(s.face)
+    c.translate(41*Math.max(0,-Math.sin(s.face))**3,0)
+    c.fillStyle = teal; c.beginPath(); c.moveTo(78,0); c.lineTo(62,-7); c.lineTo(65,0); c.lineTo(62,7); c.closePath()
+    c.strokeStyle='#122f31'; c.lineWidth=3; c.stroke(); c.fill()
     c.restore()
   }
+  for (const b of s.bolts) if(!live||b.hostile)projectile(c,b,t,reduced)
   for (const fx of s.fx) {
     if (fx.kind === 'dash' || fx.kind === 'blast') continue
-    if (!reduced) sparks(c,fx,fx.age,fx.kind === 'spark' ? teal : flame,fx.kind === 'death' ? 91 : 47)
+    if (!live && !reduced) sparks(c,fx,fx.age,fx.kind === 'spark' ? teal : flame,fx.kind === 'death' ? 91 : 47)
     if (fx.kind === 'wound' || fx.kind === 'block') {
       c.save()
       c.textAlign='center'; c.font='bold 28px Inter'
@@ -293,7 +443,7 @@ export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean, reticl
       c.restore()
     }
   }
-  if (s.flash > 0) {
+  if (s.flash > 0 && !reduced) {
     c.strokeStyle='rgba(240,60,28,'+s.flash*2+')'
     c.lineWidth=36; c.strokeRect(0,0,1536,1024)
   }
@@ -312,9 +462,31 @@ export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean, reticl
   }
   c.translate(pointer.x,pointer.y)
   if (reticle==='aim') c.scale(1.8,1.8)
-  c.lineWidth=2; c.strokeStyle='#bcfff3'; c.lineJoin='round'
-  c.beginPath(); c.arc(0,0,13,0,TAU); c.stroke()
-  for (let i=0;i<4;i++) { c.rotate(Math.PI/2); c.fillStyle=teal; c.fillRect(-1,10,2,11) }
+  c.beginPath(); c.arc(0,0,13,0,TAU)
+  c.lineWidth=5; c.strokeStyle='#152728'; c.stroke()
+  c.lineWidth=2; c.strokeStyle='#bcfff3'; c.stroke()
+  for (let i=0;i<4;i++) { c.rotate(Math.PI/2); c.fillStyle='#152728'; c.fillRect(-2,9,4,13); c.fillStyle=teal; c.fillRect(-1,10,2,11) }
   ellipse(c,0,0,2,2,teal)
   c.restore()
+}
+
+function drawSprites(c:Pen,s:Combat,reduced:boolean,t:number){
+  const faces = [
+    ...s.enemies.map(e => ({ y:e.y, paint() {
+      if (e.bonus) ring(c,{x:e.x,y:e.y+7},40,e.bonus==='Momentum'?'#92baff':e.bonus==='Reach'?'#92efd7':'#ffb28c')
+      const f = e.spawned===0 || reduced ? 1 : Math.min(1,(s.roomTime-e.spawned)*6)
+      c.globalAlpha = f
+      const tell=e.windup[0]
+      const wind=tell?Math.max(.001,1-tell.left/tell.duration):0
+      figure(c,e,e.kind,e.direction,e.stride,e.flash,wind,e.recoil/.28,0,t,reduced)
+      c.globalAlpha = 1
+      if(e.kind==='king' && warded(s))ward(c,e.x,e.y,t)
+    }})),
+    {y:s.player.y,paint() {
+      if (s.invulnerable>0 && !s.flash && !reduced) c.globalAlpha=.67
+      figure(c,s.player,'hero',s.dashTime?s.dashAngle:s.face,s.stride,s.flash,0,s.cast/.55,s.dashTime,t,reduced)
+      c.globalAlpha=1
+    }},
+  ]
+  faces.sort((a,b) => a.y-b.y).forEach(f => f.paint())
 }

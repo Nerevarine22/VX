@@ -2,17 +2,17 @@ import { avatar, clock, icon, region, touchScreen } from '../ui.ts'
 import { roster as creators } from '../world/roster.ts'
 import type { Side } from '../duel.ts'
 import type { Checkpoint, Run, Receipt } from './state.ts'
-import { backdrops, ready } from './art.ts'
+import { backdrops, prepareArt } from './art.ts'
 import { createCombat, DODGE, rooms, snapshot, step, STEP, warded, waveCount } from './combat.ts'
 import { modifier } from '../defense/lineup.ts'
 import type { Input } from './combat.ts'
-import { draw, warmSprites } from './draw.ts'
+import type { Battlefield } from './live/scene.ts'
+import { draw } from './draw.ts'
 import { follow, indicator, view } from './camera.ts'
 import { GATE } from './combat.ts'
 import { reportScreen } from './preview.ts'
 import { bindTouch, touchAim, enterFullscreen, leaveFullscreen } from './touch.ts'
 
-const artPrepared = ready.then(warmSprites)
 const battle = region('#battle')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const keys = ['KeyW','KeyA','KeyS','KeyD','Space']
@@ -39,7 +39,7 @@ export function showReceipt(r: Receipt, shared=false) {
   battle.classList.remove('awaiting-input')
   battle.classList.toggle('touch-raid',touchScreen.matches)
   display(true)
-  battle.style.backgroundImage = 'url('+backdrops[r.checkpoint.room].src+')'
+  battle.style.backgroundImage = 'url('+backdrops[r.checkpoint.room]+')'
   battle.innerHTML = `<div class="battle-overlay report">${reportScreen(r,shared)}</div>`
   region(shared?'[data-action="raid-return"]':'[data-action="raid-replay"]').focus({ preventScroll: true })
 }
@@ -77,8 +77,9 @@ export function play(run: Run, handlers: Handlers) {
   battle.classList.toggle('awaiting-input',waiting)
   battle.classList.remove('wide-room')
   battle.innerHTML = `
+    <div class="field-loading" role="status"><div>${icon('Castle',32)}<strong>${rooms[s.room]}</strong>Preparing the battlefield</div></div>
     <div class="stage">
-      <canvas id="combat" width="1536" height="1024" aria-label="Castle combat"></canvas>
+      <canvas id="combat" width="1536" height="1024" aria-label="Frontier battlefield"></canvas>
       <div id="targets"></div>
       <div id="hero-foot" aria-label="Your raider"></div>
     </div>
@@ -95,12 +96,12 @@ export function play(run: Run, handlers: Handlers) {
       <div class="location"></div>
       <div class="enemy-info"><div><strong>${creators[defender].handle}</strong>
         <small>${run.tier} garrison</small></div>${avatar(defender)}
+        ${handlers.timeLeft ? '<span id="world-time"></span>' : ''}
         <button id="zoom-room" aria-label="Zoom out" aria-pressed="false">${icon('Minus',20)}</button>
         <button id="full-screen" aria-label="Enter fullscreen" hidden></button>
         <button id="pause" aria-label="Pause raid" title="Pause (Esc)">${icon('Pause',19)}</button>
       </div>
     </div>
-    ${handlers.timeLeft ? '<span id="world-time"></span>' : ''}
     <div id="phase-bonus"></div>
     <div class="hint-bar" id="keyboard-guide"><span><kbd>WASD</kbd> Move</span><span><kbd>Hold click</kbd> Cast</span><span><kbd>Space</kbd> Dodge</span><span><kbd>Esc</kbd> Pause</span></div>
     <div id="touch-controls" role="group" aria-label="Touch controls">
@@ -126,6 +127,11 @@ export function play(run: Run, handlers: Handlers) {
   const area=region('#camera-area')
   const zoom=region('#zoom-room')
   const canvas = region('#combat') as HTMLCanvasElement
+  const world=document.createElement('canvas')
+  world.className='live-field'
+  world.setAttribute('aria-hidden','true')
+  let field:Battlefield|null=null
+  let rendering=true
   const pen = canvas.getContext('2d')!
   const veil = region('#pause-veil')
   const objective = region('#objective')
@@ -142,7 +148,7 @@ export function play(run: Run, handlers: Handlers) {
   })
   let actorKey = ''
   function roomView() {
-    const bg = 'url('+backdrops[s.room].src+')'
+    const bg = 'url('+backdrops[s.room]+')'
     battle.style.backgroundImage = bg
     stage.style.backgroundImage = bg
     const slot=slots[s.room]
@@ -179,10 +185,19 @@ export function play(run: Run, handlers: Handlers) {
   const text=(el:HTMLElement,value:string)=>{ if (el.textContent!==value) el.textContent=value }
   let shownHP=-1
   function paint() {
-    if (!loaded) return
+    if (!loaded||!rendering) return
     positionCamera()
     const reticle=touchScreen.matches ? (pad.firing ? 'aim' : 'idle') : 'mouse'
-    draw(pen,s,input.aim,reduced.matches,reticle)
+    if(field){
+      try {
+        field.render(s,canvas.width,reduced.matches)
+      }catch(err){
+        console.warn('Raid renderer unavailable',err)
+        void fallback()
+        return
+      }
+    }
+    draw(pen,s,input.aim,reduced.matches,reticle,!!field)
     if (s.hp!==shownHP) {
       life.style.width = s.hp+'%'
       text(hp,s.hp+' / 100')
@@ -214,15 +229,20 @@ export function play(run: Run, handlers: Handlers) {
       const el = targets.children[index] as HTMLElement
       el.style.left = enemy.x/15.36+'%'
       el.style.top = enemy.y/10.24+'%'
+      // Keep the meter clear of the hero when a guard passes in front.
+      // Leave a small dead band so diagonal movement cannot flicker it.
+      const gap=enemy.y-s.player.y
+      const pad=el.classList.contains('below') ? 12 : 0
+      el.classList.toggle('below',gap>5-pad && gap<128+pad && Math.abs(enemy.x-s.player.x)<67+pad)
       if (el.getAttribute('aria-valuenow')!==String(enemy.hp)) {
         el.setAttribute('aria-valuenow',String(enemy.hp))
         const meter = enemy.kind === 'king' ? region('#boss-life') : el.firstElementChild as HTMLElement
         meter.style.width = 100*enemy.hp/enemy.max+'%'
       }
     })
-    if (s.room !== 2) text(region('#wave'),s.phase === 'exit' ? 'Hall cleared' : 'Wave '+s.wave+' of '+waveCount(s))
+    if (s.room !== 2) text(region('#wave'),s.phase === 'exit' ? 'Field cleared' : 'Wave '+s.wave+' of '+waveCount(s))
     const warning = s.enemies.find(e => e.kind === 'king')?.windup[0] ?? s.signal[0]
-    const gate=touchScreen.matches ? 'Reach the gate ↑  +28 HP' : 'Reach the north gate  ·  Restore up to 28 HP'
+    const gate=touchScreen.matches ? 'Reach the marker ↑  +28 HP' : 'Reach the north marker  ·  Restore up to 28 HP'
     const note = s.phase === 'exit' ? gate
       : s.intermission ? 'Reinforcements arriving' : warded(s) ? 'Defeat the guards to break the ward'
       : warning?.label ?? ''
@@ -284,11 +304,11 @@ export function play(run: Run, handlers: Handlers) {
   function loop(stamp:number) {
     if (stopped) return
     if (handlers.timeLeft) text(region('#world-time'),handlers.timeLeft())
-    if (!paused && !waiting) {
+    if (!paused && !waiting && rendering) {
       const dt=previous ? (stamp-previous)/1000 : 0
       // A stalled compositor must not make a warning expire in one jump.
       lag += dt>.1 ? STEP : Math.min(STEP*3,dt)
-      if (dt>0 && dt<.3) sample(dt)
+      if (dt>0) sample(dt)
       input.move.x = pad.move.x || Number(pressed.has('KeyD'))-Number(pressed.has('KeyA'))
       input.move.y = pad.move.y || Number(pressed.has('KeyS'))-Number(pressed.has('KeyW'))
       const stepped=lag>=STEP
@@ -353,11 +373,11 @@ export function play(run: Run, handlers: Handlers) {
   document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) pause() },options)
   let quality=1, slow=0, samples=0
   function sample(dt:number) {
-    if (quality<1) return
+    if (quality<=.56) return
     if (dt>.026) slow++
     if (++samples<90) return
     if (slow>32) {
-      quality=.74
+      quality=quality===1?.76:.56
       measure()
     }
     slow=samples=0
@@ -376,7 +396,7 @@ export function play(run: Run, handlers: Handlers) {
       radar.replaceChildren()
     }
     // Bound fill cost on high-DPI displays and lower it only after sustained slow frames.
-    const desired=Math.min(1536,field*Math.min(devicePixelRatio,touch?1.65:1.5))
+    const desired=Math.min(touch?1668:2496,field*Math.min(devicePixelRatio,touch?1.85:1.5))
     const width=Math.max(690,Math.round(desired*quality/3)*3)
     if (width!==canvas.width) {
       canvas.width=width
@@ -416,11 +436,37 @@ export function play(run: Run, handlers: Handlers) {
     pause()
   },options)
   if (touchScreen.matches) void enterFullscreen(battle)
-  artPrepared.then(() => {
-    if (stopped) return
+  async function fallback(){
+    if(stopped||!rendering)return
+    rendering=false
+    field?.dispose()
+    field=null
+    world.remove()
+    await prepareArt()
+    if(stopped)return
+    canvas.dataset.renderer='canvas'
+    previous=lag=0
+    rendering=true
+    paint()
+  }
+  async function start(){
+    try {
+      const live=await import('./live/scene.ts')
+      if(stopped)return
+      field=await live.open(world,touchScreen.matches,events.signal,s,reduced.matches)
+    }catch(err){ console.warn('WebGL unavailable for this raid',err) }
+    if(stopped)return
+    if(field){
+      canvas.before(world)
+      canvas.dataset.renderer='three'
+      world.addEventListener('webglcontextlost',()=>void fallback(),options)
+    }else await fallback()
+    if(stopped)return
     loaded = true
     measure()
+    region('.field-loading').remove()
     // Let the initial scene reach the compositor before starting the clock.
     frame=requestAnimationFrame(()=>{ if (!stopped) frame=requestAnimationFrame(loop) })
-  })
+  }
+  void start()
 }

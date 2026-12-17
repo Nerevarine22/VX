@@ -24,11 +24,12 @@ const arena=region('#arena'), head=region('#masthead'), grip=region('#grip')
 let board:Board | undefined, seat:Seat|null=null, screen:Screen='map', draft:Card[]|undefined
 let selected:number|null=null
 let placement:Placement|undefined
-function defaultTarget(b:Board,player:Seat) {
+function defaultTarget(b:Board,player:Seat,preferAvailable=false) {
   const active=b.active?.run.loadout
   if(active?.attacker===player)return active.defender
   const pairUnchanged=player<2&&(!b.castles||[0,1].every(i=>b.castles![i].home===initialCastles[i].home))
-  return pairUnchanged?rival(player):neighbors(b,player,now())[0]?.id??null
+  if(pairUnchanged&&!preferAvailable)return rival(player)
+  return neighbors(b,player,now())[0]?.id??null
 }
 let shieldDeadline=Infinity
 let offset=0, connected=false, busy=false, animation=0, shownDay=0
@@ -181,7 +182,7 @@ function leave() {
   go('map')
   redraw()
 }
-async function join(value?:string) {
+async function join(value?:string,review?:number) {
   if (value!==undefined) {
     // Accept a private link copied from the launcher as well as a bare invite.
     // Never make a request to an address supplied in the form.
@@ -192,9 +193,19 @@ async function join(value?:string) {
   const data=await command('session')
   seat=data.seat!
   if(seat>=initialCastles.length)savePersonal()
-  selected=defaultTarget(data.board,seat)
+  selected=defaultTarget(data.board,seat,value!==undefined)
   update(data)
   header()
+  // A spectator may already have picked a target. Recheck the live border
+  // after joining and never turn a preview click into a start command.
+  if (review!==undefined && board && !board.active && !fight) {
+    selected=review
+    const available=neighbors(board,seat,now()).some(n=>n.id===review&&!n.reason)
+    go(available?'confirm':'map')
+    redraw()
+    focusCastle(review,seat)
+    return
+  }
   go('map')
   redraw()
   centerMap(false)
@@ -303,9 +314,10 @@ async function act(action:string,button:HTMLButtonElement) {
     return
   }
   if (action==='seat' && import.meta.env.VITE_LOCAL_SEATS) {
+    const review=button.dataset.review
     const res=await fetch('/local-seat?seat='+button.dataset.seat,{method:'POST'})
     if (!res.ok) throw Error('Local seat unavailable.')
-    return join(await res.text())
+    return join(await res.text(),review===undefined?undefined:Number(review))
   }
   if (action==='map' || action==='log' || action==='nearby') return go(action)
   if (action==='select') return choose(Number(button.dataset.id))

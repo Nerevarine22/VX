@@ -41,7 +41,7 @@ function move(p: Point, bearing: number, d: number) {
   p.y += Math.sin(bearing)*d
 }
 
-// Collision follows the inner parapet, tapered aisle and elliptical keep floor.
+// Collision follows the fenced clearing, narrowing pass and circular hilltop.
 function constrain(p: Point, room: Room) {
   if (room === 2) {
     const factor = Math.max(1, Math.hypot((p.x-768)/455,(p.y-538)/380))
@@ -265,7 +265,7 @@ function boltStep(s: Combat) {
   })
 }
 
-// Room-wide signal, including Crown Keep. Fix the impact points at the
+// Field-wide signal, including Crown Rise. Fix the impact points at the
 // start of the warning. Moving or dodging before detonation avoids the hit.
 function signalStep(s:Combat) {
   const slot=s.slots[s.room]

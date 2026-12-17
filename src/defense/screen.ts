@@ -115,8 +115,8 @@ export function defenseEditor(getGame:()=>Game,save:(g:Game)=>void,preview:(g:Ga
     const title=picking?phases[picked]:name
     const nextDay=date(time()+day)
     const heading=tomorrow?'Tomorrow’s defenses':locked?'Today’s defenses':id===0?'Protect your castle':'Practice against this castle'
-    const help=editable ? 'Choose a room, pick a defense, then '+(tomorrow?'queue it.':'lock it.')
-      : queued?'Advance the demo day to try your new setup.':'Each room protects one border tile.'
+    const help=editable ? 'Choose a stage, pick a defense, then '+(tomorrow?'queue it.':'lock it.')
+      : queued?'Advance the demo day to try your new setup.':'Each stage protects one border tile.'
     const hint=tomorrow?'Applies on '+nextDay+' at 00:00 UTC.':locked?
       (queued?'New defenses queued for '+nextDay+'.':'Locked for today. Try it as the attacker.'):'Lock for today. You can test it right away.'
     const scroll=screen.querySelector('.armory')?.scrollTop??0
@@ -128,7 +128,7 @@ export function defenseEditor(getGame:()=>Game,save:(g:Game)=>void,preview:(g:Ga
       </header>
       <div class="armory">
         ${picking?`<h3>Choose a defense for ${slots[picked].tile}</h3>
-          <p>Use a spare card or swap with another room.</p>
+          <p>Use a spare card or swap with another stage.</p>
           <div class="slot-row">${library(draft,data,bracket(id),picked)}</div>`:
         `<div class="def-plan"><h3>${heading}</h3>
           ${locked?`<button data-do="${tomorrow?'today':'tomorrow'}">${tomorrow?'Show today':'Edit tomorrow'}</button>`:''}

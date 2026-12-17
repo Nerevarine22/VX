@@ -1,20 +1,34 @@
-// Vite emits local, independently cached files. Decode once, before combat.
-// Keep large WebP strings out of JS parsing and inherited style properties.
-import gate from './art/gatehouse.webp'
-import hall from './art/hall.webp'
-import keep from './art/keep.webp'
-import actors from './art/actors.webp'
+import march from './art/march.webp'
+import pass from './art/pass.webp'
+import rise from './art/rise.webp'
+import hero from './art/hero.webp'
+import guard from './art/guard.webp'
+import archer from './art/archer.webp'
+import king from './art/king.webp'
+import shade from './art/shade.webp'
+import type { Role } from './poses.ts'
 
-function asset(src:string) {
-  const img = new Image()
-  img.decoding = 'async'
-  img.src = src
-  return img
+export const backdrops = [march,pass,rise]
+document.documentElement.style.setProperty('--gate-art','url('+march+')')
+
+export const sprites:Partial<Record<Role,HTMLImageElement>>={}
+export const shadow=new Image()
+let prepared:Promise<unknown>|undefined
+// Keep the sheets out of the map's initial download and decoded memory.
+// Cache one copy per role, including on immediate replay.
+export function prepareArt() {
+  if (!prepared) {
+    const sheets={hero,guard,archer,king}
+    const load=(src:string)=>{
+      const img=new Image()
+      img.decoding='async'
+      img.src=src
+      return img
+    }
+    const fields=backdrops.map(load)
+    const actors=(Object.keys(sheets) as Role[]).map(kind=>sprites[kind]=load(sheets[kind]))
+    shadow.src=shade
+    prepared=Promise.allSettled([...actors,shadow,...fields].map(img=>img.decode()))
+  }
+  return prepared
 }
-
-export const backdrops = [gate,hall,keep].map(asset)
-export const sprites = asset(actors)
-export const ready = Promise.allSettled([...backdrops,sprites].map(img=>img.decode()))
-document.documentElement.style.setProperty('--gate-art', 'url(' + gate + ')')
-document.documentElement.style.setProperty('--hall-art', 'url(' + hall + ')')
-document.documentElement.style.setProperty('--keep-art', 'url(' + keep + ')')

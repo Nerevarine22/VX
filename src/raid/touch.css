@@ -16,7 +16,7 @@
   #map-tools button+button { border-right:1px solid #435053; border-top:none }
 }
 /* Touch combat keeps the playfield's 3:2 projection and puts the controls
-   over the margins outside the walkable castle floor. */
+   over the margins outside the walkable field. */
 #touch-controls,#raid-guide,#zoom-room,#full-screen,#camera-area { display:none }
 #battle.touch-raid {
   overflow:clip;
@@ -48,7 +48,7 @@
 #directions .gate { border-color:var(--sea); background:#0b2825 }
 #directions .gate:before { background:var(--sea) }
 .touch-raid .foe {
-  transform:translate(-50%,calc(var(--field) * -.064));
+  transform:translate(-50%,calc(var(--field) * -.075));
   height:clamp(4px,.8dvh,7px); min-width:18px; border-width:1px;
 }
 .touch-raid .foe i { border:0 }

@@ -39,7 +39,7 @@ test('unique slots, today frozen, tomorrow scheduled on the demo UTC day',()=>{
   assert.equal(lineup(next.schedules[1],t+2*day).locked,false)
 })
 
-test('moving Reach moves the actual extra archers from Gatehouse to Crown Keep at every tier',()=>{
+test('moving Reach moves the actual extra archers from Gatehouse to Crown Rise at every tier',()=>{
   for(const tier of [1,2,3]) {
     const arrangement=order=>slots(order).map(s=>({...s,tier}))
     const archers=(room,order)=>createCombat('Standard',cp(room),arrangement(order)).enemies.filter(e=>e.kind==='archer' && e.bonus==='Reach').length

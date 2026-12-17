@@ -5,12 +5,12 @@ export default defineConfig({
   // Keep .env.local entirely outside the frontend env loader.
   envDir:'./config/client',
   plugins:[localDefense()],
-  // Cache Three independently of the game. Practice loads neither module.
+  // Cache Three independently of the game. Practice loads Three only when entering combat.
   build:{
     rollupOptions:{
       output:{
         manualChunks(id){
-          if(process.env.VITE_WORLD_URL && id.includes('/node_modules/three/build/'))return id.endsWith('/three.core.js')?'three-core':'three-webgl'
+          if(id.includes('/node_modules/three/build/'))return id.endsWith('/three.core.js')?'three-core':'three-webgl'
         },
       },
     },

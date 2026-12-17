@@ -7,6 +7,7 @@
     "node": "24.x"
   },
   "scripts": {
+    "art:raid": "node tools/raid-art/bake.mjs",
     "world:local": "node world-server/local.mjs",
     "world:build": "tsc --noEmit && tsc -p world-server/tsconfig.json && node world-server/build.mjs",
     "world:init": "node world-server/init.mjs",
@@ -28,6 +29,7 @@
     "test:frontier": "node tests/frontier.mjs",
     "test:practice": "node tests/practice.mjs",
     "test:touch": "node tests/raid-touch.mjs",
+    "test:raid-graphics": "node tests/raid-renderer.mjs",
     "test:frames": "node tests/frames.mjs",
     "test:raid": "node tests/raid-browser.mjs && node tests/raid-loss.mjs"
   },

@@ -65,6 +65,7 @@ try {
   const before=await save()
   const tier=Number((await box('.strip-slots .Reach small').innerText()).slice(-1))
   await click('[data-action="raid-start"]')
+  await box('#combat').waitFor()
   assert.deepEqual(await save(),before)
   assert.match(await box('.enemy-info').textContent(),/fabriziodegeno/)
   assert.match(await box('#phase-bonus').textContent(),/G5 · Reach/)

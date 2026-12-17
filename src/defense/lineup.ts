@@ -15,7 +15,7 @@ export const thresholds:Record<string, Record<Card,[number,number]>> = {
   '50K–100K': {Reach:[5000,30000],Conversation:[20,90],Signal:[5,25],Momentum:[8,36]},
   '100K+': {Reach:[10000,60000],Conversation:[45,180],Signal:[10,50],Momentum:[15,70]},
 }
-export const phases = ['Gatehouse','Banner Hall','Crown Keep'] as const
+export const phases = ['Gatehouse','Banner Pass','Crown Rise'] as const
 export const defaultOrder:Card[] = ['Reach','Conversation','Signal']
 export interface Schedule { day:number; today:Card[]; next?:Card[] }
 export type Schedules = Partial<Record<CreatorId,Schedule>>

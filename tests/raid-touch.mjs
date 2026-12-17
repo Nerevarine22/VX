@@ -107,6 +107,7 @@ async function clearCastle(before) {
     if (room!==state.room) {
       room=state.room
       waypoint=0
+      console.log('Touch rendering',await el('#combat').getAttribute('data-renderer'))
       console.log('Touch room',room+1,state.hp,Math.floor((Date.now()-start)/1000)+'s')
     }
     if (room===1 && !checkpoint) {
