@@ -7,9 +7,16 @@ import { projection, type Size, type View } from './camera.ts'
 type LabelBox={x:number;y:number;w:number;h:number}
 const overlaps=(a:LabelBox,b:LabelBox)=>Math.abs(a.x-b.x)<a.w+b.w+4 && Math.abs(a.y-b.y)<a.h+b.h+3
 type Marker={el:HTMLElement;x:number;z:number;height:number}
+// Browsers normalize transform strings, so comparing style.transform to
+// the authored text misses even when the rounded position didn't change.
+const positions=new WeakMap<HTMLElement,{x:number;y:number}>()
 const move=(el:HTMLElement,x:number,y:number)=>{
-  const transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%,-50%)`
-  if(el.style.transform!==transform)el.style.transform=transform
+  x=Math.round(x);y=Math.round(y)
+  const last=positions.get(el)
+  if(last&&last.x===x&&last.y===y)return
+  if(last){last.x=x;last.y=y}
+  else positions.set(el,{x,y})
+  el.style.transform=`translate3d(${x}px,${y}px,0) translate(-50%,-50%)`
 }
 
 export function labels(invalidate:()=>void){
@@ -19,7 +26,9 @@ export function labels(invalidate:()=>void){
   // The sidebar makes the board narrower than the CSS media-query viewport.
   // Measure controls on layout changes, never during a camera gesture.
   let obstacles:LabelBox[]=[]
+  let lastView:View|undefined,lastSizes:number[]|undefined,lastWidth=0,lastHeight=0,lastPhone=false
   const resize=new ResizeObserver(()=>{
+    lastView=undefined
     obstacles=[]
     for(const el of document.querySelectorAll<HTMLElement>('#compass,#map-tools,#legend,[data-camera=all]')){
       const w=el.offsetWidth/2,h=el.offsetHeight/2
@@ -46,6 +55,7 @@ export function labels(invalidate:()=>void){
   const castles=realms.map((_,i)=>create(i))
   let site:string|undefined
   function update(territory:Territory,totals:number[],marks:Map<string,RaidMark>,major:number[],seat:number|null,available:Set<number>,siteId?:string,captured:string[]=[]){
+    lastView=undefined
     site=siteId
     while(castles.length<realms.length)castles.push(create(castles.length))
     while(castles.length>realms.length)castles.pop()!.button.remove()
@@ -97,25 +107,44 @@ export function labels(invalidate:()=>void){
 
   function position(v:View,size:Size,sizes:number[]){
     const {w,h}=size
-    const phone=onPhone.matches, {screen}=projection(v,size)
-    const tight=v.scale<52||phone
+    const phone=onPhone.matches
+    // Hover and terrain streaming redraw the canvas without changing
+    // camera, obstacle placement or castle footprints.
+    if(lastView===v&&lastSizes===sizes&&w===lastWidth&&h===lastHeight&&phone===lastPhone)return
+    lastView=v;lastSizes=sizes;lastWidth=w;lastHeight=h;lastPhone=phone
+    const {screen}=projection(v,size)
+    const tight=v.scale<64||phone
     const hide=v.scale<27&&!site,scale=v.scale
     compass.style.transform=`rotate(${v.yaw}rad)`
     if(claims.hidden!==hide)claims.hidden=hide
     claims.classList.toggle('small',tight)
     banners.classList.toggle('compact',tight)
-    banners.classList.toggle('show-targets',phone && scale>=38)
+    banners.classList.toggle('show-targets',tight && scale>=38)
     const occupied=obstacles.slice()
     if(!hide)for(const {el,x,z,height} of pins){
       const p=screen(x,z,height)
-      const outside=p.x < -26||p.y < -26||p.x>w+26||p.y>h+26
+      const hw=tight?15:23,hh=tight?15:22
+      const box={x:clamp(p.x,hw+1,w-hw-1),y:clamp(p.y,hh+1,h-hh-1),w:hw,h:hh}
+      // When a control covers a stake, slide it just far enough to clear
+      // the control. Never let a label migrate into the adjacent tile.
+      for(const r of obstacles){
+        if(!overlaps(r,box))continue
+        const l=r.x-r.w-hw-5,u=r.y-r.h-hh-4,right=r.x+r.w+hw+5,b=r.y+r.h+hh+4
+        const dx=right>w-hw||box.x<r.x&&l>=hw?l:right
+        const dy=b>h-hh||box.y<r.y&&u>=hh?u:b
+        if(Math.abs(dx-p.x)*Math.cos(v.tilt)<Math.abs(dy-p.y))box.x=dx
+        else box.y=dy
+      }
+      const outside=Math.abs(box.x-p.x)>.26*scale||Math.abs(box.y-p.y)>.26*scale*Math.cos(v.tilt)
+        ||box.x<hw||box.y<hh||box.x>w-hw||box.y>h-hh
       if(el.hidden!==outside)el.hidden=outside
       if(outside)continue
-      occupied.push({...p,w:tight?15:23,h:tight?15:22})
-      move(el,p.x,p.y)
+      occupied.push(box)
+      move(el,box.x,box.y)
     }
     const hits=clamp(scale*1.34,12,238)
-    banners.style.setProperty('--reach',Math.round(hits)+'px')
+    const width=Math.round(hits)+'px'
+    if(banners.style.getPropertyValue('--reach')!==width)banners.style.setProperty('--reach',width)
     // Reserve the strongholds first, then place the names around them. Hide
     // a minor label if none of the candidate positions leaves the front clear.
     const spots=locations.map(p=>screen(p.x,p.z))

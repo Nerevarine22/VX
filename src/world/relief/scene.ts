@@ -1,14 +1,36 @@
-import { BufferAttribute, BufferGeometry, Mesh, OrthographicCamera, Raycaster, Scene,
+import { BufferAttribute, BufferGeometry, Mesh, OrthographicCamera, Raycaster, Scene, Sphere,
   Vector2, WebGLRenderer, Color, type ShaderMaterial } from 'three'
-import { rows } from '../atlas.ts'
-import { patches, patchRows, plinth, type TerrainData } from './land.ts'
+import { columns, rows } from '../atlas.ts'
+import { patches, patchRows, patchWidth, rowStep, plinth, type TerrainData } from './land.ts'
 import { worldCells } from '../../map.ts'
 import { detailLimits, type Profile } from './detail.ts'
 import { foreground } from './foreground.ts'
 import { props } from './props.ts'
 import type { Site } from './scenery.ts'
 import { surfaces } from './surface.ts'
-import { projection, type Size, type View } from './camera.ts'
+import type { Size, View } from './camera.ts'
+
+// Project the whole patch, including the extra ring of coastal hexes and
+// the mountain peaks. A little overscan lets the worker lead a slow pan.
+const bounds=patches.map(({col,row,x,z})=>({
+  x,z,
+  rx:patchWidth*.5+.25+Number(!col||col+patchWidth===columns),
+  rz:(patchRows-1)*.5*rowStep+1/Math.sqrt(3)+Number(!row||row+patchRows===rows)*rowStep,
+  // land.height() adds the mountain range only east of x=62.
+  top:col+patchWidth+2<62 ? .55 : 3.5,
+}))
+export function patchVisibility(v:View,{w,h}:Size){
+  const c=Math.cos(v.yaw),s=Math.sin(v.yaw),tilt=Math.cos(v.tilt),lift=Math.sin(v.tilt)
+  const dx=w*.5/v.scale+.65,dz=h*.5/v.scale+.65
+  return (id:number)=>{
+    const {x,z,rx,rz,top}=bounds[id]
+    const u=x-v.x,q=z-v.z
+    if(Math.abs(u*c-q*s)>dx+rx*Math.abs(c)+rz*Math.abs(s))return false
+    const depth=(u*s+q*c)*tilt
+    const span=dz+(rx*Math.abs(s)+rz*Math.abs(c))*tilt
+    return depth>=-span-plinth*lift && depth<=span+(top-plinth)*lift
+  }
+}
 
 function terrain(data:TerrainData,material:ShaderMaterial) {
   const geo=new BufferGeometry()
@@ -17,7 +39,8 @@ function terrain(data:TerrainData,material:ShaderMaterial) {
   geo.setAttribute('cell',new BufferAttribute(data.sides,4))
   geo.setIndex(new BufferAttribute(data.triangles,1))
   geo.computeBoundingBox()
-  geo.computeBoundingSphere()
+  // Reuse the picking bounds instead of walking every vertex twice more.
+  geo.boundingSphere=geo.boundingBox!.getBoundingSphere(new Sphere())
   return new Mesh(geo,material)
 }
 
@@ -32,7 +55,7 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
   const grounds:Mesh[]=[]
   const strips=Array.from({length:rows/patchRows},(_,i)=>-i-1)
   const used=new Map<number,number>()
-  let tick=0,overview=false
+  let tick=0,overview=false,lastDraw=-Infinity
   const stale=new Set<number>()
   let pending=0,initialized=false
   function rebuild(homes:string[]){
@@ -44,6 +67,18 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     land.geometry.dispose()
     land.material.uniforms.shade.value.dispose()
     land.material.dispose()
+  }
+  // Zooming out can retire a whole screen of detailed terrain. Give a
+  // quick zoom back time to reuse it, then release it in small batches.
+  let trimTimer=0
+  function trim(limit:number){
+    const oldest=[...used].filter(([,t])=>t<tick).sort((a,b)=>a[1]-b[1])
+    for(const [id] of oldest.slice(0,4)){
+      if(used.size<=limit)break
+      discard(parts.get(id)!)
+      parts.delete(id);used.delete(id);stale.delete(id)
+    }
+    if(used.size>limit&&oldest.length>4)trimTimer=window.setTimeout(()=>trim(limit),32)
   }
   const worker=new Worker(new URL('./land.worker.ts',import.meta.url),{type:'module'})
   let wanted:number[]=[],loading=false
@@ -82,7 +117,10 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     loading=false
     wanted=wanted.filter(i=>i!==data.id)
     load()
-    if(data.id>=0||overview||!loading)invalidate()
+    // Coalesce intermediate worker replies while converging on a parked
+    // camera. Gestures and the final visible patch always draw immediately.
+    if(!loading || (data.id>=0&&!wanted.length) ||
+      ((data.id>=0||overview)&&performance.now()-lastDraw>=33))invalidate()
   }
   let prevW=0,prevH=0,viewport=1
   function render(v:View,size:Size,elapsed:number,ratio:number,motion:{seconds:number;animate:boolean;profile:Profile;sizes:number[]}){
@@ -102,7 +140,8 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
       renderer.setViewport(0,0,Math.ceil(canvas.width*ratio),Math.ceil(canvas.height*ratio))
       canvas.style.scale=ratio<1?String(1/ratio):''
     }
-    const {visible}=projection(v,size)
+    lastDraw=performance.now()
+    const visible=patchVisibility(v,size)
     floor.seconds.value=elapsed
     floor.scale.value=v.scale
     camera.left=-(camera.right=w/(v.scale*2))
@@ -122,7 +161,7 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     for(const patch of patches) {
       if(!patch.land)continue
       const exists=parts.get(patch.id)
-      const show=!overview&&visible(patch.x,patch.z)
+      const show=!overview&&visible(patch.id)
       if(show&&(!exists||stale.has(patch.id)))wanted.push(patch.id)
       if(!exists)continue
       exists.visible=show
@@ -130,22 +169,19 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     }
     // Coarse geometry covers the viewport during a fast jump. It never
     // writes depth over a detailed patch or intercepts its hit tests.
-    const backdrop=overview||!!wanted.length
+    const backdrop=new Set(wanted.map(id=>-1-patches[id].row/patchRows))
     for(const id of strips){
       const strip=parts.get(id)
       if(!strip)continue
-      strip.visible=backdrop
+      strip.visible=overview||backdrop.has(id)
       strip.material.depthWrite=overview
       if(overview)grounds.push(strip)
     }
     const limit=Math.max(grounds.length+6,w<700?24:40)
+    clearTimeout(trimTimer)
     if(used.size>limit){
-      const oldest=[...used].filter(([,t])=>t<tick).sort((a,b)=>a[1]-b[1])
-      for(const [id] of oldest){
-        if(used.size<=limit)break
-        discard(parts.get(id)!)
-        parts.delete(id);used.delete(id);stale.delete(id)
-      }
+      if(!overview&&used.size>limit+12)trim(limit)
+      else trimTimer=window.setTimeout(()=>trim(limit),650)
     }
     const visibleMotion=objects?.render(v,size,detail,sizes)
     const distance=(id:number)=>(patches[id].x-v.x)**2+(patches[id].z-v.z)**2
@@ -154,7 +190,6 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     load()
     const live=!!visibleMotion && !incomplete && !overview && animate && ratio===1
     ambient.paint(objects?.moving,live,seconds)
-    if(overview)ambient.release()
     const status=incomplete?'loading':'ready'
     if(canvas.dataset.lod!==(overview?'regional':'local'))canvas.dataset.lod=overview?'regional':'local'
     const keeps=v.scale<detail.castles?'distant':'full'
@@ -173,6 +208,7 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
   }
   return {render,pick,floor,rebuild,ambient,dispose:()=>{
     worker.terminate()
+    clearTimeout(trimTimer)
     for(const land of parts.values())discard(land)
     floor.political.value.dispose()
     floor.detail.value.dispose()

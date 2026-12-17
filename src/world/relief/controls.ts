@@ -18,8 +18,11 @@ type Controls={
 export function controls(world:HTMLElement,ui:Controls){
   const {size}=ui
   const board=region('#board')
+  let origin:DOMRect|undefined
   const point=(e:MouseEvent)=>{
-    const bounds=board.getBoundingClientRect()
+    // The board stays fixed during a drag. Don't synchronously re-layout
+    // every castle label for each pointer of a two-finger gesture.
+    const bounds=origin??board.getBoundingClientRect()
     return {x:e.clientX-bounds.left,y:e.clientY-bounds.top}
   }
   const center=()=>({x:size.w/2,y:size.h/2})
@@ -85,6 +88,7 @@ export function controls(world:HTMLElement,ui:Controls){
   world.addEventListener('pointerdown',e=>{
     if(contacts.size>=2 || e.button>2)return
     if(!contacts.size){
+      origin=board.getBoundingClientRect()
       orbit=e.button!==0||e.shiftKey
       start=point(e)
       dragged=orbit
@@ -114,11 +118,12 @@ export function controls(world:HTMLElement,ui:Controls){
   })
   const release=(e:PointerEvent)=>{
     if(!contacts.delete(e.pointerId))return
-    if(!contacts.size)board.classList.remove('dragging')
+    if(!contacts.size){origin=undefined;board.classList.remove('dragging')}
   }
   window.addEventListener('pointerup',release)
   window.addEventListener('pointercancel',release)
-  window.addEventListener('blur',()=>{contacts.clear();board.classList.remove('dragging')})
+  window.addEventListener('blur',()=>{origin=undefined;contacts.clear();board.classList.remove('dragging')})
+  window.addEventListener('resize',()=>{origin=undefined})
   world.addEventListener('pointerleave',()=>ui.inspect())
   world.addEventListener('wheel',e=>{
     e.preventDefault()

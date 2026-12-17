@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, LinearMipMapLinearFilter, CanvasTexture, RGFormat, RepeatWrapping, ShaderMaterial } from 'three'
+import { DataTexture, LinearFilter, LinearMipMapLinearFilter, CanvasTexture, RGBAFormat, RGFormat, RepeatWrapping, ShaderMaterial } from 'three'
 import { roster as realms } from '../roster.ts'
 import { worldCells, type Territory } from '../../map.ts'
 import { roll } from '../atlas.ts'
@@ -52,7 +52,7 @@ export function heraldry() {
 // A small seamless brush sheet. Its channels carry grass marks, broken
 // washes, and ripples. All three are sampled together in the terrain pass.
 function grain(){
-  const n=384
+  const n=512
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=n
   const c=canvas.getContext('2d')!
@@ -69,19 +69,28 @@ function grain(){
       c.fill()
     }
   }
-  for(let k=0;k<1170;k++){
+  for(let k=0;k<1920;k++){
     mark(n*u(),n*u(),4+u()*30,1+u()*9,-.41+u()*.22,u()>.52?'#7fff001f':'#7f000021')
   }
-  for(let k=0;k<5300;k++){
+  for(let k=0;k<8500;k++){
     mark(n*u(),n*u(),.5+u()*3.5,.33+u()*.69,u()*.45-.66,u()>.5?'#ff800078':'#00800065')
   }
-  for(let k=0;k<66;k++){
+  for(let k=0;k<166;k++){
     const x=u()*n,z=u()*n
     mark(x+2,z+1,4,1,-.2,'#007000ba')
     for(const d of [-1,0,1])mark(x+d*2,z-1,1,1.7+u()*2,d*.46,d?'#005100e4':'#ff9e00')
   }
-  for(let k=0;k<167;k++){
+  for(let k=0;k<420;k++){
     mark(n*u(),n*u(),1+u()*9,.44+u()*.63,-.082+u()*.13,k%3?'#807fff7b':'#807fff')
+  }
+  // Grouped flecks catch light along the tufts without alpha sprites.
+  for(let j=0;j<78;j++){
+    const a=n*u(),b=n*u()
+    for(let k=0;k<9;k++){
+      const x=a+(u()-.5)*31,y=b+(u()-.5)*17
+      mark(x+1,y+1.3,2.4,1.2,-.47,'#00350099')
+      mark(x,y,1.1+u(),.7+u(),-.6,'#ffb800')
+    }
   }
   const texture=new CanvasTexture(canvas)
   texture.wrapS=texture.wrapT=RepeatWrapping
@@ -90,7 +99,7 @@ function grain(){
 
 function cover(data:TerrainData){
   const size=data.id<0?1:coverSize
-  const texture=new DataTexture(data.cover,size,size,RGFormat)
+  const texture=new DataTexture(data.cover,size,size,data.cover.length===size*size*4?RGBAFormat:RGFormat)
   texture.minFilter=LinearMipMapLinearFilter
   texture.magFilter=LinearFilter
   texture.generateMipmaps=true
@@ -138,26 +147,47 @@ const fragment=`
     float lit=dot(normal,vec3(-.616,.734,.286));
     float closeup=smoothstep(18.,55.,scale);
     float atlas=1.-smoothstep(4.,15.,scale);
-    vec3 detailRGB=texture2D(detail,pos.xz*.247).rgb;
-    float grain=detailRGB.r-.5;
-    float cloud=detailRGB.g-.5;
-    vec2 cover=texture2D(shade,uvLand).rg;
-    float water=1.-smoothstep(-.018,.023,edge.z);
-    float shore=1.-smoothstep(.001,.023,abs(edge.z+.023+grain*.042));
-    float relief=clamp(.76+.359*lit,.44,1.116);
-    vec3 color=pigment*vec3(1.017,1.005,.933)*(relief+grain*.323+cloud*.324);
-    color+=vec3(.022,.043,.073)*(1.-lit);
-    float deep=1.-smoothstep(-.647,-.385,edge.z);
-    vec3 ripples=pigment+((.086*cloud)+.357*detailRGB.b)*(1.-deep);
-    color=mix(color,ripples,water);
-    color+=shore*vec3(.32,.297,.223);
-    // Broaden the shallow shelf just enough to read at atlas scale.
-    color+=vec3(.038,.119,.105)*water*(1.-closeup)*(1.-smoothstep(.07,.38,-edge.z));
-    color=mix(color,vec3(.424,.367,.227),.52*(1.-smoothstep(.003,.043,abs(edge.z-.073+grain*.024))));
-    float road=cover.g*smoothstep(.05,.152,edge.z)*(1.-smoothstep(.38,.65,edge.z));
-    vec3 dirt=mix(vec3(.727,.567,.321),vec3(.982,.846,.585),cover.g);
-    color=mix(color,dirt*(relief+grain*.27),smoothstep(.091,.858,road+grain*.228));
-    color=mix(color,color*vec3(.503,.612,.734)+vec3(.012,.027,.042),cover.r);
+    // Both scales use the same mipmapped brush sheet. Sample in world
+    // coordinates so a patch boundary never changes the pattern.
+    vec3 brush=texture2D(detail,pos.xz*.239).rgb;
+    vec2 washUV=mat2(.076,.051,-.051,.076)*pos.xz;
+    vec2 wash=texture2D(detail,washUV).rg-.5;
+    float grain=brush.r-.5;
+    float cloud=brush.g-.5;
+    vec4 cover=texture2D(shade,uvLand);
+    float h=edge.z;
+    float shoreNoise=grain*.035+cloud*.046+wash.r*.033;
+    float shelf=h+shoreNoise;
+    float water=1.-smoothstep(-.009,.014,shelf);
+    float sun=clamp(.635+.527*lit,.32,1.176);
+    float dapple=clamp(1.+.49*wash.g+.17*wash.r,.74,1.17);
+    vec3 light=mix(vec3(.73,.87,1.08),vec3(1.09,1.05,.89),smoothstep(.17,.99,lit));
+    vec3 color=pigment*light*(sun*dapple+.52*grain+.48*cloud);
+    color+=vec3(.026,.048,.08)*(1.-lit);
+    // Sunlit flower heads, warmer on the plain than on exposed rock.
+    float meadow=smoothstep(.09,.19,h)*(1.-smoothstep(.43,.64,h));
+    color+=vec3(.323,.262,.161)*smoothstep(.235,.46,grain)*meadow;
+    if(cover.b>.01){
+      vec3 crop=mix(vec3(.21,.317,.135),vec3(.933,.66,.238),cover.a);
+      color=mix(color,crop*(sun*dapple+.49*grain),cover.b*meadow*.89);
+    }
+    float road=cover.g*smoothstep(.043,.126,h)*(1.-smoothstep(.39,.65,h));
+    float wear=road+.25*grain+.18*cloud+.15*wash.r;
+    float rut=1.-smoothstep(.035,.155,abs(road-.87));
+    vec3 dirt=mix(vec3(.56,.39,.205),vec3(.91,.735,.465),.56+.25*rut+.52*grain+.4*wash.r);
+    color=mix(color,dirt*sun*dapple,smoothstep(.21,.71,wear));
+    // Sail-blue channel, a band of jade shallows and broken wet rock.
+    float deep=smoothstep(.28,.65,-h);
+    vec3 river=mix(vec3(.078,.314,.423),vec3(.206,.597,.581),smoothstep(-.224,.003,shelf));
+    river=mix(river,vec3(.102,.2353,.28235),deep);
+    float surf=1.-smoothstep(.002,.021,abs(shelf+.026));
+    float glint=brush.b*(.55+cloud)+.14*wash.g+.064*cloud;
+    river+=(vec3(.392,.361,.292)*surf+glint)* (1.-deep);
+    color=mix(color,river,water);
+    float bank=smoothstep(.010,.035,shelf)*(1.-smoothstep(.046,.092,shelf));
+    color=mix(color,vec3(.365,.303,.184)*(sun+.73*grain),bank*.72);
+    float shadeAmount=clamp(cover.r*(1.+.21*cloud),0.,1.);
+    color=mix(color,color*vec3(.363,.52,.673)+vec3(.006,.023,.052),shadeAmount);
     if(edge.w<0.){
       color=mix(color,vec3(.102,.2353,.28235),smoothstep(.12,.51,-edge.z));
       gl_FragColor=vec4(color,1.);
@@ -186,18 +216,18 @@ const fragment=`
       float major=step(1.5,role);
       // Keep the underlying forms and cast shadows visible through the dye.
       float luma=dot(color,vec3(.28,.58,.14));
-      vec3 wash=mix(tint,trim,.21)*(.36+luma*1.05);
-      float opacity=mix(.54,.24,closeup)+.11*atlas+major*(.17+.08*closeup);
-      color=mix(color,wash,opacity*(1.-.65*water));
+      vec3 dye=mix(tint,trim,.19)*(.155+luma*1.42);
+      float opacity=mix(.54,.27,closeup)+.11*atlas+major*.19;
+      color=mix(color,dye,opacity*(1.-.8*water)*(1.-.53*road));
       if(taken>.5){
-        float stripe=.5+.5*cos((pos.x-pos.z)*49.);
-        color=mix(color,trim,.13+.21*closeup*smoothstep(.58,.75,stripe));
+        float stripe=.5+.5*cos((pos.x-pos.z)*39.);
+        color=mix(color,trim,.13+.19*closeup*smoothstep(.5,.87,stripe));
       }
       if(edge.y>.5) {
-        float thickness=mix(.56,1.46,closeup)+major*mix(.51,1.36,closeup);
-        float fade=1.-smoothstep(0.,.134,edge.x);
-        color=mix(color,tint,.29*fade);
-        vec3 ink=mix(tint*.83,trim,.31+.61*major);
+        float thickness=mix(.61,1.62,closeup)+major*mix(.51,1.45,closeup);
+        float fade=1.-smoothstep(0.,.193,edge.x);
+        color=mix(color,tint,(.36+.18*major)*fade);
+        vec3 ink=mix(tint*.87,trim,.68+.32*major);
         color=mix(color,vec3(.038,.07,.074),(.87-.46*atlas)*(1.-smoothstep(thickness+.78-edgeAA,thickness+1.+edgeAA,px)));
         color=mix(color,ink,1.-smoothstep(thickness-edgeAA,thickness+edgeAA,px));
         color=mix(color,vec3(.04,.06,.05),major*.76*(1.-smoothstep(0.,1.18,px)));
@@ -217,7 +247,7 @@ const fragment=`
     }
     if(role>=-.01 && edge.y<.5) {
       float line=(1.-smoothstep(.0,1.06,px))*grid*closeup;
-      color=mix(color,vec3(.985,.948,.831),line*.29*(1.-water*.64));
+      color=mix(color,vec3(.985,.948,.831),line*.305*(1.-water*.64));
     }
     gl_FragColor=vec4(color,1.);
   }`

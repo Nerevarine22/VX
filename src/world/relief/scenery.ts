@@ -4,14 +4,19 @@ import { autumn, clamp, eastFork, ford, ground, height, locations, moisture, noi
   crowded, distanceToKeep, patches, patchWidth, patchRows, plinth, rowStep, seedLocations } from './land.ts'
 
 export type MovingProp = 'flag'|'rotor'|'gull'|'fish'|'stag'
-export type Prop = MovingProp|'pine'|'oak'|'stone'|'houses'|'fence'|'wheel'|'tower'|'bridge'|'round'|'square'|'sail'
+export type Prop = MovingProp|'pine'|'oak'|'grove'|'stone'|'houses'|'fence'|'wheel'|'tower'|'bridge'|'round'|'square'|'sail'
 export type Site = {kind:Prop;x:number;y:number;z:number;size:number;tint:number}
-export type Road = {x:number;z:number;dx:number;dz:number}
+export type Road = {x:number;z:number}
 const start=seedLocations[0].z
 const spans=[start-3.87,start+.045,start+3.46,7.67].map(z=>({x:ford(z),z})).concat(
   [12.3,16.82,24.3,40.3,49.76,59.5].map(z=>({x:eastFork(z),z})))
 const bridgeOk=(x:number,z:number)=>height(x,z)<0&&height(x-.57,z)>0&&height(x+.57,z)>0
 const dyes=[0x2d6061,0xa74d31,0x48638b,0x695589,0x617444,0x974757]
+const pines=[0x286044,0x39744f,0x32645f,0x456641]
+const oaks=[0x7e963e,0x87983f,0x59813d,0x9d9a48]
+const copper=[0xbb692e,0xc38236,0xaf5526,0xc27a35]
+const oakBrush=[0x6f843d,0x568248,0x738040]
+const pineBrush=[0x35695a,0x356b40,0x477f4e]
 function livery(id:number){
   if(dyes[id])return dyes[id]
   const color=parseInt(profileFor(id).fill.slice(1),16)
@@ -19,8 +24,7 @@ function livery(id:number){
   return band(16)|band(8)|band(0)
 }
 
-// Sample the thoroughfares once. A signed normal places two cart tracks on
-// each road, and the same samples keep trees out of the middle of a road.
+// Sample the roads once for both the terrain material and tree clearance.
 function roads(){
   // Historic roads do not jump when a player moves a fortress.
   const locations=seedLocations
@@ -35,7 +39,7 @@ function roads(){
     const x=span.x+side*.452,dx=end.x-x,dz=end.z-span.z,length=Math.hypot(dx,dz)
     for(let k=0;k<length*42;k++){
       const t=k/(length*42)
-      path.push({x:x+dx*t,z:span.z+dz*t*t*(3-2*t),dx:dx/length,dz:dz/length})
+      path.push({x:x+dx*t,z:span.z+dz*t*t*(3-2*t)})
     }
   }
   for(const [i,p] of locations.entries())for(const [j,q] of locations.entries()){
@@ -48,7 +52,7 @@ function roads(){
       const t=k/(length*42),x=p.x+dx*t,z=p.z+dz*t
       if(i===0 && j===1){
         const u=clamp((Math.abs(x-17.5)-.44)/1.69)
-        path.push({x,z:z+.045+.716*u*u*(3-2*u)+.049*Math.sin(6.28*u),dx:1,dz:0})
+        path.push({x,z:z+.045+.716*u*u*(3-2*u)+.049*Math.sin(6.28*u)})
       }else{
         const curve=(bend*Math.sin(t*6.28)+.064*Math.sin(t*15.71))/length
         const u=x+dz*curve,v=z-dx*curve
@@ -57,7 +61,7 @@ function roads(){
           const y=height(u,v)
           if(y<.057||y>.682){path.length=begin;break}
         }
-        path.push({x:u,z:v,dx:dx/length,dz:dz/length})
+        path.push({x:u,z:v})
       }
     }
   }
@@ -141,17 +145,15 @@ export function scenery(){
     if(Math.abs(z-start)<1.87 && Math.abs(x-17.5)<1.37)continue
     const wet=moisture(x,z)
     if(y>.146 && y<.84 && wet+.27+noise(x*.22,z*.22)*.57>v*.68){
-      const size=.42+s*.57
+      const size=.48+s*.62
       if(!clear(x,z,.323*size))continue
       const autumnal=autumn(x,z)+noise(x*.88,z*.88)*.43
       const oak=x<71&&y<.43 && roll(k,121)<.38+.45*autumnal
-      const hue=oak?(autumnal+roll(k,125)*.72>.734
-        ?[0xb76734,0xc1843d,0xae6332,0xb98545]
-        :[0x728247,0x7b8c48,0x69804b,0x87954e])
-        :[0x396046,0x416e50,0x3a6252,0x43684d]
+      const hue=oak?(autumnal+roll(k,125)*.72>.734?copper:oaks):pines
       place(oak?'oak':'pine',x,z,size,hue[k%4],y-.034)
     }else if(y<.9 && (v<.103 || y>.46 || y<.123)&&clear(x,z,.131)){
-      place('stone',x,z,(y>.46?.45:.255)+s*(y>.46?.547:.344),0xffffff,y-.043)
+      const tint=y<.15?0xb3d0dc:y>.46?0xe5efff:0xfff4e0
+      place('stone',x,z,(y>.46?.45:.255)+s*(y>.46?.547:.344),tint,y-.043)
     }
   }
   // A broken strand of cobbles at the two riverbanks.
@@ -159,8 +161,10 @@ export function scenery(){
     const z=.68+roll(i,711)*62
     const x=(z<21 && i%3!==0?ford(z):eastFork(z))+(i%2?1:-1)*(.262+roll(i,712)*.13)
     const y=height(x,z)
-    if(y>-.073 && y<.099 && clear(x,z,.061))
-      place('stone',x,z,.162+roll(i,713)*.188,0xffffff,Math.max(0,y)-.017)
+    if(y>-.073 && y<.099 && clear(x,z,.061)){
+      const size=.162+roll(i,713)*.188
+      place('stone',x,z,size*1.18,y<.014?0x97b4cb:0xd2e1de,Math.max(0,y)-.017,.29*size)
+    }
   }
   for(const [x,z] of [[52.4,32.2],[36.1,26.7],[29.5,46.2],[50.25,53.9]]){
     if(height(x,z)<-.23)place('sail',x,z,.87,0xffffff,0)
@@ -185,6 +189,27 @@ export function scenery(){
   // Keep a few habitats along the starter route, clear of the raid markers.
   for(const [x,z] of [[18.4,13.8],[15.6,18.35],[21.34,16.88]]){
     for(let n=0;n<12;n++)if(graze(x+.49*Math.cos(n*2.4),z+.48*Math.sin(n*2.4),n))break
+  }
+
+  // A second pass fills out clumps of trees without moving the roads,
+  // livestock or large trees. Never seed a new clump from a sapling.
+  const mature=sites.length
+  for(let i=0;i<mature;i++){
+    const p=sites[i]
+    if(p.kind!=='pine' && p.kind!=='oak')continue
+    if(roll(i,960)>.64)continue
+    const first=roll(i,961)*6.28,r=p.size*.31+.24
+    for(let j=0;j<4;j++){
+      const angle=first+j*2.4
+      const x=p.x+r*Math.cos(angle),z=p.z+r*Math.sin(angle)
+      if(!clear(x,z,.212)||distanceToKeep(x,z)<1.19)continue
+      const y=height(x,z)
+      if(y<.132||Math.abs(y-p.y)>.14)continue
+      if(Math.abs(z-start)<1.87 && Math.abs(x-17.5)<1.37)continue
+      const brush=p.kind==='oak'?oakBrush:pineBrush
+      place('grove',x,z,.54+.62*roll(i,962),brush[i%3],y-.032,.235)
+      break
+    }
   }
 
   // Each flock or school shares a phase so the animals travel together.

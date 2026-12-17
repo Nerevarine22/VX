@@ -3,32 +3,63 @@ import { DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedB
 import type { Size, View } from './camera.ts'
 import type { detailLimits } from './detail.ts'
 import type { Design } from './model.ts'
+import { keepLight, sunProjection } from './keepLight.ts'
 import { mast } from './castles.ts'
 import { animation, moves } from './motion.ts'
 import { designs } from './models.ts'
 import type { Prop, Site } from './scenery.ts'
 
-const still=new ShaderMaterial({
-  side:DoubleSide,
-  vertexShader:`
-    attribute vec4 offset, pigment;
-    attribute vec3 dye;
-    varying vec3 vColor;
-    void main(){
-      vColor=pigment.rgb * mix(vec3(1.),dye,pigment.a);
-      gl_Position=projectionMatrix*modelViewMatrix*vec4(position*offset.w+offset.xyz,1.);
-    }`,
-  fragmentShader:`
-    varying vec3 vColor;
-    void main(){gl_FragColor=vec4(vColor,1.);}`,
-})
+function landscapeMaterial(keep?:Design) {
+  return new ShaderMaterial({
+    defines:keep?{FORTRESS:1}:{},
+    uniforms:keep?{sunHeight:{value:keepLight(keep)}}:{},
+    side:DoubleSide,
+    vertexShader:`
+      attribute vec4 offset, pigment;
+      attribute vec3 dye;
+      varying vec3 vColor;
+      #ifdef FORTRESS
+        varying vec3 sun;
+      #endif
+      void main(){
+        vColor=pigment.rgb * mix(vec3(1.),dye,pigment.a);
+        #ifdef FORTRESS
+          sun=vec3(${sunProjection},position.y);
+          vColor*=mix(vec3(.49,.58,.7),vec3(1.045,1.,.987),smoothstep(-.01,.47,position.y));
+        #else
+          vColor*=mix(vec3(.51,.64,.76),vec3(1.06,1.045,1.),smoothstep(-.19,.36,position.y));
+        #endif
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position*offset.w+offset.xyz,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 vColor;
+      #ifdef FORTRESS
+        uniform sampler2D sunHeight;
+        varying vec3 sun;
+        float shade(vec2 delta){
+          float top=texture2D(sunHeight,sun.xy+delta).r*2.;
+          return smoothstep(.035,.089,top-sun.z);
+        }
+      #endif
+      void main(){
+        vec3 ink=vColor;
+        #ifdef FORTRESS
+          vec2 d=vec2(.44)/vec2(textureSize(sunHeight,0));
+          float shadow=.25*(shade(d)+shade(-d)+shade(vec2(d.x,-d.y))+shade(vec2(-d.x,d.y)));
+          ink=mix(ink,ink*vec3(.58,.677,.796)+vec3(.025,.028,.035),shadow);
+        #endif
+        gl_FragColor=vec4(ink,1.);
+      }`,
+  })
+}
+const still=landscapeMaterial()
 
 // One draw per visible kind, not per chunk or castle. Both resolutions read
 // the same compact list of transforms. No uploads on unchanged visibility.
 function batch(scene:Group,items:Site[],near:Design,far:Design,material:ShaderMaterial) {
   const buffer=new InstancedInterleavedBuffer(new Float32Array(items.length*7),7)
   buffer.setUsage(DynamicDrawUsage)
-  function mesh({positions,colors,indices,joint}:Design){
+  function mesh({positions,colors,indices,joint}:Design,paint:ShaderMaterial){
     const geo=new InstancedBufferGeometry()
     geo.setAttribute('position',new Float32BufferAttribute(positions,3))
     geo.setAttribute('pigment',new Float32BufferAttribute(colors,4))
@@ -36,13 +67,13 @@ function batch(scene:Group,items:Site[],near:Design,far:Design,material:ShaderMa
     geo.setAttribute('dye',new InterleavedBufferAttribute(buffer,3,4))
     if(joint)geo.setAttribute('joint',new Float32BufferAttribute(joint,1))
     geo.setIndex(indices)
-    const m=new Mesh(geo,material)
+    const m=new Mesh(geo,paint)
     m.frustumCulled=false
     scene.add(m)
     return m
   }
-  const full=mesh(near),lite=near!==far?mesh(far):undefined
-  const group=items[0].kind
+  const full=mesh(near,material),lite=near!==far?mesh(far,still):undefined
+  const group=items[0].kind,animated=moves(group)
   const fort=group==='round'||group==='square'
   const order=new Int32Array(items.length).fill(-1)
   const trees=group==='pine'||group==='oak'
@@ -55,7 +86,8 @@ function batch(scene:Group,items:Site[],near:Design,far:Design,material:ShaderMa
   })
   return (v:View,{w,h}:Size,detail:ReturnType<typeof detailLimits>)=>{
     const min=group==='flag'?detail.castles:fort?0:trees?9:group==='bridge'?11:
-      group==='wheel'||group==='rotor'||group==='tower'?15:moves(group)?Math.max(26,detail.trees):18
+      group==='wheel'||group==='rotor'||group==='tower'?15:
+      group==='grove'||animated?Math.max(26,detail.trees):18
     if(v.scale<min){
       full.visible=false
       if(lite)lite.visible=false
@@ -68,6 +100,7 @@ function batch(scene:Group,items:Site[],near:Design,far:Design,material:ShaderMa
     const dz=h*.5/v.scale+(group==='gull'?7.9:fort?3.04:1.93)
     let count=0,changed=false
     const rx=Math.abs(cos)*dx+Math.abs(sin)*dz,rz=Math.abs(sin)*dx+Math.abs(cos)*dz
+    const lift=Math.sin(v.tilt)
     const step=!trees||v.scale>=17?1:v.scale>=12?2:4
     for(let z=Math.max(0,Math.floor((v.z-rz)/6));z<=Math.min(12,(v.z+rz)/6);z++)
     for(let x=Math.max(0,Math.floor((v.x-rx)/6));x<=Math.min(17,(v.x+rx)/6);x++){
@@ -76,10 +109,10 @@ function batch(scene:Group,items:Site[],near:Design,far:Design,material:ShaderMa
       for(let j=0;j<ids.length;j+=step){
         const i=ids[j],p=items[i],x=p.x-v.x,z=p.z-v.z
         if(Math.abs(x*cos-z*sin)>dx||Math.abs((x*sin+z*cos)*tilt)>dz)continue
-        if(moves(group)){
+        if(animated){
           const radius=group==='gull'?4.13:group==='fish'?1:group==='stag'?.5:.62
           if(Math.abs(x*cos-z*sin)>w*.5/v.scale+radius||
-            Math.abs((x*sin+z*cos)*tilt-(p.y-.235)*Math.sin(v.tilt))>h*.5/v.scale+radius)continue
+            Math.abs((x*sin+z*cos)*tilt-(p.y-.235)*lift)>h*.5/v.scale+radius)continue
         }
         if(order[count]!==i||scales&&buffer.array[count*7+3]!==Math.fround(p.size)){
           changed=true
@@ -109,6 +142,8 @@ function batch(scene:Group,items:Site[],near:Design,far:Design,material:ShaderMa
 }
 
 let cached:ReturnType<typeof designs>|undefined
+// Keep the two baked projections across settlement moves and roster updates.
+const stone=new Map<Prop,ShaderMaterial>()
 export function props(scene:Scene,sites:Site[],time:{value:number}){
   const design=cached??=designs()
   const group=new Group(),moving=new Group()
@@ -140,8 +175,9 @@ export function props(scene:Scene,sites:Site[],time:{value:number}){
     }
   }
   const batches=Array.from(groups,([kind,items])=>{
-    const material=moves(kind)?animation(kind,time):still
-    const animated=material!==still
+    const animated=moves(kind)
+    if((kind==='round'||kind==='square')&&!stone.has(kind))stone.set(kind,landscapeMaterial(design(kind,false)))
+    const material=animated?animation(kind,time):stone.get(kind)??still
     return {animated,draw:batch(animated?moving:group,items,design(kind,false),design(kind,true),material)}
   })
   return {moving,render:(v:View,size:Size,detail:ReturnType<typeof detailLimits>,sizes:number[])=>{
@@ -154,6 +190,12 @@ export function props(scene:Scene,sites:Site[],time:{value:number}){
     moving.removeFromParent()
     for(const mesh of group.children)if(mesh instanceof Mesh)mesh.geometry.dispose()
     for(const mesh of moving.children)if(mesh instanceof Mesh){mesh.geometry.dispose();mesh.material.dispose()}
-    if(final)still.dispose()
+    if(!final)return
+    for(const material of stone.values()){
+      material.uniforms.sunHeight.value.dispose()
+      material.dispose()
+    }
+    stone.clear()
+    still.dispose()
   }}
 }

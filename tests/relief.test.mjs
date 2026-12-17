@@ -7,6 +7,9 @@ import { props } from '../src/world/relief/props.ts'
 import { holdings,castleSize,sizeCap } from '../src/world/castleSize.ts'
 import { adaptiveDetail, detailLimits, profiles } from '../src/world/relief/detail.ts'
 import { designs } from '../src/world/relief/models.ts'
+import { buildTerrain } from '../src/world/relief/terrain.ts'
+import { cover, coverSize } from '../src/world/relief/cover.ts'
+import { keepLight } from '../src/world/relief/keepLight.ts'
 import { ford, eastFork, depth, width, plinth, height, patches, locations, patchRows, patchWidth } from '../src/world/relief/land.ts'
 import { columns,rows } from '../src/world/atlas.ts'
 import { worldCells, realms, byId, gridIndex } from '../src/map.ts'
@@ -108,6 +111,19 @@ test('the overview uses lighter silhouettes and every instance has a valid mesh'
   }
 })
 
+test('keep shadows store the highest roof on a ray in either drawing order',()=>{
+  // These two triangles overlap exactly when projected along the sunlight.
+  const roof=h=>[[-.4,-.4],[.4,-.4],[0,.4]].flatMap(([x,z])=>[x-.84*h,h,z+.39*h])
+  const positions=[...roof(.2),...roof(1.2)]
+  for(const indices of [[0,1,2,3,4,5],[5,4,3,2,1,0]]){
+    const map=keepLight({positions,indices,colors:[]})
+    const {data,width,height}=map.image
+    assert.equal(data[0],0)
+    assert.equal(data[Math.floor(height/2)*width+Math.floor(.32*width)],153)
+    map.dispose()
+  }
+})
+
 test('castles and layered trees keep their detail at intermediate zoom',()=>{
   for(const size of screenSizes){
     const d=detailLimits(size)
@@ -194,4 +210,47 @@ test('a transfer resizes the existing instanced model and moves the flag with it
       assert.ok(Math.abs(flag.attributes.offset.getY(0)-site.y-(1.572+.223)*scale)<1e-6)
     }
   }finally{p.dispose(true)}
+})
+
+test('the two terrain meshes retain per-face IDs, border edges and continuous elevations',()=>{
+  const home=byId[realms[0].home]
+  const patch=patches.find(p=>home.c-1>=p.col&&home.c-1<p.col+patchWidth&&home.r>=p.row&&home.r<p.row+patchRows)
+  for(const [id,n] of [[patch.id,5],[-1-patch.row/patchRows,2]]){
+    const {positions,colors,sides,triangles}=buildTerrain(id,[],[])
+    assert.ok(positions.length>0 && positions.length/3<65536)
+    assert.equal(colors.length,positions.length)
+    const perCell=6*(n+1)*(n+2)/2
+    assert.equal(triangles.length,positions.length/3/perCell*18*n*n)
+    for(let i=0;i<triangles.length;i+=3){
+      const a=triangles[i],b=triangles[i+1],c=triangles[i+2]
+      assert.ok(Math.max(a,b,c)<positions.length/3)
+      for(const edge of [0,1]){
+        assert.equal(sides[a*4+edge],sides[b*4+edge])
+        assert.equal(sides[a*4+edge],sides[c*4+edge])
+      }
+    }
+    const start=sides.findIndex((v,i)=>i%4===0&&v===worldCells.indexOf(home))/4
+    assert.ok(start>=0)
+    for(let j=0;j<perCell;j++){
+      const k=start+j
+      assert.equal(sides[4*k+1],Math.floor(j*6/perCell))
+      const h=height(positions[3*k],positions[3*k+2])
+      assert.ok(Math.abs(sides[4*k+3]-h)<.0001)
+      assert.equal(positions[3*k+1],Math.max(0,sides[4*k+3]))
+    }
+  }
+})
+
+test('fields share the same texels across adjoining patches and empty land only uses RG',()=>{
+  const [a,b]=patches,n=coverSize
+  const site={kind:'wheel',x:a.x+patchWidth/2,z:a.z,size:1}
+  assert.equal(cover(a.id,[],[]).length,n*n*2)
+  const left=cover(a.id,[site],[]),right=cover(b.id,[site],[])
+  assert.equal(left.length,n*n*4)
+  assert.ok(left.some((value,k)=>k%4===2&&value>0))
+  const offset=patchWidth*n/8
+  for(let row=0;row<n;row++){
+    const start=row*n*4
+    assert.deepEqual(left.subarray(start+offset*4,start+n*4),right.subarray(start,start+(n-offset)*4))
+  }
 })

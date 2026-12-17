@@ -27,7 +27,10 @@ export function foreground(renderer:WebGLRenderer,camera:Camera,scene:Scene){
   quad.renderOrder=-10
   layer.add(quad)
   let target:WebGLRenderTarget|undefined
+  let retire=0
   function release(){
+    clearTimeout(retire)
+    retire=0
     target?.dispose()
     target=undefined
     surface.uniforms.image.value=surface.uniforms.depthImage.value=null
@@ -35,10 +38,15 @@ export function foreground(renderer:WebGLRenderer,camera:Camera,scene:Scene){
   function paint(group:Group|undefined,cache:boolean,seconds:number){
     time.value=seconds
     if(!group||!cache){
+      // Avoid reallocating full-size color and depth attachments when a
+      // gesture briefly crosses the regional / local detail boundary.
+      if(target&&!retire)retire=window.setTimeout(release,1800)
       if(group&&group.parent!==scene)scene.add(group)
       renderer.render(scene,camera)
       return
     }
+    clearTimeout(retire)
+    retire=0
     const {width,height}=renderer.domElement
     if(!target||target.width!==width||target.height!==height){
       release()
