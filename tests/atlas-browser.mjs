@@ -53,6 +53,20 @@ async function checkStakes(page) {
   assert.equal(await page.locator('.claim').count(),6)
 }
 
+async function checkHover(page,id){
+  const keep=page.locator('.capital[data-owner="'+id+'"]')
+  const tip=page.locator('#castle-hover')
+  await keep.hover()
+  await tip.waitFor({state:'visible'})
+  assert.equal(await tip.innerText(),realms[id].handle)
+  assert.ok(await tip.locator('.avatar').isVisible())
+  assert.equal(await tip.locator('.avatar').getAttribute('data-portrait'),realms[id].home)
+  const board=await page.locator('#board').boundingBox(),box=await tip.boundingBox()
+  assert.ok(box.x>=board.x && box.y>=board.y && box.x+box.width<=board.x+board.width && box.y+box.height<=board.y+board.height)
+  await page.mouse.move(20,20)
+  await tip.waitFor({state:'hidden'})
+}
+
 async function checkScenery(page,touch){
   if(touch)await page.tap('[data-camera=tools]')
   const canvas=page.locator('.relief canvas')
@@ -90,6 +104,7 @@ async function checkScenery(page,touch){
   await page.waitForSelector('canvas[data-ready=ready]')
   assert.equal(await canvas.getAttribute('data-keeps'),'full')
   await shot(page,touch?'medium-touch':'medium-desktop')
+  if(!touch)await checkHover(page,1)
   await page.click('[data-camera=center]')
   await ready()
 }
@@ -103,6 +118,7 @@ async function checkLayers(page,touch) {
   assert.equal(await layers.getAttribute('aria-pressed'),'false')
   assert.equal(await page.locator('.claim:visible').count(),0)
   assert.equal(await page.locator('.capital .banner:visible').count(),0)
+  if(!touch)await checkHover(page,0)
   await toggle()
   assert.equal(await layers.getAttribute('aria-pressed'),'true')
   await checkStakes(page)
@@ -179,6 +195,7 @@ try {
   const desktop=await open(0), phone=await open(1)
   for(const [page,name] of [[desktop,'desktop'],[phone,'phone']]) {
     await checkStakes(page)
+    if(page===desktop)await checkHover(page,0)
     await checkScenery(page,name==='phone')
     await checkLayers(page,name==='phone')
     await checkCamera(page,name==='phone')
@@ -188,6 +205,7 @@ try {
     await shot(page,name+'-overview')
     assert.equal(await page.getAttribute('.relief canvas','data-motion'),'false')
     assert.equal(await page.getAttribute('.relief canvas','data-keeps'),'distant')
+    if(page===desktop)await checkHover(page,7)
     await page.click('[data-castle="AI27"]')
     assert.match(await page.innerText('#arena'),/No shared border/)
     assert.equal(await page.locator('[data-action=confirm]').count(),0)
@@ -254,6 +272,7 @@ try {
   // A click during the async session handshake is deliberately ignored.
   await fallback.waitForSelector('.world-user')
   await fallback.waitForSelector('#arena:not([aria-busy])')
+  await checkHover(fallback,2)
   await fallback.click('[data-castle="D2"]')
   assert.ok((await fallback.innerText('#arena')).includes(realms[2].handle))
   await fallback.close()

@@ -3,6 +3,7 @@ import { roster as realms } from '../roster.ts'
 import { avatar, icon, onPhone, raidMarks, region, type RaidMark } from '../../ui.ts'
 import { clamp, crowded, ground, locations } from './land.ts'
 import { projection, type Size, type View } from './camera.ts'
+import { castleHover } from '../../castleHover.ts'
 
 type LabelBox={x:number;y:number;w:number;h:number}
 const overlaps=(a:LabelBox,b:LabelBox)=>Math.abs(a.x-b.x)<a.w+b.w+4 && Math.abs(a.y-b.y)<a.h+b.h+3
@@ -21,6 +22,7 @@ const move=(el:HTMLElement,x:number,y:number)=>{
 
 export function labels(invalidate:()=>void){
   const banners=region('#banners')
+  const refreshHover=castleHover(region('#board'),banners)
   const claims=region('#claims')
   const compass=region('#compass')
   // The sidebar makes the board narrower than the CSS media-query viewport.
@@ -70,7 +72,6 @@ export function labels(invalidate:()=>void){
       const state=id===seat?'Your capital':available.has(id)?'Available to raid':'View castle'
       const desc=`${handle}, ${totals[id]} hexes · ${home} · ${state}`
       button.setAttribute('aria-label',desc)
-      button.title=desc
       banner.querySelector('b')!.textContent=String(totals[id])
       badge.innerHTML=id===seat ? icon('Crown',14) : available.has(id)?icon('Swords',14):''
     })
@@ -142,9 +143,12 @@ export function labels(invalidate:()=>void){
       occupied.push(box)
       move(el,box.x,box.y)
     }
-    const hits=clamp(scale*1.34,12,238)
+    const hits=Math.max(scale*1.34,12)
     const width=Math.round(hits)+'px'
     if(banners.style.getPropertyValue('--reach')!==width)banners.style.setProperty('--reach',width)
+    // A tilted tower can project well above the square around its footprint.
+    const roof=Math.max(0,Math.round(((Math.sin(v.tilt)*1.9-.14)*scale/hits-.5)*100))+'%'
+    if(banners.style.getPropertyValue('--roof')!==roof)banners.style.setProperty('--roof',roof)
     // Reserve the strongholds first, then place the names around them. Hide
     // a minor label if none of the candidate positions leaves the front clear.
     const spots=locations.map(p=>screen(p.x,p.z))
@@ -189,6 +193,7 @@ export function labels(invalidate:()=>void){
       }
       if(banner.hidden===show)banner.hidden=!show
     }
+    refreshHover()
   }
   return {update,position}
 }

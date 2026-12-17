@@ -10,6 +10,18 @@
   padding-right:9px; color:#f9f4e8; white-space:nowrap;
 }
 .shared #world.relief .capital:hover .banner { background:#071316; border-color:ivory }
+.shared #world.relief .capital::before {
+  content:''; position:absolute; bottom:100%; left:10%; width:80%; height:var(--roof,0%);
+  clip-path:polygon(0 100%,31% 0,73% 0,100% 100%);
+}
+/* The round base and outer towers extend past the central hit square. */
+.shared #world.relief .capital:not(.close-keeps)::after {
+  content:''; position:absolute; left:-9%; width:118%; top:10%; height:118%;
+  clip-path:ellipse(50% 50%);
+}
+/* The keeps are still drawn on the canvas when ordinary labels are off. */
+.shared #world.relief.clean #banners { visibility:visible }
+.shared #world.relief.clean .capital :is(.banner,.castle-target) { visibility:hidden }
 .shared #world.relief [hidden] { display:none!important }
 .shared #world.relief .capital .land-count { font-weight:600; gap:5px }
 .shared #world.relief .capital.minor .land-count {display:none}

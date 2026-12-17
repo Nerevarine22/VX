@@ -1,4 +1,5 @@
 import { holdings } from './world/castleSize.ts'
+import { castleHover } from './castleHover.ts'
 import { roster } from './world/roster.ts'
 import type { SitePlan } from './world/settlement.ts'
 import { byId as sharedById, cells as practiceCells, creators as practiceCreators, HEIGHT as practiceHeight,
@@ -21,6 +22,7 @@ const board = region('#board')
 const world = region('#world')
 const tiles = region('#tiles')
 const banners = region('#banners')
+let refreshHover:()=>void
 const claims = region('#claims')
 let inspectTimer = 0
 let inspected: SVGPathElement | null = null
@@ -172,7 +174,7 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:nu
     const clearance=onPhone.matches ? 2.14 : 2.3
     const shift=conflict ? Math.sign(x-conflict.x)*Math.max(0,clearance-Math.abs(x-conflict.x)/PITCH) : 0
     return `<button class="capital ${close?'front-line':''} ${shared?.selected===id?'selected':''} ${major(id) ? 'major' : 'minor'} ${near ? 'near' : ''}"
-      data-owner="${id}" data-castle="${c.home}" aria-label="${description}" title="${description}" style="--tone:${c.color};--extent:${shared?sizes[id]:1};--offset:${shift};${position(x, y)}">
+      data-owner="${id}" data-castle="${c.home}" aria-label="${description}" style="--tone:${c.color};--extent:${shared?sizes[id]:1};--offset:${shift};${position(x, y)}">
       <span class="keep" style="background-position:${sprite(id)}"><i class="castle-pin ${canRaid ? 'eligible' : ''}">${icon(badge,16)}</i></span>
       <span class="banner">${avatar(id)}<span class="handle">${c.handle}</span>
         <span class="land-count">${icon('Hexagon', 14)}${n}</span>
@@ -265,6 +267,7 @@ function updateCamera() {
   }
   region('[data-camera="in"]').toggleAttribute('disabled', camera.zoom >= maxZoom()-.001)
   region('[data-camera="out"]').toggleAttribute('disabled', camera.zoom <= 1.001)
+  refreshHover()
 }
 
 function moveTo(target: Camera, smooth = true) {
@@ -373,6 +376,7 @@ function inspectTile(path: SVGPathElement, temporary = false) {
 }
 
 export function initMap(select: (id: CreatorId, castle: boolean) => void, atlas=false, pick?:(cell:string)=>void) {
+  refreshHover=castleHover(board,banners)
   if (!atlas) region('.terrain').setAttribute('src','/terrain.webp')
   if (atlas) {
     expanded=true

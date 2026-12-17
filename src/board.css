@@ -125,6 +125,23 @@
 .capital.offscreen .banner { visibility: hidden }
 .capital:hover .keep { transform: scale(1.06) }
 .capital:hover { filter: brightness(1.13) drop-shadow(0 5px 4px #0008); z-index: 1 }
+.capital.show-portrait .banner { opacity:0 }
+#castle-hover:not([hidden]) {
+  --size:34px;
+  position:absolute; left:0; top:0; z-index:4; pointer-events:none;
+  display:flex; align-items:center; gap:10px; white-space:nowrap;
+  padding:5px 13px 5px 5px; max-width:calc(100% - 14px);
+  color:var(--text); background:#101b1e;
+  border:1px solid var(--tone); border-radius:24px 7px 7px 24px;
+  box-shadow:0 0 0 1px #071214bd, 0 4px 10px #07121470;
+}
+#castle-hover strong { overflow:hidden; text-overflow:ellipsis; font-size:14px; font-weight:670 }
+#castle-hover::after {
+  content:''; position:absolute; left:var(--point); bottom:0;
+  width:9px; height:9px; transform:translate(-50%,55%) rotate(45deg);
+  background:#101b1e; border:solid var(--tone); border-width:0 1px 1px 0;
+}
+#castle-hover.below::after { bottom:100%; transform:translate(-50%,45%) rotate(225deg) }
 .capital.near .banner { order: -1; margin: 0 0 -5px; z-index: 1 }
 .capital.near .keep { transform: scale(.77); transform-origin: 50% 0 }
 .north-front .capital[data-owner="2"] { translate: calc(var(--tile)*-.69) calc(var(--tile)*-.17) }
