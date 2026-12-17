@@ -52,12 +52,6 @@
 .neighbor-list button svg { color:var(--sea); flex:none; margin-left:auto }
 .neighbor-list button:has(small+small) svg { color:var(--muted) }
 .shared .world-panel .world-status { text-align:center }
-/* Keep the sprite visible when WebKit revalidates the cached sheet on reload. */
-.world-slots .mini-card { position:relative; overflow:hidden; background:none }
-.world-slots .mini-card img {
-  position:absolute; max-width:none; width:201%; height:201%;
-  top:calc(0% - var(--art-y)); left:calc(0% - var(--art-x));
-}
 @container (max-width:380px) {
   .world-heading h2 { font-size:19px }
   .realm-actions { gap:12px }

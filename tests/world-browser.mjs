@@ -131,8 +131,12 @@ try {
   const end=await measure(phone)
   assert.ok(end[0]>sizes[0] && end[1]<sizes[1],JSON.stringify({sizes,end}))
   await page.reload()
-  await page.waitForSelector('.world-status')
+  // A fresh visit offers another eligible opponent before the shielded one.
+  await page.waitForSelector('[data-action=confirm]')
+  assert.doesNotMatch(await page.innerText('.rival-hero'),/@CrypoTerri/)
   await page.waitForSelector('.relief canvas[data-ready=ready]')
+  await page.click('[data-castle="J6"]')
+  await page.waitForSelector('.world-status')
   assert.deepEqual(await measure(page),end)
   assert.match(await page.innerText('#arena'),/Shielded/)
   assert.equal(await owner(page,0),21)

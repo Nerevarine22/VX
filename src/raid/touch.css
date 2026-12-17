@@ -215,15 +215,15 @@
 }
 @media (orientation:portrait) {
   #battle.touch-raid {
-    --stick:clamp(90px,min(29vw,16dvh),146px);
+    --stick:clamp(86px,min(26vw,14dvh),134px);
     --dash:clamp(65px,min(19vw,12dvh),96px);
-    --base:calc(var(--bottom) + clamp(24px,3.6dvh,44px));
-    --above:calc(var(--top) + 90px);
-    --below:calc(var(--base) + var(--stick) + 49px);
-    --field:clamp(176vw,calc((100dvh - var(--above) - var(--below))*1.52),222vw);
+    --base:calc(var(--bottom) + 20px);
+    --above:calc(var(--top) + 75px);
+    --below:calc(var(--base) + var(--stick) + 35px);
+    --field:clamp(176vw,calc((100dvh - var(--above) - var(--below))*1.5),222vw);
   }
   #battle.touch-raid.wide-room { --field:min(133vw,calc((100dvh - var(--above) - var(--below))*1.5)) }
-  .touch-raid .location { top:55px; width:100%; display:flex; align-items:center; justify-content:center; gap:12px }
+  .touch-raid .location { top:49px; width:100%; display:flex; align-items:center; justify-content:center; gap:12px }
   .touch-raid .location h2 { font-size:17px; margin:0 }
   .touch-raid .location .eyebrow { font-size:10px; letter-spacing:.08em; gap:6px }
   .touch-raid .location .eyebrow i { display:none }

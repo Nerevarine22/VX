@@ -15,7 +15,8 @@ const left=(end:number,now:number)=>`<time data-until="${end}">${clock(end-now)}
 const profile=(b:Board,id:number,details='')=>`<div class="realm-id">${avatar(id)}
   <span><strong>${creators[id].handle}</strong><small>${creators[id].home} · ${bracket(id)}${isNpc(id)?' · NPC':''} ${details}</small></span>
   <b>${icon('Hexagon',16)} ${count(b.territory,id)}</b></div>`
-const back=`<button class="realm-back" data-action="map">${icon('MapIcon',16)} Back to border</button>`
+const back=`<button class="realm-back" data-action="map">${icon('MapIcon',16)} <span>Back<span class="back-label"> to border</span></span></button>`
+const warning='<p class="world-warning">Shared map · 10 min including pauses. Win 3 tiles or lose 3 on defeat, forfeit or timeout.</p>'
 
 function slotsView(slots:Slot[],editable=false) {
   return `<div class="world-slots">${slots.map(({card,tile,tier,value},i)=>`<div class="${card}">
@@ -46,7 +47,14 @@ function localSeats(b:Board,target:number|null,now:number) {
     </button>`).join('')}</div>`
 }
 
-export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:number|null,draft?:Card[],canResume=false) {
+function summary(id:number|null,status:string) {
+  return `<button type="button" class="summary" data-action="details" aria-expanded="false" aria-controls="arena">
+    ${id===null?icon('Castle',24):avatar(id)}
+    <span><strong>${id===null?'Shared world':creators[id].handle} ${icon('ChevronDown',15)}</strong>
+    <small>${status}</small></span></button>`
+}
+
+export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:number|null,draft?:Card[],canResume=false,compact=false) {
   const localGuest=seat===null&&import.meta.env.VITE_LOCAL_SEATS
   const active=b.active
   const nearby=seat===null?[]:neighbors(b,seat,now)
@@ -55,7 +63,8 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
     <span>${icon('Crown',17)} ${creators[seat].home} · ${count(b.territory,seat)} hexes</span>
     <button data-action="relocate" ${locked&&(seat===locked.defender||seat===locked.attacker)?'disabled':''}>${icon('Move',16)} Move castle</button>
     </div>`
-  const header=`<div class="world-heading"><h2>${screen==='nearby'?'Neighbors':screen==='log'?'Battle log':screen==='defense'?'My defense':localGuest?'Spectating':seat===null?'Shared world':'Castle raid'}</h2>
+  const title=screen==='nearby'?'Neighbors':screen==='log'?'Battle log':screen==='defense'?'My defense':localGuest?'Spectating':seat===null?'Shared world':'Castle raid'
+  const header=`<div class="world-heading">${onPhone.matches&&screen==='map'&&!active?back:`<h2>${title}</h2>`}
     ${screen==='map'?`<div class="realm-actions">
       ${seat!==null&&!active?`<button data-action="nearby">${icon('Castle',16)} Nearby <b>${nearby.filter(n=>!n.reason).length}</b></button>`:''}
       <button data-action="log" aria-label="Battle log">${icon('History',20)} Log</button></div>`:back}</div>`
@@ -74,6 +83,11 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
     const personal=personalKey()
     const home=`<button class="${localGuest?'realm-back':'primary'}" data-action="${personal?'rejoin':'found'}">
       ${icon('Castle',20)} ${personal?'Return to my castle':'Found a castle'}</button>`
+    if(compact) {
+      const info=summary(selected,selected===null?'Spectating':creators[selected].home+' · Spectating')
+      if(localGuest) return info+home+localSeats(b,selected,now)
+      return info+'<button class="quick-action" data-action="invite">Join</button>'+home
+    }
     return header+`<span class="defender-art"></span>
       ${localGuest?'':home}
       ${selected===null?(localGuest?'':`<div>${profile(b,0)}${profile(b,1)}</div>`):`<div>${profile(b,selected)}
@@ -116,17 +130,37 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
       ${mine?`${canResume?'<button class="primary" data-action="resume">Resume raid</button>':'<p>Return to the tab where you started the raid.</p>'}
       <button class="realm-back" data-action="forfeit">Forfeit · Lose 3 tiles</button>`:'<p>The border will update when the raid ends.</p>'}`
   }
+  if(compact) {
+    const count=nearby.filter(n=>!n.reason).length
+    const canRaid=selected!==null && !reason && !(b.shields[opponent]>now)
+    const status=selected===null?'No neighbors yet':b.shields[opponent]>now?
+      `Shielded · ${left(b.shields[opponent],now)}`:reason || `${creators[opponent].home} · ${tier} garrison`
+    return summary(selected??seat,status)+
+      `<button class="${canRaid?'quick-action':'primary'}" data-action="nearby">Nearby <b>${count}</b></button>`+
+      (canRaid?`<button class="primary" data-action="confirm" aria-label="Review raid">${icon('Swords',18)} Raid</button>`:'')
+  }
   if(selected===null) return header+profile(b,seat)+mine+`<p>No neighboring castles yet. Select a castle on the map to inspect its defenses.</p>`
   const shield=b.shields[opponent]>now
   const slots=buildSlots(info.active,stakes.win,stats,bracket(opponent))
   const confirm=screen==='confirm' && !shield && !reason
   const line=(side:'win'|'loss')=>`<div class="stake-line ${side==='win'?'capture':'risk'}" style="--tone:${creators[side==='win'?opponent:seat].color}">
     ${icon(side==='win'?'Flag':'Shield',16)}<strong>${side==='win'?'Capture':'At risk'}</strong><span class="coords">${coords(stakes[side])}</span></div>`
+  const tiles=`<div class="raid-stakes">${line('win')}${line('loss')}</div>`
+  if(confirm && onPhone.matches) {
+    return `<div class="review-scroll">
+      <div class="world-heading"><div class="realm-id">${avatar(opponent)}
+        <span><strong>${creators[opponent].handle}</strong><small>${creators[opponent].home} · ${bracket(opponent)} · ${tier}</small></span>
+      </div>${back}</div>
+      ${tiles}${warning}
+      <div class="review-source"><h3>Enemy defense</h3><span>${source}</span></div>
+      ${slotsView(slots)}
+    </div><button class="primary" data-action="start">${icon('Swords',20)} Start raid</button>`
+  }
   return header+`<div class="rival-hero"><span class="defender-art"></span>
     <span class="garrison">${icon('Shield',14)} ${tier} garrison</span>${profile(b,opponent,onPhone.matches?'· '+tier+' garrison':'')}</div>
     ${shield?`<div class="world-status">${icon('ShieldCheck')} Shielded · ${left(b.shields[opponent],now)}</div>`:
-      reason?`<p class="world-status">${reason}</p>`:`<div class="raid-stakes">${line('win')}${line('loss')}</div>`}
-    ${confirm?`<p class="world-warning">This raid changes the shared map. Win to take 3 tiles. Defeat, forfeiting or running out of time costs you 3. You have 10 minutes, including pauses.</p>`:''}
+      reason?`<p class="world-status">${reason}</p>`:tiles}
+    ${confirm?warning:''}
     ${!shield&&!reason?`<button class="primary" data-action="${confirm?'start':'confirm'}">${icon('Swords',20)} ${confirm?'Start raid':'Review raid'}</button>`:''}
     ${!confirm && (shield||reason)?`<button class="primary" data-action="nearby">${icon('Castle',18)} Find nearby castles</button>`:''}
     ${confirm?'':mine}

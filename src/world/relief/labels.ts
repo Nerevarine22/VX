@@ -104,6 +104,7 @@ export function labels(invalidate:()=>void){
     if(claims.hidden!==hide)claims.hidden=hide
     claims.classList.toggle('small',tight)
     banners.classList.toggle('compact',tight)
+    banners.classList.toggle('show-targets',phone && scale>=38)
     const occupied=obstacles.slice()
     if(!hide)for(const {el,x,z,height} of pins){
       const p=screen(x,z,height)

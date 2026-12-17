@@ -121,3 +121,20 @@
     .stake-line .coords { gap:3px }
   }
 }
+
+/* The repeatable practice raid has no confirmation step. Keep both
+   sets of stakes and the defense inspector in the compact preview. */
+@media (orientation:portrait) and (max-width:1100px) {
+  #duel:not(.collapsed):has(.raid-preview .raid-actions>small):has(.defense-strip) {
+    height:calc(181px + env(safe-area-inset-bottom));
+  }
+  #duel:not(.collapsed) .raid-preview:has(.raid-actions>small):has(.defense-strip) {
+    display:grid; grid-template-columns: .9fr 1.1fr; gap:4px 12px; align-items:center;
+  }
+  .raid-preview:has(.raid-actions>small) :is(.rival-hero,.raid-stakes,.raid-actions small) {grid-column:1/-1}
+  .raid-preview:has(.defense-strip) .raid-actions:has(small) {display:contents}
+  .raid-actions small {justify-self:center}
+  .raid-preview:has(.raid-actions>small) .defense-strip { display:grid; justify-content:start; gap:2px }
+  .raid-preview:has(.raid-actions>small) .scout-title {font-size:12px}
+  .raid-preview:has(.raid-actions>small) .mini-card {width:33px;height:24px}
+}

@@ -291,10 +291,12 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
   new ResizeObserver(()=>{
     const w=board.clientWidth,h=board.clientHeight
     if(!w||!h||w===size.w&&h===size.h)return
-    const far=view.scale<=fit(size,view.tilt,view.yaw)+.02
-    const factor=view.scale/home(size,onPhone.matches).scale
+    // Opening or closing a sheet can resize the board in the same frame
+    // as a castle selection. Keep its destination, not the previous frame.
+    const far=target.scale<=fit(size,target.tilt,target.yaw)+.02
+    const factor=target.scale/home(size,onPhone.matches).scale
     size.w=w;size.h=h
-    set(far?overview(size):{...view,scale:home(size,onPhone.matches).scale*factor})
+    set(far?overview(size):{...target,scale:home(size,onPhone.matches).scale*factor})
   }).observe(board)
   const motionButton=region('[data-camera=motion]') as HTMLButtonElement
   function syncMotion(){

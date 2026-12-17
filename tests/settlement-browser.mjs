@@ -89,6 +89,7 @@ try {
   await phone.reload()
   await phone.waitForSelector('.world-user')
   await phone.waitForSelector('[data-action=confirm]')
+  await action(phone,'details').tap()
   assert.match(await phone.innerText('.my-castle'),/E0 · 10/)
   await action(phone,'relocate').tap()
   await locate(phone,'N9')

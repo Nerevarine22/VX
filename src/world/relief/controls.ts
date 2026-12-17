@@ -40,14 +40,25 @@ export function controls(world:HTMLElement,ui:Controls){
   const key=(name:string,label:string,glyph:Parameters<typeof icon>[0])=>
     `<button data-camera="${name}" aria-label="${label}" title="${label}">${icon(glyph,19)}</button>`
   tools.innerHTML=key('motion','Animate map scenery','Wind')+key('grid','Toggle borders, grid and labels','Layers')+
-    `<div>${key('left','Rotate left (Q)','RotateCcw')}${key('right','Rotate right (E)','RotateCw')}</div>`+
+    `<div class="turn-camera">${key('left','Rotate left (Q)','RotateCcw')}${key('right','Rotate right (E)','RotateCw')}</div>`+
     key('tilt','Change camera tilt','Box')+
+    key('tools','Map options','Menu')+
     `<div>${key('in','Zoom in','Plus')}${key('out','Zoom out','Minus')}</div>`+
     key('center','Recenter map','Crosshair')
   region('[data-camera=grid]').setAttribute('aria-pressed','true')
+  const menu=region('[data-camera=tools]')
+  function options(open:boolean) {
+    tools.classList.toggle('more',open)
+    menu.setAttribute('aria-expanded',String(open))
+  }
+  options(false)
+  document.addEventListener('pointerdown',e=>{
+    if (tools.classList.contains('more')&&!tools.contains(e.target as Node))options(false)
+  })
   tools.onclick=e=>{
     const el=(e.target as Element).closest('button')
     switch (el?.dataset.camera){
+      case 'tools':options(!tools.classList.contains('more'));break
       case 'in':zoom(1.3);break
       case 'out':zoom(1/1.3);break
       case 'grid':ui.grid();break

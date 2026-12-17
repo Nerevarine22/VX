@@ -21,7 +21,11 @@
   position:absolute; display:grid; place-items:center; top:-7%; right:-5%; border-radius:50%; color:var(--tone);
   background:#0d1c21; border:1px solid var(--tone); width:23px; height:23px;
 }
-.shared #world.relief .compact .castle-target:not(:empty){display:none}
+.shared #world.relief .compact:not(.show-targets) .castle-target:not(:empty){display:none}
+.shared #world.relief .show-targets .castle-target:not(:empty){
+  width:20px; height:20px; color:var(--text); border-color:var(--tone); pointer-events:none;
+}
+.shared #world.relief .show-targets .castle-target svg {width:13px; height:13px}
 .shared #world.relief .claim { left:0; top:0; gap:0; filter:none; color:#fff9ea; text-shadow:0 1px 2px #000 }
 .shared #world.relief .claim b {font-size:13px; line-height:16px}
 .shared #world.relief .claim svg {width:18px; height:18px}
@@ -73,4 +77,14 @@
 @media(max-width:355px) {
   .shared #board[data-renderer="three"] #map-tools { gap:3px; right:6px }
   .shared #board[data-renderer="three"] #map-tools button { width:34px }
+}
+
+.shared #board[data-renderer="three"] #map-tools [data-camera=tools] {display:none}
+@media (max-width:820px),(max-width:1100px) and (orientation:portrait),(max-width:1100px) and (max-height:540px) {
+  .shared #board[data-renderer="three"] #map-tools {right:max(10px,env(safe-area-inset-right));gap:6px}
+  .shared #board[data-renderer="three"] #map-tools [data-camera=tools] {display:grid}
+  .shared #board[data-renderer="three"] #map-tools [data-camera=tools][aria-expanded=true] {color:var(--sea);border-color:var(--sea)}
+  .shared #board[data-renderer="three"] #map-tools:not(.more) :is([data-camera=motion],[data-camera=grid],.turn-camera,[data-camera=tilt]) {display:none}
+  .shared #board[data-renderer="three"] #map-tools button {width:42px;height:42px}
+  .shared #board[data-renderer="three"] #map-tools.more {max-width:265px;flex-wrap:wrap;justify-content:flex-end}
 }

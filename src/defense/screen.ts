@@ -20,7 +20,7 @@ export function strip(game:Game,id:CreatorId,cells:string[],now:number) {
   return `<button class="defense-strip" data-action="castle-defense">
     <span class="scout-title">${id===0?'Your defenses':'Enemy defenses'} ${icon('ChevronRight',16)}</span>
     <span class="strip-slots">${slots.map((s,i)=>`<span class="${s.card}">
-      <i class="mini-card"></i><span><b>${phases[i]}</b><span class="scout-effect">${modifier(s.card,s.tier)}</span></span>
+      <i class="mini-card"><img src="/defenses.webp" alt="" draggable="false"></i><span><b>${phases[i]}</b><span class="scout-effect">${modifier(s.card,s.tier)}</span></span>
       <small>${s.tile} · Tier ${s.tier}</small></span>`).join('')}</span>
   </button>`
 }

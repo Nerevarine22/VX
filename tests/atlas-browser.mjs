@@ -26,6 +26,13 @@ async function open(seat) {
   await page.waitForSelector('#sync.online')
   await page.click('[data-seat="'+seat+'"]')
   await page.waitForSelector('[data-action=confirm]')
+  if(seat) {
+    assert.ok((await page.locator('#board').boundingBox()).height >= page.viewportSize().height*.8)
+    await page.tap('[data-action=details]')
+    await page.waitForSelector('.my-castle')
+    await page.tap('[data-action=map]')
+    await page.waitForSelector('[data-action=details]')
+  }
   assert.equal(await page.locator('.capital').count(),48)
   assert.equal(await page.locator('#board').getAttribute('data-renderer'),'three')
   await page.waitForSelector('.relief canvas[data-ready="ready"]')
@@ -47,6 +54,7 @@ async function checkStakes(page) {
 }
 
 async function checkScenery(page,touch){
+  if(touch)await page.tap('[data-camera=tools]')
   const canvas=page.locator('.relief canvas')
   const control=page.locator('[data-camera=motion]')
   const toggle=()=>touch?control.tap():control.click()
@@ -110,7 +118,8 @@ async function checkCamera(page,touch) {
     const a=pos('E6'),b=pos('J6')
     return Math.hypot(a.x-b.x,a.y-b.y)
   })
-  const label=await page.innerText('.realm-id strong')
+  const selected=touch?'.summary strong':'.realm-id strong'
+  const label=await page.innerText(selected)
   const before=await distance()
   if(touch) {
     const cdp=await page.context().newCDPSession(page)
@@ -135,7 +144,7 @@ async function checkCamera(page,touch) {
   await page.waitForTimeout(250)
   assert.ok(Math.abs(await rotation())>.45,'rotation did not change')
   assert.ok(await distance()>before*1.23,'zoom did not change')
-  assert.equal(await page.innerText('.realm-id strong'),label,'accidental selection')
+  assert.equal(await page.innerText(selected),label,'accidental selection')
   await shot(page,touch?'twist':'orbit')
   assert.equal(await page.locator('.relief canvas').evaluate(el=>el.style.scale),'','scale should return to native sharpness')
   await page.click('[data-camera=north]')

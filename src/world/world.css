@@ -42,7 +42,6 @@
 .seat-picker small { display:block; line-height:1.35; margin-top:3px; font-size:12px; font-weight:500 }
 .seat-picker .primary :is(svg,small) { color:inherit }
 .seat-picker+.realm-back { justify-content:center; border:1px solid var(--line); border-radius:6px }
-.shared #duel:not(.collapsed):has([data-review]) { min-height:min(355px,50dvh) }
 .world-slots select { margin-left:auto; width:122px; font-size:13px; padding:6px }
 .world-slots>div:has(select) { flex-wrap:wrap }
 .world-status,.world-log,.world-warning { border-block:1px solid var(--line); padding-block:13px }
@@ -59,6 +58,8 @@
 @media(max-width:820px),(max-width:1100px) and (orientation:portrait),(max-width:1100px) and (max-height:540px) {
   .shared #masthead .brand h1,.to-practice span,.world-user span:not(.avatar),.shared .defender-art {display:none}
   .shared #masthead .player-stats {gap:6px}
+  .shared #masthead .player-stats:not(:has(.world-user)) .to-practice span {display:block}
+  @media(min-width:375px) { .shared #sync.online~.to-practice span {display:block} }
   .to-practice,.world-user {padding-inline:6px}
   .world-panel { gap:10px; padding:0 16px 16px }
   .shared #arena { height:calc(100% - 21px) }
@@ -98,4 +99,86 @@
 @media(max-width:370px) {
   .world-slots>div:has(select) .mini-card {display:none}
   .shared .brand {display:none}
+}
+
+/* Browsing only needs the chosen castle and actions. Open the sheet for
+   details, editing or a separate review before committing territory. */
+.shared #duel[data-view="compact"] {
+  width:100%; height:auto; min-height:0; border:0; border-top:1px solid #53605e;
+  padding:0 0 env(safe-area-inset-bottom); box-shadow:0 -4px 15px #09141355;
+}
+.shared main:has(#duel[data-view="compact"]) { flex-direction:column }
+[data-view="compact"] #grip {display:none}
+.shared [data-view="compact"] #arena { height:auto; max-width:720px; overflow:visible }
+[data-view="compact"] .world-panel {
+  display:flex; align-items:center; gap:8px;
+  padding:9px max(12px,env(safe-area-inset-right)) 9px max(14px,env(safe-area-inset-left));
+}
+[data-view="compact"] .world-panel button {font-size:14px; min-height:44px; flex:none}
+[data-view="compact"] .world-panel .primary {width:auto; gap:6px; padding-inline:14px}
+[data-view="compact"] .world-panel .summary {
+  display:flex; flex:1; min-width:0; text-align:left; gap:11px; align-items:center; --size:32px;
+}
+.summary strong,.quick-action { display:flex; align-items:center; gap:5px }
+.summary strong svg { color:var(--sea); transform:rotate(180deg) }
+.summary small { display:block; font-size:12px; line-height:1.35; margin-top:3px; font-variant-numeric:tabular-nums }
+.quick-action { justify-content:center; border-radius:6px; padding:0 11px; font-weight:600;
+  color:#a0ebd9; background:#1a302f; border:1px solid #486964 }
+[data-view="compact"].local-guest .world-panel {flex-wrap:wrap; row-gap:5px}
+[data-view="compact"] .seat-picker {width:100%; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+[data-view="compact"] .seat-picker p,[data-view="compact"] .seat-picker svg {display:none}
+[data-view="compact"] .world-panel .seat-picker button {font-size:12px; padding:6px 9px}
+[data-view="compact"] .seat-picker small {font-size:11px}
+@media(max-width:390px) {
+  [data-view="compact"] .world-panel { gap:6px; padding-inline:11px 9px }
+  [data-view="compact"] .world-panel button { font-size:13px }
+  [data-view="compact"] .world-panel .summary { gap:8px; --size:28px }
+  [data-view="compact"] .world-panel :is(.quick-action,.primary) { padding-inline:9px }
+}
+@media(max-width:360px) {
+  [data-view="compact"] .summary > :is(.avatar,svg), [data-view="compact"] .primary svg {display:none}
+  [data-view="compact"] .world-panel .seat-picker button { font-size:11px }
+}
+@media(max-width:820px),(max-width:1100px) and (orientation:portrait),(max-width:1100px) and (max-height:540px) {
+  .shared { --header:49px }
+  .shared .world-user,.shared .to-practice { min-height:44px; min-width:42px; justify-content:center }
+  .world-heading .back-label {display:none}
+  .world-heading .realm-back {min-width:56px; min-height:40px}
+  /* Give the CTA its own row. Even in short landscape views it can't
+     cover the enemy modifiers or require scrolling past them to start. */
+  .shared #duel[data-view="confirm"]:not(.collapsed) {height:min(58dvh,calc(348px + env(safe-area-inset-bottom)))}
+  [data-view="confirm"] #grip {display:none}
+  .shared [data-view="confirm"] #arena {height:100%}
+  [data-view="confirm"] .world-panel {
+    height:100%; min-height:0; grid-template-rows:minmax(0,1fr) auto;
+    gap:6px; padding:6px 12px 9px;
+  }
+  .review-scroll {overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain}
+  .review-scroll .raid-stakes {margin-top:5px; gap:6px}
+  .review-scroll .stake-line {display:flex; flex-wrap:wrap; gap:4px; padding:6px 7px}
+  .review-scroll .stake-line .coords {gap:5px; margin-left:auto}
+  .review-scroll .coords span {font-size:12px}
+  .world-panel .review-scroll .world-warning {font-size:12px; line-height:1.4; border-top:0; padding-block:7px}
+  .review-source {display:flex; gap:4px; justify-content:space-between; align-items:center; margin:6px 0 2px}
+  .review-source h3 {font-size:13px; white-space:nowrap}
+  .review-source span {color:var(--muted); text-align:right; font-size:11px}
+  .review-scroll .world-slots>div {padding-block:4px}
+  .review-scroll .world-slots :is(strong,p,small) {font-size:12px; line-height:1.3; margin:0}
+  @container (width < 350px) {
+    .review-scroll .stake-line>svg {display:none}
+    .review-scroll .world-slots .mini-card {display:none}
+    .review-scroll .world-slots>div {padding-block:1px}
+    .world-panel .review-scroll .world-warning {padding-block:5px}
+  }
+}
+@media(orientation:landscape) and (min-width:560px) and (max-width:1100px) and (max-height:540px) {
+  .shared {--header:45px}
+  .shared #duel[data-view="confirm"]:not(.collapsed) {height:100%}
+  [data-view="compact"] .world-panel { padding-block:5px }
+}
+@media(orientation:landscape) and (min-width:560px) and (max-width:1100px) and (max-height:374px) {
+  .shared:has(#duel[data-view="confirm"]) #masthead {display:none}
+  .shared #duel[data-view="confirm"] .world-panel {padding-block:3px 5px; gap:3px}
+  .review-scroll .world-slots>div {padding-block:1px}
+  .review-scroll .world-slots .mini-card {display:none}
 }
