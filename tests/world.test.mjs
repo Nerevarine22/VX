@@ -80,15 +80,38 @@ for (const win of [true,false]) test('replayed '+(win?'victory':'defeat')+' tran
   const [a,b]=await Promise.all([submit(),submit()])
   assert.deepEqual(a.receipt,b.receipt)
   assert.equal(a.board.revision,2)
-  assert.equal(a.board.shields[1-seat],end+day)
+  assert.equal(a.board.shields[1-seat],0)
   assert.equal(count(a.board.territory,seat),count(seedMap(),seat)+(win?3:-3))
   for(const cell of protectedTiles) assert.equal(a.board.territory[cell],seedMap()[cell])
   assert.equal((await db.query('SELECT * FROM world_transfers WHERE region=$1',[region])).rows.length,3)
   await init()
   assert.deepEqual((await send('snapshot')).board,a.board)
-  assert.equal((await start(seat,2,end+day-1)).status,409)
-  assert.ok((await start(seat,2,end+day)).board.active)
-  assert.equal((await submit()).board.revision,3)
+  const rematch=await start(seat,2,end)
+  assert.ok(rematch.board.active)
+  assert.notEqual(rematch.board.active.run.id,run.id)
+  assert.notDeepEqual(rematch.board.active.run.stakes,run.stakes)
+  assert.equal((await start(seat,3,end)).status,409)
+  assert.deepEqual((await submit()).board,rematch.board)
+  assert.equal((await db.query('SELECT * FROM world_transfers WHERE region=$1',[region])).rows.length,3)
+})
+
+test('an existing daily shield is ignored on reconnect, for spectators and on the first rematch',async()=>{
+  const region='old-shield'
+  const {send,start}=await setup(region)
+  const board=(await send('session')).board
+  board.shields[1]=at+day
+  await db.query('UPDATE world_regions SET board=$1::jsonb WHERE region=$2',[JSON.stringify(board),region])
+  for(const action of ['snapshot','session']){
+    const fresh=(await send(action)).board
+    assert.equal(fresh.shields[1],0)
+    assert.equal(fresh.revision,0)
+    assert.deepEqual(fresh.territory,board.territory)
+    assert.ok(neighbors(fresh,0,at).some(n=>n.id===1&&!n.reason))
+  }
+  const first=await start()
+  const loss=await send('forfeit',0,{id:first.board.active.run.id})
+  assert.equal(loss.board.shields[1],0)
+  assert.ok((await start(0,2,at)).board.active)
 })
 
 test('cached daily stats and defense changes never rewrite a running raid',async()=>{
@@ -126,6 +149,8 @@ test('expiry, redelivery and out-of-order acknowledgements are idempotent',async
   const again=await send('finish',0,{id:board.active.run.id},deadline+1200)
   assert.equal(again.board.revision,2)
   assert.equal(again.receipt.outcome,'loss')
+  assert.equal(again.board.shields[1],0)
+  assert.ok((await start(0,2,deadline+1200)).board.active)
 })
 
 test('expanded frontier is deterministic, connected and leaves the original provinces intact',()=>{
@@ -166,13 +191,13 @@ test('upgrade with live raids and the legacy defender foreign key preserves all 
   const next=(await send('session',1)).board
   assert.deepEqual(next.active,board.active)
   assert.equal(next.revision,board.revision+1)
-  assert.equal(next.shields[1],at+day)
+  assert.equal(next.shields[1],0)
   assert.deepEqual(next.schedules,board.schedules)
   assert.deepEqual(next.territory,{...seedWorld(),...board.territory})
   assert.equal((await send('forfeit',1,{id})).receipt.transferred.length,3)
 })
 
-for (const seat of [0,1]) test('NPC raid for player '+seat+' validates the target, defense, result and shield',async()=>{
+for (const seat of [0,1]) test('NPC raid for player '+seat+' validates the target, defense, result and new border',async()=>{
   const {send,init}=await setup('npc'+seat)
   const initial=(await send('session',seat)).board
   const available=neighbors(initial,seat,at).filter(n=>!n.reason).map(n=>n.id)
@@ -195,9 +220,8 @@ for (const seat of [0,1]) test('NPC raid for player '+seat+' validates the targe
   const submit=()=>send('finish',seat,{id:run.id,trace},end)
   const settled=await submit()
   assert.deepEqual(settled.receipt,(await submit()).receipt)
-  assert.equal(settled.board.shields[7],end+day)
+  assert.equal(settled.board.shields[7],0)
   assert.equal(settled.board.shields[1-seat],0)
-  assert.equal((await request(7,2,end+day-1)).status,409)
   const winner=win?seat:7, loser=win?7:seat
   const {rows}=await db.query('SELECT previous_owner,new_owner,cell FROM world_transfers WHERE region=$1',[initial.region])
   assert.equal(rows.length,3)
@@ -211,6 +235,10 @@ for (const seat of [0,1]) test('NPC raid for player '+seat+' validates the targe
   assert.equal(settled.board.recent[0].loser,loser)
   await init()
   assert.deepEqual((await send('session',1-seat)).board,settled.board)
+  const rematch=await request(7,2,end)
+  // A win by seat 0 exhausts this NPC's legal border. Seat 1 can retry immediately.
+  if(win)assert.equal(rematch.error,'No legal border tiles are available.')
+  else assert.equal(rematch.board.active.run.loadout.defender,7)
 })
 
 test('worker collector reserves exactly two daily calls across duplicate triggers including a failure',async()=>{
@@ -324,7 +352,7 @@ test('smaller destination needs exact consent, even after another raid or defend
   const gained=await active.send('move',1,{...request,cell:'A0',revision:2})
   assert.equal(count(gained.board.territory,1),19)
   assert.equal(gained.board.shields[1],settled.board.shields[1])
-  assert.ok(gained.board.shields[1]>at)
+  assert.equal(gained.board.shields[1],0)
 })
 
 test('every neutral hex including the edges offers a connected parcel with maximum attainable area',()=>{
@@ -372,7 +400,7 @@ test('two newly founded castles can raid each other with the real player loadout
   assert.equal(count(settled.board.territory,defender.seat),13)
   const relocated=await issue(0,'move',5,{cell:'H13'})
   assert.equal(count(relocated.board.territory,defender.seat),13)
-  assert.equal(relocated.board.shields[defender.seat],at+day)
+  assert.equal(relocated.board.shields[defender.seat],0)
   assert.deepEqual((await issue(1,'forfeit',6,{id})).board,relocated.board)
 })
 
@@ -395,6 +423,6 @@ test('frontier upgrade preserves player parcels, changed NPCs and all captured h
   assert.deepEqual(next.castles[25],legacyCastles[25])
   assert.deepEqual(next.castles[26],initialCastles[26])
   assert.deepEqual(next.castles[48],board.castles[48])
-  assert.equal(next.shields[48],at+day)
+  assert.equal(next.shields[48],0)
   for(const [key,owner] of Object.entries(board.territory))if([0,1,25,48].includes(owner))assert.equal(next.territory[key],owner)
 })

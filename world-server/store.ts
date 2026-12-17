@@ -15,6 +15,9 @@ type Action = 'found'|'move'|'session'|'start'|'defend'|'finish'|'forfeit'|'snap
 export type Command = {action:Action; region:string; tokenHash?:string; body?:Record<string,unknown>}
 type ResponseData = Partial<Result> & {publish?:boolean; error?:string; status?:number}
 const error=(message:string,status=409)=>({error:message,status})
+// Shared-world playtest. Keep the shield field for existing clients and saves.
+// Re-enable this switch to grant a day of protection on future settlements.
+const dailyRaidShield=false
 const uuid=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 
 export async function digest(token:string) {
@@ -89,7 +92,11 @@ export async function seed(tx:Query,region:string,tokens:string[],now:number) {
 async function read(db:Query,region:string,lock=false):Promise<Board> {
   const {rows}=await db.query('SELECT board FROM world_regions WHERE region=$1'+(lock?' FOR UPDATE':''),[region])
   if (!rows.length) throw Error('Unknown region')
-  return rows[0].board
+  const board:Board=rows[0].board
+  // Old shields must not block the first raid after upgrading, even on a
+  // read-only session. The next normal write persists the cleared timers.
+  if (!dailyRaidShield) board.shields.fill(0)
+  return board
 }
 async function persist(tx:Query,board:Board) {
   board.revision++
@@ -117,7 +124,7 @@ async function settle(tx:Query,board:Board,now:number,verified:ReturnType<typeof
   board.active=null
   board.territory=result.territory
   board.captured=[...new Set([...(board.captured??[]),...receipt.transferred])]
-  board.shields[defender]=at+day
+  if (dailyRaidShield) board.shields[defender]=at+day
   board.recent.unshift({id:run.id,at,winner,loser,cells:receipt.transferred,expired})
   board.recent=board.recent.slice(0,6)
   return receipt

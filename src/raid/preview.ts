@@ -90,7 +90,7 @@ export function reportScreen(r: Receipt, shared=false) {
       <div>${avatar(attacker)}${creators[attacker].handle}<b>${r.before} → ${r.before+change}</b>${icon('Hexagon',16)}</div>
       <div>${avatar(defender)}${enemy}<b>${r.enemyBefore} → ${r.enemyBefore-change}</b>${icon('Hexagon',16)}</div>
     </div>
-    <p>${shared?'Shared map updated · Defender shielded for 24h.':'Practice only · Your saved map stays the same.'}</p>
+    <p>${shared?'Shared map updated. Check the new border before your next raid.':'Practice only · Your saved map stays the same.'}</p>
     <div class="practice-actions">
       <button data-action="raid-return">${icon('MapIcon',17)} Return to map</button>
       ${shared?'':`<button class="primary" data-action="raid-replay">${icon('RotateCcw',17)} Play again</button>`}
