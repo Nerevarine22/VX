@@ -4,7 +4,8 @@ import { fit, home, overview, projection, gesture, shortest, blend } from '../sr
 import { scenery } from '../src/world/relief/scenery.ts'
 import { designs } from '../src/world/relief/models.ts'
 import { ford, eastFork, depth, width, plinth, height, patches, locations, patchRows, patchWidth } from '../src/world/relief/land.ts'
-import { worldCells, realms } from '../src/map.ts'
+import { columns,rows } from '../src/world/atlas.ts'
+import { worldCells, realms, byId, gridIndex } from '../src/map.ts'
 
 const near=(u,v)=>assert.ok(Math.abs(u-v)<1e-7,`${u} != ${v}`)
 const screenSizes=[{w:390,h:406},{w:1047,h:824},{w:2112,h:1364}]
@@ -15,7 +16,15 @@ test('terrain patches cover every cell and every castle has a level, dry foundat
     assert.ok(!seen.has(key))
     seen.add(key)
   }
-  assert.equal(seen.size,worldCells.length)
+  assert.equal(seen.size,columns*rows)
+  assert.equal(worldCells.length,5040)
+  const reachable=new Set([worldCells[0].id])
+  for(const id of reachable)for(const n of byId[id].neighbors)if(byId[n])reachable.add(n)
+  assert.equal(reachable.size,worldCells.length)
+  for(const [i,c] of worldCells.entries())assert.equal(gridIndex[c.r*columns+c.c-1],i)
+  assert.ok(gridIndex.includes(-1))
+  assert.ok(worldCells.filter(c=>height(c.x/96,c.y/96)>1&&c.x/96>62).length>100)
+  assert.ok(worldCells.every(c=>c.x/96>=62||height(c.x/96,c.y/96)<.65))
   assert.equal(locations.length,realms.length)
   for(const p of locations){
     for(const t of [0,1,2,3,4,5,6])near(height(p.x+.5*Math.cos(t),p.z+.5*Math.sin(t)),plinth)
@@ -66,11 +75,13 @@ test('Frontier keeps every capital, navigable waterways and ocean outside the wo
     assert.ok(height(s.x,s.z)<0)
     for(const side of [-1,1])assert.ok(height(s.x+side*.57,s.z)>0)
   }
+  let river=0
   for(let z=0;z<depth;z+=.08){
-    assert.ok(height(eastFork(z),z)<0)
-    if(z<9.9)assert.ok(height(ford(z),z)<0)
+    if(height(eastFork(z),z)<0)river++
+    if(z<21&&Math.abs(z-locations[0].z)<1.6)assert.ok(height(ford(z),z)<0)
     assert.ok(height(-.4,z)<0 && height(width+1,z)<0)
   }
+  assert.ok(river>depth/.08*.7)
   for(let x=0;x<=width;x+=.1){
     assert.ok(height(x,-1.2)<0 && height(x,depth+1.2)<0)
   }

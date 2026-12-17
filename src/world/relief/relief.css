@@ -59,3 +59,8 @@
   background:color-mix(in srgb,var(--tone) 18%,#0d211fee);
   border-color:color-mix(in srgb,var(--tone),#fff8dc 46%);
 }
+
+.shared #world.relief #claims .veteran {background:#122025ed; border-radius:50%; padding:4px; border:1.5px solid var(--owner)}
+.shared #world.relief #claims .veteran svg {display:block; width:15px; height:15px; fill:var(--owner); stroke:var(--owner)}
+.shared #world.relief #claims.small .veteran {padding:3px}
+.shared #world.relief #claims.small .veteran svg {width:11px;height:11px}

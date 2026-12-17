@@ -1,5 +1,5 @@
 import { avatar, clock, icon, region, touchScreen } from '../ui.ts'
-import { realms as creators } from '../map.ts'
+import { roster as creators } from '../world/roster.ts'
 import type { Side } from '../duel.ts'
 import type { Checkpoint, Run, Receipt } from './state.ts'
 import { backdrops, ready } from './art.ts'

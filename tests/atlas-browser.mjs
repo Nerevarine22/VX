@@ -23,7 +23,7 @@ async function open(seat) {
   assert.equal(await page.locator('.capital').count(),48)
   assert.equal(await page.locator('#board').getAttribute('data-renderer'),'three')
   await page.waitForSelector('.relief canvas[data-ready="ready"]')
-  assert.match(await page.locator('.relief canvas').getAttribute('aria-label'),/1260 hexes/)
+  assert.match(await page.locator('.relief canvas').getAttribute('aria-label'),/5040 hexes/)
   return page
 }
 
@@ -179,7 +179,7 @@ try {
   await fallback.goto(env.origin+'/?world')
   await fallback.waitForSelector('#sync.online')
   assert.equal(await fallback.locator('#board').getAttribute('data-renderer'),'svg')
-  assert.equal(await fallback.locator('.cell').count(),1260)
+  assert.equal(await fallback.locator('.cell').count(),5040)
   await fallback.click('[data-seat="0"]')
   // A click during the async session handshake is deliberately ignored.
   await fallback.waitForSelector('.world-user')
@@ -188,7 +188,7 @@ try {
   assert.ok((await fallback.innerText('#arena')).includes(realms[2].handle))
   await fallback.close()
   assert.deepEqual(errors,[])
-  console.log('PASS layers, sharpness restoration, orbit, pinch, twist, rotated picks, SVG fallback, 48 castles, 1260 cells, every eligible border, mobile NPC raid, resume, loss, live update and shield')
+  console.log('PASS layers, sharpness restoration, orbit, pinch, twist, rotated picks, SVG fallback, 48 castles, 5040 cells, every eligible border, mobile NPC raid, resume, loss, live update and shield')
 } finally {
   await browser.close()
   await env.close()

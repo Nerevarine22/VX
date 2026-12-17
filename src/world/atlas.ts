@@ -1,6 +1,6 @@
 // IDs are persistent keys in the territory ledger and portrait sheet.
 // Append new homes only. The original six use the same IDs as practice.
-export const homes = [
+export const oldHomes = [
   'H2','H10',
   'Q2','W3','AA2','AG2','AL3',
   'O6','T7','Y6','AD7','AI6','AN7',
@@ -9,7 +9,18 @@ export const homes = [
   'D21','I20','N21','S21','X20','AC21','AH21','AM20',
   'E26','J27','O26','T26','Y27','AD26','AI27','AN26',
 ]
-export const columns = 42, rows = 30
+// Stable IDs, grouped around river crossings, passes and the southern coast.
+// Moved NPC sites lie outside the original 42×30 board.
+export const homes = [
+  'I2','G11',
+  'Q2','AV6','BB9','BD4','AY14',
+  'O6','T7','BL16','BQ12','BU19','BX14',
+  'Q11','AS23','AU29','BC25','BA20',
+  'F37','L35','M43','H48','R51','AD16','X45','AD42',
+  'R38','AB55','AH51','AJ39','AP47','AC21','AV45','AM20',
+  'AX51','BE54','BJ43','BP47','BT39','BZ51','AI27','CA44',
+]
+export const columns=102, rows=80
 const names = [
   'wynter','bracken','ash','nyx','sol','violet','thorn','flint','lark','moss','cael','kestrel',
   'fox','mira','raven','ember','wren','luna','frost','haze','finn','noct','willow','gray',

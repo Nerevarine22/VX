@@ -52,8 +52,8 @@ export function cover(id:number,sites:Site[],roads:Road[]) {
   }
   for(const {x,z,dx,dz} of roads){
     if(Math.abs(x-p.x)>4.2 || Math.abs(z-p.z)>4.2)continue
-    stamp(x,z,.138,149,1,1.46)
-    for(const d of [-.052,.052])stamp(x+dz*d,z-dx*d,.046,249,1,1.32)
+    stamp(x,z,.097,110,1,1.46)
+    for(const d of [-.037,.037])stamp(x+dz*d,z-dx*d,.034,202,1,1.32)
   }
   return tex
 }

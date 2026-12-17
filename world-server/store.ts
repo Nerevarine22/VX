@@ -1,4 +1,5 @@
-import { creators, realms, seedWorld } from '../src/map.ts'
+import { availableCell, planSite } from '../src/world/settlement.ts'
+import { creators, realms, initialCastles, legacyCastles, legacyWorld, seedWorld } from '../src/map.ts'
 import { fixture, summarize, day } from '../src/defense/metrics.ts'
 import type { Snapshot } from '../src/defense/metrics.ts'
 import { cards } from '../src/defense/lineup.ts'
@@ -10,7 +11,7 @@ import { verifyRun } from '../src/world/replay.ts'
 
 export type Query = {query:(sql:string, args?:unknown[])=>Promise<{rows:any[]}>}
 export type Database = Query & {transaction:<T>(fn:(tx:Query)=>Promise<T>)=>Promise<T>}
-type Action = 'session'|'start'|'defend'|'finish'|'forfeit'|'snapshot'|'maintenance'|'ack'
+type Action = 'found'|'move'|'session'|'start'|'defend'|'finish'|'forfeit'|'snapshot'|'maintenance'|'ack'
 export type Command = {action:Action; region:string; tokenHash?:string; body?:Record<string,unknown>}
 type ResponseData = Partial<Result> & {publish?:boolean; error?:string; status?:number}
 const error=(message:string,status=409)=>({error:message,status})
@@ -38,16 +39,41 @@ async function summaries(db:Query, now:number):Promise<Board['summaries']> {
 
 // Initialization is explicit. Re-running it never rewinds a region or replaces a key.
 export async function seed(tx:Query,region:string,tokens:string[],now:number) {
-  const board:Board={region,revision:0,atlasVersion:1,territory:seedWorld(),schedules:{},shields:realms.map(()=>0),
+  const board:Board={region,revision:0,atlasVersion:2,territory:seedWorld(),schedules:{},shields:realms.map(()=>0),
     active:null,recent:[],summaries:await summaries(tx,now)}
   await tx.query('INSERT INTO world_regions(region,board) VALUES($1,$2::jsonb) ON CONFLICT DO NOTHING',
     [region,JSON.stringify(board)])
   await tx.query(`INSERT INTO world_castles(region,id)
     SELECT $1,id FROM generate_series(0,$2::int) AS id ON CONFLICT DO NOTHING`,[region,realms.length-1])
   const existing=await read(tx,region,true)
-  if (!existing.atlasVersion) {
-    existing.territory={...board.territory,...existing.territory}
-    existing.shields=realms.map((_,i)=>existing.shields[i] ?? 0)
+  if ((existing.atlasVersion??0)<2) {
+    if(existing.atlasVersion===1){
+      // Only untouched NPC estates may be resettled. Keep the exact tiles of
+      // every player, past/active raid participant and edited province.
+      const prior=legacyWorld()
+      const forts=existing.castles??legacyCastles.slice()
+      const keep=new Set<number|undefined>([0,1])
+      const {rows}=await tx.query('SELECT DISTINCT attacker,defender FROM world_raids WHERE region=$1',[region])
+      for(const r of rows){keep.add(r.attacker);keep.add(r.defender)}
+      for(const cell of new Set([...Object.keys(prior),...Object.keys(existing.territory)])){
+        if(prior[cell]===existing.territory[cell])continue
+        keep.add(prior[cell])
+        keep.add(existing.territory[cell])
+      }
+      const moved=new Set<number>()
+      for(const [i,c] of initialCastles.entries()){
+        if(!keep.has(i)&&forts[i].home!==c.home){
+          forts[i]=c
+          if(!Object.hasOwn(prior,c.home))moved.add(i)
+        }
+      }
+      for(const [cell,owner] of Object.entries(existing.territory))if(moved.has(owner!))delete existing.territory[cell]
+      for(const [cell,owner] of Object.entries(board.territory))if(moved.has(owner!))existing.territory[cell]??=owner
+      existing.castles=forts
+      const transfers=await tx.query('SELECT DISTINCT cell FROM world_transfers WHERE region=$1',[region])
+      existing.captured=transfers.rows.map(r=>r.cell).filter(c=>existing.territory[c]!==undefined)
+    }else existing.territory={...board.territory,...existing.territory}
+    existing.shields=(existing.castles??initialCastles).map((_,i)=>existing.shields[i] ?? 0)
     existing.atlasVersion=board.atlasVersion
     await persist(tx,existing)
   }
@@ -90,14 +116,69 @@ async function settle(tx:Query,board:Board,now:number,verified:ReturnType<typeof
     SELECT $1,$2,cell,$4,$5,$6 FROM unnest($3::text[]) AS cell`,[board.region,run.id,receipt.transferred,at,loser,winner])
   board.active=null
   board.territory=result.territory
+  board.captured=[...new Set([...(board.captured??[]),...receipt.transferred])]
   board.shields[defender]=at+day
   board.recent.unshift({id:run.id,at,winner,loser,cells:receipt.transferred,expired})
   board.recent=board.recent.slice(0,6)
   return receipt
 }
 
+// A single locked snapshot decides the cell, starter land and identity.
+// Neither a client-supplied seat nor a client-supplied list of tiles is trusted.
+async function place(db:Database,{region,tokenHash,action,body={}}:Command,now:number) {
+  const {id,cell}=body
+  if(body.rules!==rulesVersion)return error('The rules have changed. Reload this page.')
+  if(typeof id!=='string'||!uuid.test(id))return error('Invalid placement ID.',400)
+  if(!tokenHash || !/^[a-f0-9]{64}$/.test(tokenHash))return error('Missing castle key.',401)
+  return db.transaction(async tx=>{
+    const board=await read(tx,region,true)
+    const {rows}=await tx.query('SELECT seat FROM world_players WHERE region=$1 AND token_hash=$2',[region,tokenHash])
+    const owner:number|undefined=rows[0]?.seat
+    const founding=action==='found'
+    if(owner!==undefined){
+      const prior=await tx.query('SELECT new_home,old_home FROM world_placements WHERE region=$1 AND seat=$2 AND request_id=$3',
+        [region,owner,id])
+      if(prior.rows.length){
+        const p=prior.rows[0]
+        if(p.new_home!==cell || (p.old_home===null)!==founding)return error('That request has already been used.')
+        return {seat:owner,board,now}
+      }
+      if(founding)return error('You already have a castle. Use Move castle.')
+    }else if(!founding)return error('Invalid castle invite.',401)
+    if(!board.atlasVersion)return error('The map is being updated. Try again shortly.')
+    if(board.revision!==body.revision)return error('The map changed. Check your site and confirm again.')
+    const raid=board.active?.run.loadout
+    if(raid && (raid.attacker===owner || raid.defender===owner))return error('Finish the raid before moving your castle.')
+    if(!availableCell(board,cell))return error('Choose an empty hex on this map.')
+    const castles=board.castles??initialCastles.slice()
+    const seat=owner??castles.length
+    const plan=planSite(board,owner??null,cell,now)
+    if(!plan)return error('Choose an empty hex on this map.')
+    if(founding){
+      await tx.query('INSERT INTO world_players(region,seat,token_hash) VALUES($1,$2,$3)',[region,seat,tokenHash])
+      await tx.query('INSERT INTO world_castles(region,id) VALUES($1,$2)',[region,seat])
+      board.shields[seat]=0
+    }else{
+      if(!plan.from || board.territory[plan.from]!==seat)return error('Your current castle was not found.')
+      if(plan.loss && body.acceptLoss!==plan.loss)
+        return error('This move costs '+plan.loss+' hexes. Confirm the exact loss or choose another site.')
+      if(board.captured)board.captured=board.captured.filter(cell=>board.territory[cell]!==seat||plan.cells.includes(cell))
+      for(const tile of plan.previous)delete board.territory[tile]
+    }
+    castles[seat]=plan.castle
+    board.castles=castles
+    for(const tile of plan.cells)board.territory[tile]=seat
+    await persist(tx,board)
+    await tx.query(`INSERT INTO world_placements(region,seat,revision,request_id,at,old_home,new_home,previous,acquired)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text[],$9::text[])`,
+      [region,seat,board.revision,id,now,plan.from??null,cell,plan.previous,plan.cells])
+    return {board,seat,now,publish:true}
+  })
+}
+
 export async function execute(db:Database,cmd:Command,now=Date.now()):Promise<ResponseData> {
   const {action,region,body={}}=cmd
+  if (action==='move'||action==='found')return place(db,cmd,now)
   if (action==='snapshot') return {board:await read(db,region),now}
   if (action==='ack') {
     await db.query('DELETE FROM world_outbox WHERE region=$1 AND revision<=$2',[region,body.revision])
@@ -160,7 +241,7 @@ export async function execute(db:Database,cmd:Command,now=Date.now()):Promise<Re
       board.schedules=schedule(asGame(board,seat),seat,order,now).schedules!
     } else if (action==='start') {
       const other=body.defender
-      if (typeof other!=='number' || !Number.isInteger(other) || other<0 || other>=realms.length || other===seat)
+      if (typeof other!=='number' || !Number.isInteger(other) || other<0 || other>=(board.castles??initialCastles).length || other===seat)
         return error('Select another castle.',400)
       if (other>=2 && !board.atlasVersion) return error('The frontier is being expanded. Try again shortly.')
       if (board.active) return error('A raid is already in progress.')

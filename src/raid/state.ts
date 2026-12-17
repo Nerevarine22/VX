@@ -34,6 +34,7 @@ export interface Receipt extends Run {
 }
 export interface RaidFields {
   worldSeat?: CreatorId
+  protectedCells?: ReadonlySet<string>
   siegeHome?: boolean
   schedules?: Schedules
   mode: 'raid' | 'duel'
@@ -64,7 +65,7 @@ export function migrate(saved: Game): Game {
 }
 
 export function previewRaid(game: Game) {
-  const info = challenge(game.territory, game.opponent, game.worldSeat)
+  const info = challenge(game.territory, game.opponent, game.worldSeat, game.protectedCells)
   const defender = game.siegeHome ? 0 : game.opponent
   const attacker = game.siegeHome ? game.opponent : game.worldSeat ?? 0
   const stakes = game.siegeHome ? {win:info.stakes.loss,loss:info.stakes.win} : info.stakes
@@ -114,7 +115,7 @@ export function settleRaid(game: Game, id: string, outcome: Side, final: Checkpo
   const defender=raid.loadout?.defender ?? opponent
   const from = outcome === 'win' ? defender : attacker
   const to = outcome === 'win' ? attacker : defender
-  const next = transfer(territory,from,to,stakes[outcome])
+  const next = transfer(territory,from,to,stakes[outcome],game.protectedCells)
   const receipt: Receipt = {
     ...raid, checkpoint: { ...final }, outcome, before: count(territory,attacker), enemyBefore: count(territory,defender),
     transferred: next === territory ? [] : stakes[outcome],

@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Mesh, OrthographicCamera, Raycaster, Scene,
   Vector2, WebGLRenderer, Color, type ShaderMaterial } from 'three'
-import { patches, plinth, type TerrainData } from './land.ts'
+import { rows } from '../atlas.ts'
+import { patches, patchRows, plinth, type TerrainData } from './land.ts'
 import { worldCells } from '../../map.ts'
 import { props } from './props.ts'
 import type { Site } from './scenery.ts'
@@ -26,27 +27,59 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
   const floor=surfaces()
   const parts=new Map<number,ReturnType<typeof terrain>>()
   const grounds:Mesh[]=[]
+  const strips=Array.from({length:rows/patchRows},(_,i)=>-i-1)
+  const used=new Map<number,number>()
+  let tick=0,overview=false
+  const stale=new Set<number>()
+  let pending=0,initialized=false
+  function rebuild(homes:string[]){
+    pending++
+    worker.postMessage(homes)
+  }
+  function discard(land:ReturnType<typeof terrain>){
+    scene.remove(land)
+    land.geometry.dispose()
+    land.material.uniforms.shade.value.dispose()
+    land.material.dispose()
+  }
   const worker=new Worker(new URL('./land.worker.ts',import.meta.url),{type:'module'})
   let wanted:number[]=[],loading=false
   const ray=new Raycaster()
   const cursor=new Vector2()
   function load(){
-    if(loading || wanted.length===0)return
+    if(loading || pending)return
+    const next=wanted.shift()??strips.find(id=>!parts.has(id)||stale.has(id))
+    if(next===undefined)return
     loading=true
-    worker.postMessage(wanted.shift())
+    worker.postMessage(next)
   }
   worker.onmessage=({data}:MessageEvent<TerrainData|{sites:Site[]}>)=>{
-    if("sites" in data){
+    if('sites' in data){
+      if(initialized)pending--
+      initialized=true
+      if(pending)return
+      objects?.dispose()
       objects=props(scene,data.sites)
+      // Keep the previous surface in place while its replacement is built.
+      for(const id of parts.keys())stale.add(id)
+      invalidate()
       return
     }
+    if(pending){loading=false;return}
+    const old=parts.get(data.id)
+    if(old)discard(old)
+    stale.delete(data.id)
     const chunk=terrain(data,floor.patch(data))
     parts.set(data.id,chunk)
+    if(data.id<0){
+      chunk.renderOrder=-1
+      chunk.material.depthWrite=false
+    }else used.set(data.id,tick)
     scene.add(chunk)
     loading=false
     wanted=wanted.filter(i=>i!==data.id)
     load()
-    invalidate()
+    if(data.id>=0||overview||!loading)invalidate()
   }
   let prevW=0,prevH=0,viewport=1
   function render(v:View,size:Size,elapsed:number,ratio:number){
@@ -74,24 +107,48 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     camera.position.set(v.x+d*Math.sin(v.yaw),plinth+85*Math.cos(v.tilt),v.z+d*Math.cos(v.yaw))
     camera.lookAt(v.x,plinth,v.z)
     camera.updateProjectionMatrix()
+    tick++
     grounds.length=0
     wanted=[]
+    const cutoff=Math.max(32,Math.sqrt(w*h)*.034)
+    // Hysteresis prevents repeated swaps around the detail threshold.
+    overview=v.scale<cutoff*(overview?1.08:.96)
     for(const patch of patches) {
+      if(!patch.land)continue
       const exists=parts.get(patch.id)
-      const show=visible(patch.x,patch.z)
-      if(!exists) {
-        if(show)wanted.push(patch.id)
-        continue
-      }
+      const show=!overview&&visible(patch.x,patch.z)
+      if(show&&(!exists||stale.has(patch.id)))wanted.push(patch.id)
+      if(!exists)continue
       exists.visible=show
-      if(show)grounds.push(exists)
+      if(show){grounds.push(exists);used.set(patch.id,tick)}
+    }
+    // Coarse geometry covers the viewport during a fast jump. It never
+    // writes depth over a detailed patch or intercepts its hit tests.
+    const backdrop=overview||!!wanted.length
+    for(const id of strips){
+      const strip=parts.get(id)
+      if(!strip)continue
+      strip.visible=backdrop
+      strip.material.depthWrite=overview
+      if(overview)grounds.push(strip)
+    }
+    const limit=Math.max(grounds.length,w<700?24:40)
+    if(used.size>limit){
+      const oldest=[...used].filter(([,t])=>t<tick).sort((a,b)=>a[1]-b[1])
+      for(const [id] of oldest){
+        if(used.size<=limit)break
+        discard(parts.get(id)!)
+        parts.delete(id);used.delete(id);stale.delete(id)
+      }
     }
     objects?.render(v,size)
     const distance=(id:number)=>(patches[id].x-v.x)**2+(patches[id].z-v.z)**2
     wanted.sort((a,b)=>distance(a)-distance(b))
+    const incomplete=wanted.length||pending||(overview&&strips.some(id=>!parts.has(id)||stale.has(id)))
     load()
     renderer.render(scene,camera)
-    const status=wanted.length||loading?'loading':'ready'
+    const status=incomplete?'loading':'ready'
+    if(canvas.dataset.lod!==(overview?'regional':'local'))canvas.dataset.lod=overview?'regional':'local'
     if(canvas.dataset.ready!==status)canvas.dataset.ready=status
   }
   function pick(x:number,y:number) {
@@ -102,16 +159,12 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     const mesh=hit.object as Mesh
     return worldCells[mesh.geometry.attributes.cell.getX(hit.face.a)]
   }
-  return {render,pick,floor,dispose:()=>{
+  return {render,pick,floor,rebuild,dispose:()=>{
     worker.terminate()
-    scene.traverse(obj=>{if(obj instanceof Mesh)obj.geometry.dispose()})
-    for(const land of parts.values()){
-      land.material.uniforms.shade.value.dispose()
-      land.material.dispose()
-    }
+    for(const land of parts.values())discard(land)
     floor.political.value.dispose()
     floor.detail.value.dispose()
-    objects?.dispose()
+    objects?.dispose(true)
     renderer.dispose()
   }}
 }

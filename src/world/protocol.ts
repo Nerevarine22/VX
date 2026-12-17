@@ -1,18 +1,20 @@
-import { byId, type CreatorId, type Territory } from '../map.ts'
+import { byId, initialCastles, isNpc, protectedFor, type Castle, type CreatorId, type Territory } from '../map.ts'
 import type { Run, Receipt } from '../raid/state.ts'
 import { cards, type Schedules } from '../defense/lineup.ts'
 import { roll } from './atlas.ts'
 import { fixture, type Summary } from '../defense/metrics.ts'
 import { challenge, newGame } from '../duel.ts'
 
-// The first region has two playable capitals and a persistent set of fictional rivals.
-export type Seat = 0 | 1
+// The first two seats and the seeded NPC IDs are stable across maps.
+export type Seat = number
 export const rival = (seat:Seat):Seat => seat === 0 ? 1 : 0
 export const raidWindow = 10 * 60 * 1000
-export const rulesVersion = 1
+export const rulesVersion = 2
 export type Change = { id:string; at:number; winner:CreatorId; loser:CreatorId; cells:string[]; expired:boolean }
 export type Board = {
   region:string
+  castles?:Castle[]
+  captured?:string[]
   atlasVersion?:number
   revision:number
   territory:Territory
@@ -34,11 +36,12 @@ function guards(id:CreatorId) {
 }
 
 export function asGame(board:Board, seat:Seat, opponent:CreatorId=rival(seat)) {
-  const schedules=opponent<2 ? board.schedules : {...board.schedules,[opponent]:guards(opponent)}
-  return {...newGame(),territory:board.territory,schedules,worldSeat:seat,opponent}
+  const schedules=!isNpc(opponent) ? board.schedules : {...board.schedules,[opponent]:guards(opponent)}
+  return {...newGame(),territory:board.territory,protectedCells:protectedFor(board.castles??initialCastles),schedules,worldSeat:seat,opponent}
 }
 
 export function neighbors(board:Board,seat:Seat,now:number) {
+  const protectedCells=protectedFor(board.castles??initialCastles)
   const adjacent=new Set<number>()
   for (const [cell,owner] of Object.entries(board.territory)) {
     if (owner!==seat) continue
@@ -49,7 +52,7 @@ export function neighbors(board:Board,seat:Seat,now:number) {
   }
   return [...adjacent].map(id=>{
     const shielded=board.shields[id]>now
-    const reason=shielded ? 'Shielded' : challenge(board.territory,id,seat).reason
+    const reason=shielded ? 'Shielded' : challenge(board.territory,id,seat,protectedCells).reason
     return {id,reason}
   }).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason) || a.id-b.id)
 }

@@ -16,6 +16,8 @@ try {
       await db.query(`CREATE ROLE ${name} LOGIN PASSWORD '${password}'`)
       await db.query(`GRANT USAGE ON SCHEMA public TO ${name}`)
       await db.query(`GRANT SELECT ON tactics_snapshots,world_players TO ${name}`)
+      await db.query('GRANT INSERT ON world_players,world_castles TO vx_frontier_worker')
+      await db.query('GRANT SELECT,INSERT ON world_placements TO vx_frontier_worker')
       await db.query(`GRANT SELECT,UPDATE ON world_regions TO ${name}`)
       await db.query(`GRANT SELECT,INSERT,UPDATE ON world_raids TO ${name}`)
       await db.query(`GRANT INSERT ON world_transfers TO ${name}`)

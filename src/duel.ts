@@ -1,11 +1,11 @@
-import { borderTrio, count, realms as creators, frontier, seedMap, transfer } from './map.ts'
+import { borderTrio, count, profileFor, frontier, seedMap, transfer } from './map.ts'
 import type { RaidFields } from './raid/state.ts'
 import type { CellId, CreatorId, Territory } from './map.ts'
 import { DAY, HOUR, MockEngagementProvider, scoreDuel } from './engagement.ts'
 import type { Scenario } from './engagement.ts'
 
 export function bracket(id: CreatorId) {
-  return followerBand(creators[id].followers)
+  return followerBand(profileFor(id).followers)
 }
 
 export function followerBand(n: number) {
@@ -18,15 +18,15 @@ export function followerBand(n: number) {
 export type Side = 'win' | 'loss'
 export type Stakes = Record<Side, CellId[]>
 
-export function challenge(territory: Territory, opponent: CreatorId, attacker:CreatorId=0) {
+export function challenge(territory: Territory, opponent: CreatorId, attacker:CreatorId=0, protectedCells?:ReadonlySet<string>) {
   const theirs = frontier(territory, opponent, attacker)
   const ours = frontier(territory, attacker, opponent)
   const preferred = (owner:CreatorId, other:CreatorId) =>
     owner===2 && other===0 ? ['D4','D3','E3'] : owner===0 && other===2 ? ['D5','E4','F4'] :
     owner===0 && other===1 ? ['G5','G6','G7'] : owner===1 && other===0 ? ['H5','H6','H7'] : []
   const stakes: Stakes = {
-    win: borderTrio(theirs, preferred(opponent,attacker)),
-    loss: borderTrio(ours, preferred(attacker,opponent)),
+    win: borderTrio(theirs, preferred(opponent,attacker),protectedCells),
+    loss: borderTrio(ours, preferred(attacker,opponent),protectedCells),
   }
   const sameBracket = bracket(opponent) === bracket(attacker)
   const sharedBorder = theirs.length > 0

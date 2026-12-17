@@ -1,10 +1,11 @@
+import { gridIndex } from '../../map.ts'
 import { cover } from './cover.ts'
 import { columns, rows } from '../atlas.ts'
 import { height, moisture, distanceToKeep, autumn, clamp, smooth, patches, north, rowStep,
-  patchRows, patchWidth, type TerrainData } from './land.ts'
+  patchRows, patchWidth, setLocations, type TerrainData } from './land.ts'
 import { scenery } from './scenery.ts'
 
-const {sites,paths}=scenery()
+let {sites,paths}=scenery()
 self.postMessage({sites})
 
 type RGB = [number,number,number]
@@ -15,21 +16,23 @@ function paint(x:number,z:number,h:number) {
     return blend(deep,[103,174,165],smooth(-.196,0,h))
   }
   const wet=moisture(x,z),warm=autumn(x,z)
-  const meadow=blend([211,192,111],[86,139,82],clamp(.45+wet*1.184))
-  const fall=blend([201,153,91],[125,142,79],clamp(.5+wet))
+  const meadow=blend([196,178,107],[50,109,84],clamp(.39+wet*1.08))
+  const fall=blend([207,159,84],[94,130,72],clamp(.42+wet))
   let c=blend(meadow,fall,clamp(warm*.97))
   const d=distanceToKeep(x,z)
   c=blend([185,164,112],c,smooth(.72,.91,d))
   c=blend([221,193,139],c,smooth(.039,.173,h))
-  const bare=smooth(.38,.79,h+wet*.068)
-  c=blend(c,blend([164,147,117],[120,128,123],clamp(.4+wet)),bare)
-  return blend(c,[232,235,222],smooth(.96,1.37,h-.105*wet))
+  const bare=smooth(.45,.92,h+wet*.068)
+  c=blend(c,blend([152,137,115],[86,102,114],clamp(.52+wet)),bare)
+  return blend(c,[231,239,234],smooth(1.18,1.91,h-.18*wet))
 }
 
 function build(id:number):TerrainData {
-  const patch=patches[id]
+  // Negative IDs are the permanent low-detail coastline, in 5-row strips.
+  const far=id<0
+  const patch=far?{col:0,row:(-id-1)*patchRows}:patches[id]
   const positions:number[]=[],colors:number[]=[],sides:number[]=[],triangles:number[]=[]
-  const n=5
+  const n=far?2:5
   // Each wedge carries its own edge distance. The shader draws a continuous
   // grid and border at screen-pixel widths regardless of camera scale.
   const corners=Array.from({length:6},(_,i)=>{
@@ -37,9 +40,15 @@ function build(id:number):TerrainData {
     return [Math.cos(a)/Math.sqrt(3),Math.sin(a)/Math.sqrt(3)]
   })
   const lowX=patch.col===0?-2:patch.col, lowZ=patch.row===0?-3:patch.row
-  const highX=patch.col+patchWidth,highZ=patch.row+patchRows
+  const highX=far?columns:patch.col+patchWidth,highZ=patch.row+patchRows
   for(let row=lowZ;row<highZ+(highZ===rows?2:0);row++)for(let col=lowX;col<highX+(highX===columns?2:0);col++){
-    const index=row<0||col<0||row>=rows||col>=columns?-1:row*columns+col
+    const index=row<0||col<0||row>=rows||col>=columns?-1:gridIndex[row*columns+col]
+    if(index<0){
+      let coastal=false
+      for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++)
+        if(col+k>=0&&col+k<columns&&gridIndex[(row+j)*columns+col+k]>=0)coastal=true
+      if(!coastal)continue
+    }
     const cx=col+1+(row&1)*.5,cz=north+row*rowStep
     // Share the elevation and palette calculations across wedge boundaries.
     const cache=new Map<number,[number,RGB]>()
@@ -66,11 +75,19 @@ function build(id:number):TerrainData {
       }
     }
   }
-  return {id,cover:cover(id,sites,paths),positions:new Float32Array(positions),colors:new Uint8Array(colors),sides:new Float32Array(sides),
+  return {id,cover:far?new Uint8Array(2):cover(id,sites,paths),positions:new Float32Array(positions),colors:new Uint8Array(colors),sides:new Float32Array(sides),
     triangles:new Uint16Array(triangles)}
 }
 
-self.onmessage=({data:id}:MessageEvent<number>)=>{
+self.onmessage=({data:id}:MessageEvent<number|string[]>)=>{
+  if(Array.isArray(id)){
+    setLocations(id)
+    const updated=scenery()
+    sites=updated.sites
+    paths=updated.paths
+    self.postMessage({sites})
+    return
+  }
   const patch=build(id)
   self.postMessage(patch,{transfer:[patch.cover.buffer,patch.positions.buffer,patch.colors.buffer,patch.sides.buffer,
     patch.triangles.buffer]})

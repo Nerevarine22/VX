@@ -1,19 +1,19 @@
 import { roll } from '../atlas.ts'
-import { realms } from '../../map.ts'
+import { profileFor } from '../../map.ts'
 import { autumn, clamp, eastFork, ford, ground, height, locations, moisture, noise,
-  distanceToKeep, patches, patchWidth, patchRows, plinth, rowStep } from './land.ts'
+  crowded, distanceToKeep, patches, patchWidth, patchRows, plinth, rowStep, seedLocations } from './land.ts'
 
 export type Prop = 'pine'|'oak'|'stone'|'houses'|'fence'|'wheel'|'tower'|'bridge'|'round'|'square'|'sail'
 export type Site = {kind:Prop;x:number;y:number;z:number;size:number;tint:number}
 export type Road = {x:number;z:number;dx:number;dz:number}
-const start=locations[0].z
-const spans=[1.79,start+.045,8.92].map(z=>({x:ford(z),z})).concat(
-  [2.85,6.64,14.31,17.67,22.74].map(z=>({x:eastFork(z),z})))
-
+const start=seedLocations[0].z
+const spans=[start-3.87,start+.045,start+3.46,7.67].map(z=>({x:ford(z),z})).concat(
+  [12.3,16.82,24.3,40.3,49.76,59.5].map(z=>({x:eastFork(z),z})))
+const bridgeOk=(x:number,z:number)=>height(x,z)<0&&height(x-.57,z)>0&&height(x+.57,z)>0
 const dyes=[0x2d6061,0xa74d31,0x48638b,0x695589,0x617444,0x974757]
 function livery(id:number){
   if(dyes[id])return dyes[id]
-  const color=parseInt(realms[id].fill.slice(1),16)
+  const color=parseInt(profileFor(id).fill.slice(1),16)
   const band=(k:number)=>Math.round((color>>k&255)*.72+17)<<k
   return band(16)|band(8)|band(0)
 }
@@ -21,13 +21,16 @@ function livery(id:number){
 // Sample the thoroughfares once. A signed normal places two cart tracks on
 // each road, and the same samples keep trees out of the middle of a road.
 function roads(){
+  // Historic roads do not jump when a player moves a fortress.
+  const locations=seedLocations
   const path:Road[]=[]
   // Join each pier to a castle on the corresponding bank. The first
   // crossing has a hand-shaped approach aligned with the gatehouse stairs.
   for(const span of spans)for(const side of [-1,1]){
-    if(span.z===start+.045)continue
+    if(span.z===start+.045||!bridgeOk(span.x,span.z))continue
     const distance=(p:{x:number;z:number})=>Math.hypot(p.x-span.x,p.z-span.z)
     const end=locations.filter(p=>(p.x-span.x)*side>1).sort((a,b)=>distance(a)-distance(b))[0]
+    if(!end||distance(end)>7.5)continue
     const x=span.x+side*.452,dx=end.x-x,dz=end.z-span.z,length=Math.hypot(dx,dz)
     for(let k=0;k<length*42;k++){
       const t=k/(length*42)
@@ -37,13 +40,13 @@ function roads(){
   for(const [i,p] of locations.entries())for(const [j,q] of locations.entries()){
     if(i>=j)continue
     const dx=q.x-p.x,dz=q.z-p.z,length=Math.hypot(dx,dz)
-    if(length>5.38 || (i!==0 && length>4.71 && roll(i,j)<.33))continue
-    const bend=(roll(i,j)-.5)*.83
+    if(length>8.65 || (j!==1 && (length>6.2||i<8) && roll(i,j)<.64))continue
+    const bend=(roll(i,j)-.5)*.59
     const begin=path.length
     for(let k=0;k<=length*42;k++){
       const t=k/(length*42),x=p.x+dx*t,z=p.z+dz*t
       if(i===0 && j===1){
-        const u=clamp((Math.abs(x-7.5)-.44)/1.69)
+        const u=clamp((Math.abs(x-17.5)-.44)/1.69)
         path.push({x,z:z+.045+.716*u*u*(3-2*u)+.049*Math.sin(6.28*u),dx:1,dz:0})
       }else{
         const curve=(bend*Math.sin(t*6.28)+.064*Math.sin(t*15.71))/length
@@ -65,7 +68,7 @@ function roads(){
 export function scenery(){
   const paths=roads(),sites:Site[]=[]
   const bins=new Map<number,{x:number;z:number;r:number}[]>()
-  const bin=(x:number,z:number)=>Math.floor(x)+64*Math.floor(z)
+  const bin=(x:number,z:number)=>Math.floor(x)+128*Math.floor(z)
   function reserve(x:number,z:number,r:number){
     const key=bin(x,z)
     let list=bins.get(key)
@@ -75,7 +78,7 @@ export function scenery(){
   function clear(x:number,z:number,r:number){
     const key=bin(x,z)
     for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
-      const list=bins.get(key+64*a+b)
+      const list=bins.get(key+128*a+b)
       if(list)for(const p of list)if((x-p.x)**2+(z-p.z)**2<(p.r+r)**2)return false
     }
     return true
@@ -84,9 +87,9 @@ export function scenery(){
     sites.push({kind,x,y,z,size,tint})
     reserve(x,z,radius)
   }
-  locations.forEach(({x,z},id)=>place(id%2?'square':'round',x,z,id<2?.98:.864,livery(id),plinth,.71))
+  locations.forEach(({x,z},id)=>place(id%2?'square':'round',x,z,crowded(id)?.54:id<2?.98:.864,livery(id),plinth,.71))
   for(const {x,z} of spans){
-    if(distanceToKeep(x,z)<1.34)continue
+    if(!bridgeOk(x,z)||distanceToKeep(x,z)<1.34)continue
     const y=Math.max(.128,(ground(x-.54,z)+ground(x+.54,z))*.5)
     place('bridge',x,z,1,0xffffff,y,.61)
   }
@@ -98,7 +101,7 @@ export function scenery(){
     const y=height(x,z)
     return y>.17 && y<.46 && Math.abs(height(x+.2,z)-y)<.066 && Math.abs(height(x,z-.18)-y)<.078
   }
-  for(const [x,z] of [[3.24,7.02],[12.04,4.06],[23.27,8.83],[29.25,12.41],[36.96,21.29],[11.39,21.86],[19.62,16.57]]){
+  for(const [x,z] of [[11.24,13.21],[22.76,15.08],[30.7,47.21],[64.65,31.3],[45.7,43.02],[40.5,30.08],[70.55,51.18],[23.27,8.83],[29.25,12.41],[36.96,21.29],[11.39,21.86],[19.62,16.57]]){
     for(let j=0;j<18;j++){
       const a=x+.53*Math.cos(j*2.4),b=z+.53*Math.sin(j*2.4)
       if(!suitable(a,b,.44))continue
@@ -119,28 +122,28 @@ export function scenery(){
     const c=locations[i]
     for(let j=0;j<9;j++){
       const a=roll(i,322+j)*Math.PI*2,x=c.x+1.51*Math.cos(a),z=c.z+1.38*Math.sin(a)
-      if(i<2 && Math.abs(x-7.5)<2.65 || !suitable(x,z,.39))continue
+      if(i<2 && Math.abs(x-17.5)<2.65 || !suitable(x,z,.39))continue
       place('houses',x,z,.86+.29*roll(i,334))
       break
     }
   }
-  for(let i=0;i<220;i++){
-    const x=1+roll(i,488)*41,z=1+roll(i,489)*24
+  for(let i=0;i<730;i++){
+    const x=1+roll(i,488)*95,z=3+roll(i,489)*61
     if(suitable(x,z,.405)&&height(x,z)<.29)place('fence',x,z,.82+.28*roll(i,490))
   }
-  for(const p of patches)for(let j=0;j<141;j++){
+  for(const p of patches)if(p.land)for(let j=0;j<152;j++){
     const k=p.id*160+j
     const x=p.x+patchWidth*(roll(k,114)-.5),z=p.z+patchRows*rowStep*(roll(k,115)-.5)
     const y=height(x,z),d=distanceToKeep(x,z),v=roll(k,116),s=roll(k,117)
-    if(d<1.08 || y<.05)continue
+    if(d<1.08 || y<.05||y>1.25)continue
     // A clear sightline between the first two gatehouses.
-    if(Math.abs(z-start)<1.87 && Math.abs(x-7.5)<1.37)continue
+    if(Math.abs(z-start)<1.87 && Math.abs(x-17.5)<1.37)continue
     const wet=moisture(x,z)
-    if(y>.146 && y<.673 && wet+.352>v*.831){
-      const size=.49+s*.48
+    if(y>.146 && y<.84 && wet+.27+noise(x*.22,z*.22)*.57>v*.68){
+      const size=.42+s*.57
       if(!clear(x,z,.323*size))continue
       const autumnal=autumn(x,z)+noise(x*.88,z*.88)*.43
-      const oak=y<.43 && roll(k,121)<.38+.45*autumnal
+      const oak=x<71&&y<.43 && roll(k,121)<.38+.45*autumnal
       const hue=oak?(autumnal+roll(k,125)*.72>.734
         ?[0xb76734,0xc1843d,0xae6332,0xb98545]
         :[0x728247,0x7b8c48,0x69804b,0x87954e])
@@ -152,13 +155,13 @@ export function scenery(){
   }
   // A broken strand of cobbles at the two riverbanks.
   for(let i=0;i<294;i++){
-    const z=.68+roll(i,711)*24.71
-    const x=(z<10 && i%3!==0?ford(z):eastFork(z))+(i%2?1:-1)*(.262+roll(i,712)*.13)
+    const z=.68+roll(i,711)*62
+    const x=(z<21 && i%3!==0?ford(z):eastFork(z))+(i%2?1:-1)*(.262+roll(i,712)*.13)
     const y=height(x,z)
     if(y>-.073 && y<.099 && clear(x,z,.061))
       place('stone',x,z,.162+roll(i,713)*.188,0xffffff,Math.max(0,y)-.017)
   }
-  for(const [x,z] of [[.98,6.86],[.49,18.56],[22.6,25.54],[42.72,20.14],[26,10.64],[7.09,21.27]]){
+  for(const [x,z] of [[52.4,32.2],[36.1,26.7],[29.5,46.2],[50.25,53.9]]){
     if(height(x,z)<-.23)place('sail',x,z,.87,0xffffff,0)
   }
   return {sites,paths}

@@ -1,4 +1,4 @@
-import { clamp, depth, width, plinth, locations } from './land.ts'
+import { clamp, depth, width, plinth, seedLocations as locations } from './land.ts'
 
 export type View={x:number;z:number;scale:number;yaw:number;tilt:number}
 export type Size={w:number;h:number}

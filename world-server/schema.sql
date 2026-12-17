@@ -7,8 +7,17 @@ CREATE TABLE IF NOT EXISTS world_regions (
   board jsonb NOT NULL, CHECK ((board->>'revision')::bigint=revision AND board->>'region'=region)
 );
 CREATE TABLE IF NOT EXISTS world_players (
-  region text REFERENCES world_regions, seat smallint CHECK (seat IN (0,1)),
+  region text REFERENCES world_regions, seat smallint NOT NULL,
   token_hash text UNIQUE NOT NULL, PRIMARY KEY(region,seat)
+);
+-- Legacy maps allowed just the two original invitations. Existing keys and
+-- the foreign keys used by raids stay intact when enabling new seats.
+ALTER TABLE world_players DROP CONSTRAINT IF EXISTS world_players_seat_check;
+CREATE TABLE IF NOT EXISTS world_placements (
+  region text NOT NULL, seat smallint NOT NULL, revision bigint NOT NULL,
+  request_id uuid NOT NULL, at bigint NOT NULL, old_home text, new_home text NOT NULL,
+  previous text[] NOT NULL, acquired text[] NOT NULL, PRIMARY KEY(region,revision), UNIQUE(region,seat,request_id),
+  FOREIGN KEY(region,seat) REFERENCES world_players
 );
 -- Only player seats may attack. Fictional defenders have a castle but no login.
 CREATE TABLE IF NOT EXISTS world_castles (
@@ -45,3 +54,11 @@ CREATE INDEX IF NOT EXISTS world_tile_history ON world_transfers (region,cell,at
 CREATE TABLE IF NOT EXISTS world_outbox (
   region text REFERENCES world_regions, revision bigint NOT NULL, PRIMARY KEY(region,revision)
 );
+
+DO $placement_grants$
+BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname='vx_frontier_worker') THEN
+    GRANT INSERT ON world_players,world_castles TO vx_frontier_worker;
+    GRANT SELECT,INSERT ON world_placements TO vx_frontier_worker;
+  END IF;
+END $placement_grants$;

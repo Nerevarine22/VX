@@ -1,5 +1,8 @@
 .shared #board { background:#101c21 }
-.shared .terrain { filter:brightness(.88) saturate(.82) }
+.shared #world:not(.relief) { background:#1a3c48 }
+.shared #world:not(.relief) .claim.veteran {
+  color:var(--owner); border:1px solid; background:#122025ed; border-radius:50%; padding:4px;
+}
 .shared #board [data-camera="all"] {
   position:absolute; top:19px; right:19px; display:flex; gap:9px; align-items:center;
   border:1px solid #647271; border-radius:6px; background:#10191bf2; padding:11px 14px;

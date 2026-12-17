@@ -1,9 +1,10 @@
 import * as flat from '../../board.ts'
-import { byId, PITCH, realms, worldCells, worldProtectedTiles, type Territory } from '../../map.ts'
+import { byId, initialCastles, PITCH, worldCells, worldProtectedTiles, type Territory } from '../../map.ts'
+import { roster as realms } from '../roster.ts'
 import { previewRaid } from '../../raid/state.ts'
 import { icon, onPhone, raidMarks, region, type RaidMark } from '../../ui.ts'
 import { blend, bound, fit, home, overview, type View, type Contact } from './camera.ts'
-import { indexOf, locations } from './land.ts'
+import { clamp, depth, indexOf, locations, setLocations, width } from './land.ts'
 import { controls } from './controls.ts'
 import { labels } from './labels.ts'
 import { createScene } from './scene.ts'
@@ -26,19 +27,27 @@ export function focusCastle(id:number,seat:number|null){
   else flat.focusCastle(id,seat)
 }
 
-export function initMap(select:(id:number)=>void){
+export function showSites(){
+  if(map)map.overview()
+  else if(region('[data-camera=all]').getAttribute('aria-pressed')!=='true')region('[data-camera=all]').click()
+}
+export function focusSite(cells:string[]){
+  if(map)map.siteFocus(cells)
+  else flat.focusSite(cells[0])
+}
+export function initMap(select:(id:number)=>void,pick:(cell:string)=>void){
   const canvas=document.createElement('canvas')
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'})
   if(gl) {
-    map=relief(canvas,gl,select)
+    map=relief(canvas,gl,select,pick)
     board.dataset.renderer='three'
   } else {
     board.dataset.renderer='svg'
-    flat.initMap(select,true)
+    flat.initMap(select,true,pick)
   }
 }
 
-function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:number)=>void){
+function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:number)=>void,pick:(cell:string)=>void){
   canvas.setAttribute('aria-label','Rotatable terrain with '+worldCells.length+' hexes. Drag to pan. Right drag or twist to rotate.')
   region('#tiles').remove()
   region('.terrain').replaceWith(canvas)
@@ -49,6 +58,9 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
   let requestedAt=0,slow=0,preview=false,restore=0
   const landscape=createScene(canvas,gl,invalidate)
   const names=labels(invalidate)
+  let taken=new Set<string>()
+  let homes=initialCastles.map(c=>c.home),locks=worldProtectedTiles
+  let placing=false,localSeat:number|null=null
 
   function invalidate(){
     if(frame||document.hidden||lost)return
@@ -96,7 +108,26 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
     started=performance.now()
     invalidate()
   }
-  function reset(smooth=true){set(home(size,onPhone.matches),smooth?260:0)}
+  // Frame edge castles with space for their banner and the coastal hexes.
+  function inset(goal:View){
+    if(goal.yaw)return goal
+    const dx=Math.min(width*.5,size.w*.32/goal.scale)
+    const dz=Math.min(depth*.5,size.h*.235/(goal.scale*Math.cos(goal.tilt)))
+    return {...goal,x:clamp(goal.x,dx,width-dx),z:clamp(goal.z,dz,depth-dz)}
+  }
+  function reset(smooth=true){
+    const goal=home(size,onPhone.matches)
+    if(localSeat!==null && (localSeat>=initialCastles.length||homes[0]!=='E6'||homes[1]!=='J6'))
+      Object.assign(goal,locations[localSeat])
+    set(inset(goal),smooth?260:0)
+  }
+  function siteFocus(cells:string[]){
+    const xs=cells.map(id=>byId[id].x/PITCH),zs=cells.map(id=>byId[id].y/PITCH)
+    const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...zs),bottom=Math.max(...zs)
+    const x=(left+right)/2,z=(top+bottom)/2
+    const scale=Math.min(size.w/Math.max(8,right-left+3),size.h/Math.max(7.4,bottom-top+3.6),118)
+    set(inset({x,z,yaw:0,tilt:.29,scale}),235)
+  }
   function focus(id:number,seat:number|null){
     const point=locations[id],goal=home(size,onPhone.matches)
     let {x,z}=point
@@ -104,7 +135,7 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
       const other=locations[seat]
       if(Math.hypot(x-other.x,z-other.z)<6.2){x=(x+other.x)*.5;z=(z+other.z)*.5}
     }
-    set({...goal,x,z,yaw:view.yaw,tilt:Math.min(.73,view.tilt)},255)
+    set(inset({...goal,x,z,yaw:view.yaw,tilt:Math.min(.73,view.tilt)}),255)
   }
   let hover=0,pending:Contact|undefined
   function inspect(p?:Contact,tap=false) {
@@ -128,16 +159,27 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
     if(!cell)return
     const id=territory[cell.id],owner=id===undefined?null:realms[id]
     const mark=marks.get(cell.id)
-    const status=mark?raidMarks[mark].label:worldProtectedTiles.has(cell.id)?'Protected':''
+    const status=mark?raidMarks[mark].label:locks.has(cell.id)?'Protected':taken.has(cell.id)?'Captured':''
     info.style.setProperty('--tone',owner?.color??'#bbbdb5')
     info.innerHTML=`<strong>${icon('Hexagon',15)} ${cell.id} · ${owner?.handle??'Neutral'}</strong>
-      ${status?`<span>${icon(mark?raidMarks[mark].icon:'LockKeyhole',14)} ${status}</span>`:''}`
+      ${status?`<span>${icon(mark?raidMarks[mark].icon:taken.has(cell.id)?'Flag':'LockKeyhole',14)} ${status}</span>`:''}`
     if(tap)inspectorTimer=window.setTimeout(()=>inspect(),2500)
   }
   const paint:Paint=(game,_side,award,shared)=>{
     if(!shared)return
     inspect()
     territory=game.territory
+    taken=new Set(shared.captured)
+    locks=game.protectedCells??worldProtectedTiles
+    localSeat=shared.seat
+    placing=shared.site!==undefined
+    world.classList.toggle('placing',placing)
+    if(homes.length!==realms.length||realms.some((r,i)=>homes[i]!==r.home)){
+      homes=realms.map(c=>c.home)
+      setLocations(homes)
+      landscape.rebuild(homes)
+      region('[data-camera=all] b').textContent=String(homes.length)
+    }
     const {attacker,defender,stakes,reason}=previewRaid(game)
     marks=new Map()
     if(!award&&!reason&&shared.showStakes){
@@ -145,15 +187,16 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
       for(const id of stakes.loss)marks.set(id,'risk')
     }
     const pair=[attacker,defender]
-    landscape.floor.write(territory,pair,marks,award?.transferred??[])
-    names.update(territory,marks,pair,shared.seat,shared.active?new Set():shared.available??new Set())
+    landscape.floor.write(territory,pair,marks,award?.transferred??[],shared.site,taken)
+    names.update(territory,marks,pair,shared.seat,shared.active?new Set():shared.available??new Set(),shared.site?.castle.home,placing?[]:[...taken])
     const watching=shared.active&&attacker!==shared.seat
     const legend=pair.map((id,i)=>{
       const text=watching?(i?'Defender':'Attacker'):shared.seat===null?realms[id].handle:(i?'Enemy land':'Your land')
       return `<span style="--tone:${realms[id].color}">${icon('Hexagon',15)}${text}</span>`
     })
+    if(taken.size)legend.push(`<span style="--tone:#ede3c3">${icon('Flag',14)}Captured</span>`)
     if(marks.size)legend.push(`<span style="--tone:#ffcf70" class="at-stake">${icon('Hexagon',15)}At stake</span>`)
-    region('#legend').innerHTML=legend.join('')
+    region('#legend').innerHTML=placing?'<span>Bright hexes are free</span><span>Dark hexes are occupied</span>':legend.join('')
     if(award?.transferred.length){
       const c=byId[award.transferred[1]]
       captured=reduced.matches?-Infinity:performance.now()
@@ -172,6 +215,12 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
       invalidate()
     },
     select:(p,castle)=>{
+      if(placing){
+        const c=landscape.pick(p.x,p.y)
+        if(c && view.scale<15 && territory[c.id]!==undefined)siteFocus([c.id])
+        else if(c)pick(c.id)
+        return
+      }
       if(castle!==undefined)return select(castle)
       const cell=landscape.pick(p.x,p.y)
       if(!cell)return
@@ -193,5 +242,5 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
   document.addEventListener('visibilitychange',invalidate)
   window.addEventListener('pagehide',e=>{if(!e.persisted)landscape.dispose()})
   invalidate()
-  return {paint,focus,reset}
+  return {paint,focus,reset,siteFocus,overview:()=>set(overview(size),260)}
 }

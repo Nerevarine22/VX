@@ -1,4 +1,6 @@
-import { realms as creators, count } from '../map.ts'
+import { count, isNpc, realms } from '../map.ts'
+import { roster as creators } from './roster.ts'
+import { personalKey } from './channel.ts'
 import { avatar, icon, coords, clock, fmt, onPhone } from '../ui.ts'
 import { bracket } from '../duel.ts'
 import { previewRaid } from '../raid/state.ts'
@@ -7,11 +9,11 @@ import { pendingLabel } from '../defense/metrics.ts'
 import { defense } from '../raid/defense.ts'
 import { asGame, castleSummary, neighbors, rival, type Seat, type Board } from './protocol.ts'
 
-export type Screen='map'|'defense'|'confirm'|'log'|'nearby'
+export type Screen='map'|'defense'|'confirm'|'log'|'nearby'|'place'
 const stamp=(ms:number)=>new Date(ms).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC'
 const left=(end:number,now:number)=>`<time data-until="${end}">${clock(end-now)}</time>`
 const profile=(b:Board,id:number,details='')=>`<div class="realm-id">${avatar(id)}
-  <span><strong>${creators[id].handle}</strong><small>${creators[id].home} · ${bracket(id)}${id>=2?' · NPC':''} ${details}</small></span>
+  <span><strong>${creators[id].handle}</strong><small>${creators[id].home} · ${bracket(id)}${isNpc(id)?' · NPC':''} ${details}</small></span>
   <b>${icon('Hexagon',16)} ${count(b.territory,id)}</b></div>`
 const back=`<button class="realm-back" data-action="map">${icon('MapIcon',16)} Back to border</button>`
 
@@ -28,6 +30,11 @@ function slotsView(slots:Slot[],editable=false) {
 export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:number|null,draft?:Card[],canResume=false) {
   const active=b.active
   const nearby=seat===null?[]:neighbors(b,seat,now)
+  const locked=active?.run.loadout
+  const mine=seat===null?'':`<div class="my-castle">
+    <span>${icon('Crown',17)} ${creators[seat].home} · ${count(b.territory,seat)} hexes</span>
+    <button data-action="relocate" ${locked&&(seat===locked.defender||seat===locked.attacker)?'disabled':''}>${icon('Move',16)} Move castle</button>
+    </div>`
   const header=`<div class="world-heading"><h2>${screen==='nearby'?'Neighbors':screen==='log'?'Battle log':screen==='defense'?'My defense':seat===null?'Shared world':'Castle raid'}</h2>
     ${screen==='map'?`<div class="realm-actions">
       ${seat!==null&&!active?`<button data-action="nearby">${icon('Castle',16)} Nearby <b>${nearby.filter(n=>!n.reason).length}</b></button>`:''}
@@ -37,14 +44,16 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
     <p>from ${creators[e.loser].handle} · ${stamp(e.at)}${e.expired?' · Time expired':''}</p></div>`)
   if (screen==='log') return header+(log.join('') || '<p>No territory has changed hands yet.</p>')
   if (screen==='nearby') {
-    return header+`<p>Pick a neighboring castle. Crossed swords mark the ones you can raid now.</p>
+    return header+mine+`<p>${nearby.length?'Pick a neighboring castle. Crossed swords mark the ones you can raid now.':'No neighbors yet. Move closer to another castle to raid it.'}</p>
       <div class="neighbor-list">${nearby.map(({id,reason})=>`<button data-action="select" data-id="${id}">
-        ${avatar(id)}<span><strong>${creators[id].handle}</strong><small>${creators[id].home} · ${id>=2?'NPC':'Player'} · ${defense(id).tier} garrison</small>
+        ${avatar(id)}<span><strong>${creators[id].handle}</strong><small>${creators[id].home} · ${isNpc(id)?'NPC':'Player'} · ${defense(id).tier} garrison</small>
         ${reason?`<small>${reason==='Shielded'?`Shielded · ${left(b.shields[id],now)}`:reason}</small>`:''}</span>
         ${icon(reason?'LockKeyhole':'Swords',18)}</button>`).join('')}</div>`
   }
   if (seat===null) {
     return header+`<span class="defender-art"></span>
+      ${personalKey()?'<button class="primary" data-action="rejoin">Return to my castle</button>':
+        `<button class="primary" data-action="found">${icon('Castle',20)} Found a castle</button>`}
       ${selected===null?`<div>${profile(b,0)}${profile(b,1)}</div>`:`<div>${profile(b,selected)}</div>
         <p>${fmt(creators[selected].followers)} followers · ${defense(selected).tier} garrison</p>`}
       ${active?`<div class="world-status">Raid in progress · ${left(active.expires,now)}</div>`:''}
@@ -54,9 +63,9 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
       `<form id="world-join"><label for="invite">Have a castle invite?</label>
         <div><input id="invite" type="password" name="invite" autocomplete="off" required placeholder="Private link or code"><button type="submit">Join</button></div>
       </form>`}
-      <p class="fine-print">${creators.length} castles · 2 players · ${creators.length-2} fictional rivals</p>`
+      <p class="fine-print">${creators.length} castles · ${creators.length-realms.length+2} players · ${realms.length-2} fictional rivals</p>`
   }
-  const opponent=screen==='defense'?rival(seat):selected??rival(seat)
+  const opponent=screen==='defense'?(nearby.find(r=>!r.reason)?.id??nearby[0]?.id??rival(seat)):selected??rival(seat)
   const game=asGame(b,seat,opponent)
   const {stakes,tier,reason}=previewRaid(game)
   const castle=screen==='defense'?seat:opponent
@@ -65,12 +74,14 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
   const source=`${stats.source}${stale(stats,now)?' · Stale':''} · ${stamp(stats.at)}`
   if (screen==='defense') {
     const slots=buildSlots(draft??info.queued??info.active,stakes.loss,stats,bracket(seat))
-    return header+profile(b,seat)+`<p>${info.locked?'Today’s cards are locked. Edit tomorrow’s lineup.':'Choose a card for each room. Picking an equipped card swaps the two.'}</p>
+    return header+profile(b,seat)+mine+`<p>${info.locked?'Today’s cards are locked. Edit tomorrow’s lineup.':'Choose a card for each room. Picking an equipped card swaps the two.'}</p>
       ${slotsView(slots,true)}
       <p class="world-source">${source}<br>${stats.baselineId?'24h change · '+(stats.matched+stats.fresh)+' posts':pendingLabel}</p>
       ${info.locked?`<p>Today · ${info.active.join(' → ')}</p>`:''}
       <button class="primary" data-action="lock">${icon('ShieldCheck')} ${info.locked?'Save for tomorrow':'Lock defense'}</button>
-      <p class="fine-print">Resets at 00:00 UTC · Active raids keep their original cards.</p>`
+      <p class="fine-print">Resets at 00:00 UTC · Active raids keep their original cards.</p>
+      ${seat>=realms.length?`<button class="realm-back" data-action="copy-link">${icon('LockKeyhole',16)} Copy private castle link</button>
+      <p class="fine-print">Keep this link private. Anyone with it controls your castle.</p>`:''}`
   }
   if (active) {
     const {attacker,defender}=active.run.loadout!
@@ -83,6 +94,7 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
       ${mine?`${canResume?'<button class="primary" data-action="resume">Resume raid</button>':'<p>Return to the tab where you started the raid.</p>'}
       <button class="realm-back" data-action="forfeit">Forfeit · Lose 3 tiles</button>`:'<p>The border will update when the raid ends.</p>'}`
   }
+  if(selected===null) return header+profile(b,seat)+mine+`<p>No neighboring castles yet. Select a castle on the map to inspect its defenses.</p>`
   const shield=b.shields[opponent]>now
   const slots=buildSlots(info.active,stakes.win,stats,bracket(opponent))
   const confirm=screen==='confirm' && !shield && !reason
@@ -95,7 +107,8 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
     ${confirm?`<p class="world-warning">This raid changes the shared map. Win to take 3 tiles. Defeat, forfeiting or running out of time costs you 3. You have 10 minutes, including pauses.</p>`:''}
     ${!shield&&!reason?`<button class="primary" data-action="${confirm?'start':'confirm'}">${icon('Swords',20)} ${confirm?'Start raid':'Review raid'}</button>`:''}
     ${!confirm && (shield||reason)?`<button class="primary" data-action="nearby">${icon('Castle',18)} Find nearby castles</button>`:''}
+    ${confirm?'':mine}
     <div><h3>Enemy defense</h3>${slotsView(slots)}<p class="world-source">${source}</p></div>
     ${b.shields[seat]>now?`<p>Your shield · ${left(b.shields[seat],now)}</p>`:''}
-    <p class="fine-print">${fmt(creators[opponent].followers)} followers · ${opponent>=2?'Fictional rival':'Demo profile'}</p>`
+    <p class="fine-print">${fmt(creators[opponent].followers)} followers · ${isNpc(opponent)?'Fictional rival':'Demo profile'}</p>`
 }

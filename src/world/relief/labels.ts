@@ -1,6 +1,7 @@
-import { byId, PITCH, realms, type Territory } from '../../map.ts'
+import { byId, PITCH, type Territory } from '../../map.ts'
+import { roster as realms } from '../roster.ts'
 import { avatar, icon, onPhone, raidMarks, region, type RaidMark } from '../../ui.ts'
-import { clamp, ground, locations } from './land.ts'
+import { clamp, crowded, ground, locations } from './land.ts'
 import { projection, type Size, type View } from './camera.ts'
 
 type LabelBox={x:number;y:number;w:number;h:number}
@@ -30,24 +31,32 @@ export function labels(invalidate:()=>void){
   let pins:Marker[]=[]
   let primary:number[]=[]
   let order:number[]=[]
-  const castles=realms.map(({home,color,handle},id)=>{
+  function create(id:number){
+    const {home,color,handle}=realms[id]
     const button=document.createElement('button')
     button.className='capital'
     button.dataset.castle=home
     button.dataset.owner=String(id)
     button.style.setProperty('--tone',color)
-    button.innerHTML=`<span class="castle-target"></span><span class="banner">${avatar(id)}<span class="handle">${handle}</span>
+    button.innerHTML=`<span class="castle-target"></span><span class="banner"><span class="handle">${handle}</span>
       <span class="land-count">${icon('Hexagon',14)}<b></b></span></span>`
     banners.append(button)
-    return {button,banner:button.querySelector('.banner') as HTMLElement,badge:button.querySelector('.castle-target') as HTMLElement}
-  })
-  function update(territory:Territory,marks:Map<string,RaidMark>,major:number[],seat:number|null,available:Set<number>){
+    return {button,portrait:false,banner:button.querySelector('.banner') as HTMLElement,badge:button.querySelector('.castle-target') as HTMLElement}
+  }
+  const castles=realms.map((_,i)=>create(i))
+  let site:string|undefined
+  function update(territory:Territory,marks:Map<string,RaidMark>,major:number[],seat:number|null,available:Set<number>,siteId?:string,captured:string[]=[]){
+    site=siteId
+    while(castles.length<realms.length)castles.push(create(castles.length))
+    while(castles.length>realms.length)castles.pop()!.button.remove()
     primary=major
     order=[...major,...realms.map((_,i)=>i).filter(i=>!major.includes(i))]
     const totals=realms.map(()=>0)
     for(const id of Object.values(territory))if(id!==undefined)totals[id]++
     castles.forEach(({button,badge,banner},id)=>{
       const {handle,home}=realms[id]
+      button.dataset.castle=home
+      button.classList.toggle('close-keeps',crowded(id))
       button.classList.toggle('major',major.includes(id))
       button.classList.toggle('minor',!major.includes(id))
       const state=id===seat?'Your capital':available.has(id)?'Available to raid':'View castle'
@@ -58,6 +67,15 @@ export function labels(invalidate:()=>void){
       badge.innerHTML=id===seat ? icon('Crown',14) : available.has(id)?icon('Swords',14):''
     })
     claims.replaceChildren()
+    if(site){
+      const cell=byId[site],x=cell.x/PITCH,z=cell.y/PITCH
+      const el=document.createElement('span')
+      el.className='claim site-flag'
+      el.innerHTML=icon('Castle',20)+'<b>'+site+'</b>'
+      claims.append(el)
+      pins=[{el,x,z,height:ground(x,z)}]
+      return
+    }
     pins=Array.from(marks,([id,mark])=>{
       const el=document.createElement('span')
       el.className='claim '+mark
@@ -66,29 +84,43 @@ export function labels(invalidate:()=>void){
       const cell=byId[id],x=cell.x/PITCH,z=cell.y/PITCH
       return {el,x,z,height:ground(x,z)}
     })
+    for(const id of captured){
+      const owner=territory[id]
+      if(owner===undefined||marks.has(id))continue
+      const el=document.createElement('span')
+      el.className='claim veteran'
+      el.style.setProperty('--owner',realms[owner].color)
+      el.innerHTML=icon('Flag',15)
+      claims.append(el)
+      const x=byId[id].x/PITCH,z=byId[id].y/PITCH
+      pins.push({el,x,z,height:ground(x,z)})
+    }
   }
 
   function position(v:View,size:Size){
     const {w,h}=size
     const phone=onPhone.matches, {screen}=projection(v,size)
     const tight=v.scale<52||phone
-    const hide=v.scale<27,scale=v.scale
+    const hide=v.scale<27&&!site,scale=v.scale
     compass.style.transform=`rotate(${v.yaw}rad)`
     if(claims.hidden!==hide)claims.hidden=hide
     claims.classList.toggle('small',tight)
     banners.classList.toggle('compact',tight)
     const occupied=obstacles.slice()
-    for(const {el,x,z,height} of pins){
+    if(!hide)for(const {el,x,z,height} of pins){
       const p=screen(x,z,height)
-      if(!hide)occupied.push({...p,w:tight?15:23,h:tight?15:22})
+      const outside=p.x < -26||p.y < -26||p.x>w+26||p.y>h+26
+      if(el.hidden!==outside)el.hidden=outside
+      if(outside)continue
+      occupied.push({...p,w:tight?15:23,h:tight?15:22})
       move(el,p.x,p.y)
     }
-    const hits=clamp(scale*1.34,22,238)
+    const hits=clamp(scale*1.34,12,238)
     banners.style.setProperty('--reach',Math.round(hits)+'px')
     // Reserve the strongholds first, then place the names around them. Hide
     // a minor label if none of the candidate positions leaves the front clear.
     const spots=locations.map(p=>screen(p.x,p.z))
-    for(const {x,y} of spots)occupied.push({x,y:y-scale*.355,w:scale*.684,h:scale*.947})
+    if(!hide)for(const {x,y} of spots)occupied.push({x,y:y-scale*.355,w:scale*.684,h:scale*.947})
     for(const id of order){
       const {button,banner}=castles[id],p=spots[id]
       const main=primary.includes(id)
@@ -104,7 +136,7 @@ export function labels(invalidate:()=>void){
         const hh=tight?12:main?17:14
         const down=p.y+scale*.787+hh, up=p.y-scale*(Math.sin(v.tilt)*1.89+.163)-hh
         const offsets=main?[0,-hw*.51,hw*.51]:[0]
-        const levels=main&&tight?[down,up,down+18,up-18,down+36]:[down,up]
+        const levels=main?[down,up,down+18,up-18,down+36]:[down,up]
         outer:for(const y of levels)for(const dx of offsets){
           const x=clamp(p.x+dx,hw+6,w-hw-6)
           const rect={x,y,w:hw,h:hh}
@@ -114,6 +146,11 @@ export function labels(invalidate:()=>void){
           show=true
           break outer
         }
+      }
+      // The overview needs the keep and its hit target, but no portraits.
+      if(show&&!tight&&!castles[id].portrait){
+        banner.insertAdjacentHTML('afterbegin',avatar(id))
+        castles[id].portrait=true
       }
       if(banner.hidden===show)banner.hidden=!show
     }

@@ -13,6 +13,7 @@
     "world:check": "tsc -p world-server/tsconfig.json && wrangler deploy --dry-run --outdir .wrangler/dry",
     "test:load": "node tests/world-load.mjs",
     "test:profile": "node tests/map-profile.mjs",
+    "test:settlement": "node tests/settlement-browser.mjs",
     "test:atlas": "node tests/atlas-browser.mjs",
     "test:world": "node tests/world-browser.mjs",
     "dev": "vite",

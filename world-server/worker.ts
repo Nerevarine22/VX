@@ -88,7 +88,7 @@ export class Coordinator extends DurableObject<Env> {
       await this.alarm()
       return new Response(null,{status:204})
     }
-    const action=path.slice(1) as 'session'|'defend'|'start'|'finish'|'forfeit'
+    const action=path.slice(1) as 'session'|'defend'|'start'|'finish'|'forfeit'|'found'|'move'
     const body=await parse(req,action==='finish'?MAX_BODY:1024)
     if (!body) return Response.json({error:'Invalid request.'},{status:400})
     const tokenHash=req.headers.get('X-Invite-Digest')!
@@ -183,7 +183,7 @@ export default {
         const index=crypto.getRandomValues(new Uint32Array(1))[0]%channels(env)
         return room(env,index).fetch('https://room/watch',{headers:{Upgrade:'websocket'}})
       }
-      const routes=['session','defend','start','finish','forfeit'] as const
+      const routes=['session','defend','start','finish','forfeit','found','move'] as const
       const action=routes.find(a=>path==='/'+a)
       if (!action || req.method!=='POST') return fail(404,'Not found.')
       if (!(await env.WRITES.limit({key:req.headers.get('CF-Connecting-IP')||'local'})).success) {

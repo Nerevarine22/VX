@@ -1,5 +1,7 @@
-import { byId, cells as practiceCells, creators as practiceCreators, realms as creators, HEIGHT as practiceHeight,
-  PITCH, worldProtectedTiles as protectedTiles, WIDTH as practiceWidth, worldCells, worldHeight, worldWidth } from './map.ts'
+import { roster } from './world/roster.ts'
+import type { SitePlan } from './world/settlement.ts'
+import { byId as sharedById, cells as practiceCells, creators as practiceCreators, HEIGHT as practiceHeight,
+  PITCH, protectedTiles, type Realm, WIDTH as practiceWidth, worldCells, worldHeight, worldWidth } from './map.ts'
 import type { CellId, CreatorId, Cell, Territory } from './map.ts'
 import { challenge, lastResult } from './duel.ts'
 import type { Game, Result, Side } from './duel.ts'
@@ -10,6 +12,9 @@ type Award = Pick<Result, 'outcome' | 'opponent' | 'transferred'> & Pick<Receipt
 const victor = (a:Award)=>a.winner ?? (a.outcome==='win' ? a.loadout?.attacker ?? 0 : a.loadout?.defender ?? a.opponent)
 
 let expanded=false
+let creators:readonly Realm[]=practiceCreators
+let outline=''
+let byId:Record<string,Cell>=Object.fromEntries(practiceCells.map(c=>[c.id,c]))
 let cells=practiceCells, WIDTH=practiceWidth, HEIGHT=practiceHeight
 const board = region('#board')
 const world = region('#world')
@@ -62,7 +67,7 @@ function mesh(territory: Territory) {
   return grid
 }
 const defs = () => `<defs>
-  <clipPath id="land"><path d="${expanded ? 'M150 0L140 550 206 940 146 1350 198 1710 141 2160 190 2700H4200V0Z' : coastline}"/></clipPath>
+  <clipPath id="land"><path d="${expanded ? outline : coastline}"/></clipPath>
   <pattern id="hatch" patternUnits="userSpaceOnUse" width="11" height="11" patternTransform="rotate(35)">
     <path d="M0 0V11" stroke="#ffd17b" stroke-width="3" opacity=".34"/>
   </pattern>
@@ -90,6 +95,8 @@ function highlights(ids: CellId[], award: Award | undefined, marks: Map<CellId, 
   }).join('')
 }
 
+let locks=protectedTiles
+let captured=new Set<string>()
 let capitals = [[488, 520], [1036, 520], [400, 204], [1184, 230], [428, 794], [1152, 799]]
 let focus = {x: WIDTH/2, y: HEIGHT/2}
 let noticeTimer = 0
@@ -101,9 +108,17 @@ export function notify(message: string) {
   noticeTimer = window.setTimeout(() => notice.classList.remove('show'), 2300)
 }
 
-export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|1|null; showStakes:boolean; active?:boolean; defending?:boolean; available?:Set<number>; selected?:number}) {
+export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:number|null; site?:SitePlan|null; captured?:string[]; showStakes:boolean; active?:boolean; defending?:boolean; available?:Set<number>; selected?:number}) {
   if (!award) region('#notice').classList.remove('show')
   const { territory, opponent } = game
+  locks=game.protectedCells??protectedTiles
+  captured=new Set(shared?.captured)
+  const site=shared?.site
+  world.classList.toggle('placing',site!==undefined)
+  if (expanded) {
+    capitals=creators.map(({home})=>[byId[home].x,byId[home].y])
+    region('[data-camera=all] b').textContent=String(creators.length)
+  }
   const raid = game.mode === 'raid' && !game.match
   const preview = raid ? previewRaid(game) : challenge(territory, opponent)
   const done = lastResult(game) ?? award
@@ -125,16 +140,18 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|
   const totals=Array<number>(order.length).fill(0)
   for (const id of Object.values(territory)) if (id!==undefined) totals[id]++
   tiles.innerHTML = `${defs()}
+    ${expanded?`<image href="/frontier.webp" width="${WIDTH}" height="${HEIGHT}" preserveAspectRatio="none" clip-path="url(#land)" pointer-events="none"/>`: ''}
     ${order.map(id => province(territory, id, major(id), id === winner)).join('')}
     <g clip-path="url(#land)" class="mesh" fill="none">
       <path class="mesh-shadow" d="${grid}"/>
       <path class="mesh-line" d="${grid}"/>
     </g>
     ${done && !award ? '' : highlights(ids, award, marks)}
-    <g clip-path="url(#land)">${cells.map(cell => {
+    <g ${expanded?'':'clip-path="url(#land)"'}>${cells.map(cell => {
       const owner = territory[cell.id]
       const mark = marks.get(cell.id)
-      return `<path class="cell" ${mark ? `data-stake="${mark}"` : ''} data-cell="${cell.id}" ${owner === undefined ? '' : `data-owner="${owner}"`} d="${hex(cell)}"/>`
+      const plot=site?.castle.home===cell.id?" plot-home":site?.cells.includes(cell.id)?" plot-land":site?.previous.includes(cell.id)?" plot-old":""
+      return `<path class="cell${plot}" ${mark ? `data-stake="${mark}"` : ''} data-cell="${cell.id}" ${owner === undefined ? '' : `data-owner="${owner}"`} d="${hex(cell)}"/>`
     }).join('')}</g>`
 
   banners.innerHTML = order.map(id => {
@@ -166,6 +183,16 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|
     const mark = marks.get(key)
     return `<span class="claim ${mark ?? ''}" style="${position(cell.x, cell.y)}">${icon(mark ? raidMarks[mark].icon : 'Swords', 26)}<b>${key}</b></span>`
   }).join('')
+  if(shared?.site===undefined)for(const key of captured){
+    const owner=territory[key]
+    if(owner===undefined||marks.has(key)||!byId[key])continue
+    const {x,y}=byId[key]
+    claims.insertAdjacentHTML('beforeend',`<span class="claim veteran" style="${position(x,y)};--owner:${creators[owner].color}">${icon('Flag',14)}</span>`)
+  }
+  if(site) {
+    const cell=byId[site.castle.home]
+    claims.innerHTML=`<span class="claim site-flag" style="${position(cell.x,cell.y)}">${icon('Castle',20)}<b>${cell.id}</b></span>`
+  }
   const legend = shared?.active && shared.seat!==attacker ? [
     ['Attacker',creators[attacker].color],['Defender',creators[opponent].color],['At stake','#ffcf70']
   ] : shared?.seat===null ? [
@@ -184,7 +211,8 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:0|
   world.classList.toggle('west-front', ids.includes('G6'))
   world.classList.toggle('near-home', !shared && raid && ids.includes('F6'))
   world.classList.toggle('near-rival', !shared && raid && ids.includes('I5'))
-  focus = expanded ? sharedHome : opponent === 2 ? { x: 484, y: 399 } : {x: WIDTH/2, y: HEIGHT/2}
+  const own=shared?.seat==null?undefined:creators[shared.seat]
+  focus = expanded ? own?byId[own.home]:sharedHome : opponent === 2 ? { x: 484, y: 399 } : {x: WIDTH/2, y: HEIGHT/2}
   if (award) {
     const result = !award.transferred.length ? 'Borders unchanged' : award.loadout?.attacker ?
       creators[victor(award)].handle+' · +3 hexes' : award.outcome === 'win' ? 'Victory · +3 hexes' : 'Defeat · −3 hexes'
@@ -283,13 +311,14 @@ export function centerMap(smooth = true) {
   cameraReady = true
 }
 
-const sharedHome={x:(byId.E6.x+byId.J6.x)/2,y:byId.E6.y}
+const sharedHome={x:(sharedById.E6.x+sharedById.J6.x)/2,y:sharedById.E6.y}
 function focusOn(center:{x:number;y:number},smooth=true) {
   const tile=onPhone.matches ? Math.min(w/9.5,Math.max(34,h/8.2),56) : Math.max(44,Math.min(65,w/18,h/13))
   const zoom=limit(tile*WIDTH/PITCH/baseW)
   moveTo({zoom,x:w/2-baseW*zoom*center.x/WIDTH,y:h/2-baseH*zoom*center.y/HEIGHT},smooth)
 }
 
+export function focusSite(id:string) {focusOn(byId[id])}
 export function focusCastle(id:number,seat:number|null) {
   const [x,y]=capitals[id]
   if (seat!==null) {
@@ -335,24 +364,27 @@ function inspectTile(path: SVGPathElement, temporary = false) {
   const { cell, owner, stake } = path.dataset
   const creator = owner === undefined ? null : creators[Number(owner) as CreatorId]
   const mark = stake ? raidMarks[stake as RaidMark] : null
-  const status = mark ? mark.label : protectedTiles.has(cell!) ? 'Protected' : ''
+  const status = mark ? mark.label : locks.has(cell!) ? 'Protected' : captured.has(cell!) ? 'Captured' : ''
   inspector.style.setProperty('--tone', creator?.color ?? '#bbbdb5')
   inspector.innerHTML = `<strong>${icon('Hexagon',15)} ${cell} · ${creator?.handle ?? 'Neutral'}</strong>
-    ${status ? `<span>${icon(mark?.icon ?? 'LockKeyhole',14)} ${status}</span>` : ''}`
+    ${status ? `<span>${icon(mark?.icon ?? (status==='Captured'?'Flag':'LockKeyhole'),14)} ${status}</span>` : ''}`
   inspector.hidden = false
   if (temporary) inspectTimer = window.setTimeout(clearInspector, 2800)
 }
 
-export function initMap(select: (id: CreatorId, castle: boolean) => void, atlas=false) {
+export function initMap(select: (id: CreatorId, castle: boolean) => void, atlas=false, pick?:(cell:string)=>void) {
   if (!atlas) region('.terrain').setAttribute('src','/terrain.webp')
   if (atlas) {
     expanded=true
+    creators=roster
+    outline=worldCells.map(hex).join('')
+    byId=sharedById
     cells=worldCells
     WIDTH=worldWidth
     HEIGHT=worldHeight
     capitals=creators.map(({home})=>[byId[home].x,byId[home].y])
     tiles.setAttribute('viewBox',`0 0 ${WIDTH} ${HEIGHT}`)
-    region('.terrain').setAttribute('src','/frontier.webp')
+    region('.terrain').remove()
     focus=sharedHome
     const all=document.createElement('button')
     all.dataset.camera='all'
@@ -432,6 +464,11 @@ export function initMap(select: (id: CreatorId, castle: boolean) => void, atlas=
   board.addEventListener('click', e => {
     if ((dragged && e.detail) || e.detail > 1) return
     const target = e.target as Element
+    if (world.classList.contains('placing')) {
+      const cell=target.closest<SVGPathElement>('[data-cell]')?.dataset.cell
+      if(cell)pick?.(cell)
+      return
+    }
     const marked = target.closest<SVGPathElement>('[data-stake]')
     if (marked) return inspectTile(marked, true)
     const node = target.closest<HTMLElement>('[data-owner],[data-cell]')
