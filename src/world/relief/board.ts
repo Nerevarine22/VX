@@ -48,7 +48,7 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
   let captured=-Infinity,lastHover=-1,inspectorTimer=0,lost=false
   let requestedAt=0,slow=0,preview=false,restore=0
   const landscape=createScene(canvas,gl,invalidate)
-  const names=labels()
+  const names=labels(invalidate)
 
   function invalidate(){
     if(frame||document.hidden||lost)return

@@ -85,6 +85,14 @@ async function checkCamera(page,touch) {
     await page.keyboard.press('e')
     await page.waitForTimeout(300)
     assert.ok((await rotation())>.7)
+    const obscured=await page.evaluate(()=>{
+      const tools=document.querySelector('#map-tools').getBoundingClientRect()
+      return [...document.querySelectorAll('.capital .banner')].some(el=>{
+        const r=el.getBoundingClientRect()
+        return r.width>0 && r.left<tools.right && r.right>tools.left && r.top<tools.bottom && r.bottom>tools.top
+      })
+    })
+    assert.equal(obscured,false,'toolbar covers a name after rotating')
     const mark=page.locator('.claim.capture').first()
     const tile=await mark.locator('b').textContent()
     const bounds=await mark.boundingBox()

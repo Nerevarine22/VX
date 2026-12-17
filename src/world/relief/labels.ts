@@ -8,10 +8,22 @@ const overlaps=(a:LabelBox,b:LabelBox)=>Math.abs(a.x-b.x)<a.w+b.w+4 && Math.abs(
 type Marker={el:HTMLElement;x:number;z:number;height:number}
 const move=(el:HTMLElement,x:number,y:number)=>{el.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%,-50%)`}
 
-export function labels(){
+export function labels(invalidate:()=>void){
   const banners=region('#banners')
   const claims=region('#claims')
   const compass=region('#compass')
+  // The sidebar makes the board narrower than the CSS media-query viewport.
+  // Measure controls on layout changes, never during a camera gesture.
+  let obstacles:LabelBox[]=[]
+  const resize=new ResizeObserver(()=>{
+    obstacles=[]
+    for(const el of document.querySelectorAll<HTMLElement>('#compass,#map-tools,#legend,[data-camera=all]')){
+      const w=el.offsetWidth/2,h=el.offsetHeight/2
+      if(w && h)obstacles.push({x:el.offsetLeft+w,y:el.offsetTop+h,w,h})
+    }
+    invalidate()
+  })
+  for(const el of [region('#board'),region('#map-tools'),region('#legend'),compass])resize.observe(el)
   let pins:Marker[]=[]
   let primary:number[]=[]
   let order:number[]=[]
@@ -62,7 +74,7 @@ export function labels(){
     claims.hidden=hide
     claims.classList.toggle('small',tight)
     banners.classList.toggle('compact',tight)
-    const occupied:LabelBox[]=[]
+    const occupied=obstacles.slice()
     for(const {el,x,z,height} of pins){
       const p=screen(x,z,height)
       occupied.push({...p,w:tight?15:23,h:tight?15:22})
@@ -74,11 +86,6 @@ export function labels(){
     // a minor label if none of the candidate positions leaves the front clear.
     const spots=locations.map(p=>screen(p.x,p.z))
     for(const {x,y} of spots)occupied.push({x,y:y-scale*.27,w:scale*.43,h:scale*.53})
-    occupied.push({x:w-73,y:26,w:73,h:32},{x:34,y:38,w:38,h:41})
-    if(!phone)occupied.push({x:175,y:h-31,w:176,h:34})
-    if(w<=540 || h<=540)occupied.push({x:w-122,y:h-27,w:118,h:21})
-    else if(w<=1120)occupied.push({x:w-174,y:h-30,w:170,h:26})
-    else occupied.push({x:w-42,y:h-185,w:24,h:168})
     for(const id of order){
       const {button,banner}=castles[id],p=spots[id]
       const main=primary.includes(id)
