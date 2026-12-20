@@ -13,15 +13,25 @@ function paint(x:number,z:number,h:number) {
     return blend(deep,[103,174,165],smooth(-.196,0,h))
   }
   const wet=moisture(x,z),warm=autumn(x,z)
-  const meadow=blend([207,181,90],[29,94,75],clamp(.42+wet*1.24))
-  const fall=blend([210,144,65],[78,121,62],clamp(.42+wet*1.2))
+  // The alluvial flats stay green, while higher ground dries to straw.
+  const meadow=blend([183,165,94],[37,93,75],clamp(.39+wet*1.12))
+  const fall=blend([190,132,68],[83,113,69],clamp(.42+wet*1.2))
   let c=blend(meadow,fall,clamp(warm*.97))
+  c=blend(c,[109,133,78],.32*(1-smooth(.17,.33,h)))
   const d=distanceToKeep(x,z)
-  c=blend([150,128,86],c,smooth(.47,.98,d))
-  c=blend([234,206,155],c,smooth(.027,.123,h))
+  c=blend([142,124,93],c,smooth(.43,.95,d))
+  c=blend([205,189,148],c,smooth(.027,.123,h))
   const bare=smooth(.45,.92,h+wet*.068)
-  c=blend(c,blend([153,135,113],[69,85,104],clamp(.52+wet)),bare)
-  return blend(c,[231,239,234],smooth(1.18,1.91,h-.18*wet))
+  c=blend(c,blend([154,143,121],[63,82,105],clamp(.48+wet)),bare)
+  c=blend(c,[223,231,232],smooth(1.15,1.97,h-.26*wet))
+  if(h>.4){
+    // Sample along the sunlight direction at a fixed distance in map units.
+    // The valley shading stays continuous across hexes and levels of detail.
+    const slope=height(x+.362,z-.168)-height(x-.362,z+.168)
+    const shade=smooth(.4,.85,h)*(clamp(slope*1.22,-1,1)-.25)
+    c=[Math.min(255,c[0]*(1+shade*.355)),Math.min(255,c[1]*(1+shade*.291)),Math.min(255,c[2]*(1+shade*.183))]
+  }
+  return c
 }
 
 // All hexes have the same topology. Keep split edges for the border shader,

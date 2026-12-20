@@ -56,24 +56,26 @@ function forest(kind:'pine'|'oak'|'grove'|'stone',far=false){
   }
   function point(x:number,y:number,z:number,light:number){
     positions.push(x,y,z)
-    if(stone)colors.push(.77*light,.68*light+.034,.51*light+.145,1)
-    else colors.push(light*(.67+.29*light),light,.17+.69*light,1)
+    if(stone)colors.push(.77*light,.721*light+.033,.57*light+.156,1)
+    else colors.push(light*(.58+.33*light),light,.23+.656*light,1)
   }
   function crown(x:number,y:number,z:number,r:number,h:number,gain:number,turn:number,n:number,fir=false){
     const start=positions.length/3
     const steps=far&&fir?1:2
     const bottom=start+1+n*steps
-    point(x-.13*r,y+h,z+.05*r,gain*1.21)
+    point(x-.16*r,y+h,z+.064*r,gain*1.29)
     for(let row=0;row<steps;row++)for(let i=0;i<n;i++){
       const a=turn+i*2*Math.PI/n+row*.193
       const c=Math.cos(a),s=Math.sin(a),sun=.5-.43*c+.21*s
       const rim=row===steps-1
       const tooth=fir&&i%2===0
-      const width=fir?(rim?(tooth?1.09:.79):.41):(rim?.93:.81)
-      const d=r*width*(1+.108*Math.cos(3*a+turn))
-      const level=fir?(rim?(tooth?-.23:-.029):.37):(rim?-.45:.48)
-      const shade=(rim?.414:.65)+sun*.51+(tooth?.123:0)
-      point(x+c*d,y+h*(level+.117*Math.sin(3*a)),z+s*d*.91,shade*gain)
+      // Irregular skirts make the lower branches visible between tiers.
+      const fork=Math.cos(3*a+turn)+.48*Math.sin(5*a)
+      const width=fir?(rim?(tooth?1.13:.71):.4):(rim?.9:.82)
+      const d=r*width*(1+.156*fork)
+      const level=fir?(rim?(tooth?-.307:-.04):.46):(rim?-.46:.5)
+      const shade=(rim?.32:.636)+sun*.62+(tooth?.13:0)+.087*fork
+      point(x+c*d,y+h*(level+.145*Math.sin(3*a)),z+s*d*.91,shade*gain)
       const from=start+1+row*n,l=from+i,b=from+(i+1)%n
       if(row===0)indices.push(start,b,l)
       else indices.push(l-n,b-n,l,l,b-n,b)
@@ -85,21 +87,21 @@ function forest(kind:'pine'|'oak'|'grove'|'stone',far=false){
     trunk(x,z,k)
     for(let i=0;i<layers;i++){
       const t=i/(layers-1)
-      crown(x-.031*t*k,(.244+t*.48)*k,z,(.29-t*.135)*k,.338*k,
-        .802+.402*t,i*1.239+x*7,segments,true)
+      crown(x-.026*t*k,(.257+t*.557)*k,z,(.296-t*.146)*k,.374*k,
+        .813+.454*t,i*1.239+x*7,segments,true)
     }
   }
   if(kind==='pine')fir(0,0,1,far?3:4,far?5:12)
   if(kind==='oak'){
     trunk(0,0,1)
-    if(far)crown(0,.529,0,.354,.354,1,0,5)
+    if(far)crown(0,.548,0,.355,.379,1,0,5)
     else {
       for(let i=0;i<5;i++){
-        const a=i*1.257,r=.18+.045*Math.cos(a*3)
-        crown(.18*Math.cos(a),.473+.073*Math.sin(a*2),.169*Math.sin(a),
-          r,r*1.14,.889-.125*Math.cos(a),a,7)
+        const a=i*1.257,r=.175+.034*Math.cos(a*3)
+        crown(.174*Math.cos(a),.482+.117*Math.sin(a*2),.161*Math.sin(a),
+          r,r*1.24,.894-.168*Math.cos(a),a,7)
       }
-      crown(-.042,.672,.014,.229,.215,1.07,.36,8)
+      crown(-.034,.693,.022,.201,.237,1.11,.36,8)
     }
   }
   if(kind==='grove'){
@@ -144,18 +146,20 @@ function bridge(){
   return design
 }
 function cottages(){
-  const {box,cyl,design}=model(-.255)
+  const {box,add,design}=model(-.255)
+  const gable=new CylinderGeometry(1,1,1,3)
   for(const [x,z,k] of [[0,0,1],[.223,.147,.75],[-.218,.139,.643]]){
-    box(x,.064*k,z,.242*k,.238*k,.175*k,'#e3cd9f')
-    box(x,.18*k,z,.259*k,.033*k,.205*k,'#633921')
-    cyl(x,.245*k,z,.072*k,.19*k,.12*k,k===1?'#b55531':'#984732',4,Math.PI/4)
-    box(x,.075*k,z+.089*k,.045*k,.117*k,.007,'#432f27')
+    const wall='#c4b293',timber='#5e4335'
+    box(x,.054*k,z,.226*k,.229*k,.209*k,wall)
+    add(gable,x,.213*k,z,[.132*k,.21*k,.091*k],wall,[-Math.PI/2,0,0])
+    box(x,.166*k,z,.241*k,.023*k,.218*k,timber)
+    box(x,.089*k,z+.108*k,.045*k,.141*k,.009,timber)
     for(const s of [-1,1]){
-      box(x+s*.071*k,.108*k,z+.089*k,.036*k,.048*k,.008,'#64462c')
-      box(x+s*.071*k,.112*k,z+.095*k,.021*k,.034*k,.006,'#ffc16f')
+      box(x+s*.071*k,.231*k,z,.217*k,.021*k,.256*k,k===1?'#924730':'#67453b',0,0,-s*.814)
+      box(x+s*.073*k,.109*k,z+.11*k,.033*k,.059*k,.008,timber)
     }
-    box(x+.077*k,.252*k,z,.038,.142,.044,'#b5a18c')
-    box(x+.077*k,.323*k,z,.051,.024,.054,'#716054')
+    box(x+.077*k,.262*k,z,.038*k,.167*k,.044*k,'#988171')
+    box(x+.077*k,.342*k,z,.051*k,.024*k,.054*k,'#59493e')
   }
   return design
 }

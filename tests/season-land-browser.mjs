@@ -89,6 +89,7 @@ try {
     assert.equal(await page.locator('#board').getAttribute('data-renderer'),fallback?'canvas':'three')
     assert.equal(await page.locator('.capital').count(),48)
     const pick=async (selector,id)=>{
+      await page.evaluate(()=>{window.picked=null})
       const el=page.locator(selector)
       if(touch)await el.tap()
       else await el.click()
@@ -99,7 +100,10 @@ try {
       await page.locator('[data-castle=B7]').hover()
       await page.waitForSelector('#castle-hover [data-portrait=J6]')
     }
-    for(const id of ['B7','E7','D4'])await pick('[data-castle='+id+']',id)
+    for(const id of ['B7','E7','D4']){
+      await pick('[data-castle='+id+'] .castle-target',id)
+      await pick('[data-castle='+id+']',id)
+    }
     for(const id of ['D6','D7','C7','F6','G7'])await pick('[data-plot='+id+']',id)
     const before=await page.locator('[data-plot=F6]').boundingBox()
     await page.evaluate(()=>{document.querySelector('#shell').hidden=true})
@@ -135,7 +139,9 @@ try {
     await page.waitForSelector('#board canvas[data-ready=ready]')
     await page.evaluate(()=>field.draw({...game,used:[0]},1,null,null,null))
     await pick('[data-plot=A7]','A7')
-    assert.equal(await page.locator('[data-castle=E7] .castle-target svg').count(),0)
+    // A used rival still offers practice, with a gamepad instead of swords.
+    assert.match(await page.locator('[data-castle=E7]').getAttribute('aria-label'),/Practice raid/)
+    await pick('[data-castle=E7] .castle-target','E7')
     await shot(page,mode+'-seat1')
     await checkTracking(page,touch,mode)
     await page.evaluate(()=>field.destroy())

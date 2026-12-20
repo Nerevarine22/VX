@@ -173,6 +173,28 @@ export function labels(invalidate:()=>void,signal?:AbortSignal,elevation=ground)
     // Reserve the strongholds first, then place the names around them. Hide
     // a minor label if none of the candidate positions leaves the front clear.
     const spots=locations.map(p=>screen(p.x,p.z))
+    // Keep the shield just above the pennant. When the view rotates, a
+    // resource pin can sit directly behind it, so try the shoulders too.
+    if(resources&&scale>=38)spots.forEach(({x,y},id)=>{
+      const {badge}=castles[id]
+      if(!badge.firstChild)return
+      const keep=scale*(sizes[id]??1),radius=tight?10:12
+      const anchor=y-keep*.306
+      const rise=keep*Math.max(.714,Math.sin(v.tilt)*1.62-.103)+radius+2
+      const box={x,y:anchor-rise,w:radius,h:radius}
+      if(occupied.some(other=>overlaps(other,box))){
+        box.y=anchor-keep*.357
+        box.x=x-keep*.698
+        if(occupied.some(other=>overlaps(other,box)))box.x=x+keep*.698
+        if(occupied.some(other=>overlaps(other,box))){
+          // At very steep angles leave priority to the tappable plot pins.
+          box.x=x
+          box.y=anchor
+        }
+      }
+      occupied.push(box)
+      move(badge,box.x-x,box.y-anchor)
+    })
     if(!hide)spots.forEach(({x,y},i)=>{
       const keep=scale*(sizes[i]??1)
       occupied.push({x,y:y-keep*.355,w:keep*.684,h:keep*.947})

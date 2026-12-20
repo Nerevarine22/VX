@@ -20,12 +20,14 @@ function landscapeMaterial(keep?:Design) {
       varying vec3 vColor;
       #ifdef FORTRESS
         varying vec3 sun;
+        varying vec4 wall;
       #endif
       void main(){
         vColor=pigment.rgb * mix(vec3(1.),dye,pigment.a);
         #ifdef FORTRESS
           sun=vec3(${sunProjection},position.y);
-          vColor*=mix(vec3(.49,.58,.7),vec3(1.045,1.,.987),smoothstep(-.01,.47,position.y));
+          wall=vec4(position,pigment.a);
+          vColor*=mix(vec3(.42,.5,.64),vec3(1.045,1.,.987),smoothstep(-.01,.51,position.y));
         #else
           vColor*=mix(vec3(.51,.64,.76),vec3(1.06,1.045,1.),smoothstep(-.19,.36,position.y));
         #endif
@@ -36,9 +38,24 @@ function landscapeMaterial(keep?:Design) {
       #ifdef FORTRESS
         uniform sampler2D sunHeight;
         varying vec3 sun;
+        varying vec4 wall;
         float shade(vec2 delta){
           float top=texture2D(sunHeight,sun.xy+delta).r*2.;
           return smoothstep(.035,.089,top-sun.z);
+        }
+        // Staggered blocks on the masonry and finer courses on the slate.
+        // Fade joints before they get smaller than a pixel during zoom.
+        float courses(){
+          vec3 n=normalize(cross(dFdx(wall.xyz),dFdy(wall.xyz)));
+          float row=wall.y*mix(15.,23.,wall.w);
+          float u=abs(n.x)>abs(n.z)?wall.z:wall.x;
+          float col=u*8.+.5*mod(floor(row),2.);
+          float px=fwidth(row);
+          float seam=min(fract(row),fract(col)*2.);
+          float weather=fract(dot(floor(vec2(col,row)),vec2(.373,.716)));
+          float joint=1.-smoothstep(0.,max(.12,px),seam);
+          float visible=(1.-smoothstep(.27,.67,px))*(1.-smoothstep(.72,.97,abs(n.y)));
+          return 1.+visible*(.116*(weather-.5)-.166*joint);
         }
       #endif
       void main(){
@@ -46,7 +63,8 @@ function landscapeMaterial(keep?:Design) {
         #ifdef FORTRESS
           vec2 d=vec2(.44)/vec2(textureSize(sunHeight,0));
           float shadow=.25*(shade(d)+shade(-d)+shade(vec2(d.x,-d.y))+shade(vec2(-d.x,d.y)));
-          ink=mix(ink,ink*vec3(.58,.677,.796)+vec3(.025,.028,.035),shadow);
+          ink=mix(ink,ink*vec3(.505,.634,.783)+vec3(.024,.031,.048),shadow);
+          ink*=courses();
         #endif
         gl_FragColor=vec4(ink,1.);
       }`,

@@ -2,8 +2,8 @@
 .season-field #world.relief #claims [data-plot] { pointer-events:auto; cursor:pointer; touch-action:none }
 .season-field #world.relief #claims .claim { z-index:1 }
 .season-field #world.relief .capital .castle-target:not(:empty) {
-  top:-10%; left:50%; right:auto; transform:translateX(-50%);
-  box-shadow:0 1px 3px #0915199c;
+  top:50%; left:50%; right:auto; pointer-events:auto;
+  border-radius:4px 4px 50% 50%; box-shadow:0 1px 3px #0915199c;
 }
 .season-field #world .plot-pin {
   --ink:#f3e4bc; --ring:var(--owner,#d7c5a1); --radius:26px;

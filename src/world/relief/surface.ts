@@ -159,35 +159,43 @@ const fragment=`
     float shoreNoise=grain*.035+cloud*.046+wash.r*.033;
     float shelf=h+shoreNoise;
     float water=1.-smoothstep(-.009,.014,shelf);
-    float sun=clamp(.635+.527*lit,.32,1.176);
-    float dapple=clamp(1.+.49*wash.g+.17*wash.r,.74,1.17);
-    vec3 light=mix(vec3(.73,.87,1.08),vec3(1.09,1.05,.89),smoothstep(.17,.99,lit));
-    vec3 color=pigment*light*(sun*dapple+.52*grain+.48*cloud);
-    color+=vec3(.026,.048,.08)*(1.-lit);
+    // The broad light on the ridges is baked into the vertex pigment.
+    // Keep only a trace of the individual facets, especially in the atlas.
+    float rock=smoothstep(.4,.84,h+cloud*.19);
+    lit=mix(lit,.706,rock*mix(.835,.65,closeup));
+    float sun=clamp(.491+.716*lit,.31,1.19);
+    float dapple=clamp(1.+.72*wash.g+.23*wash.r,.68,1.2);
+    vec3 light=mix(vec3(.6,.78,1.04),vec3(1.097,1.045,.891),smoothstep(.18,.99,lit));
+    vec3 color=pigment*light*(sun*dapple+.49*grain+.58*cloud);
+    color+=vec3(.032,.046,.076)*(1.-lit);
+    // Break up the snowline and exposed faces using the same two brush reads.
+    float crag=rock*(1.-smoothstep(.48,.83,normal.y+wash.g*.67));
+    color=mix(color,vec3(.27,.306,.341)*(sun+grain+cloud),crag*mix(.19,.39,closeup));
+    color+=vec3(.096,.111,.13)*rock*smoothstep(1.17,1.92,h+cloud)*smoothstep(.48,.88,lit);
     // Sunlit flower heads, warmer on the plain than on exposed rock.
     float meadow=smoothstep(.09,.19,h)*(1.-smoothstep(.43,.64,h));
-    color+=vec3(.323,.262,.161)*smoothstep(.235,.46,grain)*meadow;
+    color+=vec3(.284,.225,.15)*smoothstep(.246,.45,grain)*meadow;
     if(cover.b>.01){
-      vec3 crop=mix(vec3(.21,.317,.135),vec3(.933,.66,.238),cover.a);
+      vec3 crop=mix(vec3(.276,.302,.167),vec3(.843,.63,.276),cover.a);
       color=mix(color,crop*(sun*dapple+.49*grain),cover.b*meadow*.89);
     }
     float road=cover.g*smoothstep(.043,.126,h)*(1.-smoothstep(.39,.65,h));
-    float wear=road+.25*grain+.18*cloud+.15*wash.r;
-    float rut=1.-smoothstep(.035,.155,abs(road-.87));
-    vec3 dirt=mix(vec3(.56,.39,.205),vec3(.91,.735,.465),.56+.25*rut+.52*grain+.4*wash.r);
-    color=mix(color,dirt*sun*dapple,smoothstep(.21,.71,wear));
-    // Sail-blue channel, a band of jade shallows and broken wet rock.
+    float wear=road+.32*grain+.24*cloud+.18*wash.r;
+    float rut=1.-smoothstep(.02,.145,abs(road-.837+.08*cloud));
+    vec3 dirt=mix(vec3(.44,.325,.224),vec3(.878,.761,.557),.5+.3*rut+.81*grain+.53*wash.r);
+    color=mix(color,dirt*sun*dapple,smoothstep(.27,.754,wear));
+    // Cool channel, jade shallows and broken wet rock.
     float deep=smoothstep(.28,.65,-h);
-    vec3 river=mix(vec3(.078,.314,.423),vec3(.206,.597,.581),smoothstep(-.224,.003,shelf));
+    vec3 river=mix(vec3(.075,.277,.374),vec3(.254,.57,.557),smoothstep(-.236,.003,shelf));
     river=mix(river,vec3(.102,.2353,.28235),deep);
     float surf=1.-smoothstep(.002,.021,abs(shelf+.026));
     float glint=brush.b*(.55+cloud)+.14*wash.g+.064*cloud;
-    river+=(vec3(.392,.361,.292)*surf+glint)* (1.-deep);
+    river+=(vec3(.385,.39,.335)*surf+vec3(.72,.855,.92)*glint)*(1.-deep);
     color=mix(color,river,water);
     float bank=smoothstep(.010,.035,shelf)*(1.-smoothstep(.046,.092,shelf));
-    color=mix(color,vec3(.365,.303,.184)*(sun+.73*grain),bank*.72);
+    color=mix(color,vec3(.371,.335,.275)*(.68+.34*sun+.89*grain+.47*cloud),bank*.82);
     float shadeAmount=clamp(cover.r*(1.+.21*cloud),0.,1.);
-    color=mix(color,color*vec3(.363,.52,.673)+vec3(.006,.023,.052),shadeAmount);
+    color=mix(color,color*vec3(.321,.442,.584)+vec3(.018,.041,.072),shadeAmount);
     if(edge.w<0.){
       color=mix(color,vec3(.102,.2353,.28235),smoothstep(.12,.51,-edge.z));
       gl_FragColor=vec4(color,1.);
@@ -216,8 +224,8 @@ const fragment=`
       float major=step(1.5,role);
       // Keep the underlying forms and cast shadows visible through the dye.
       float luma=dot(color,vec3(.28,.58,.14));
-      vec3 dye=mix(tint,trim,.19)*(.155+luma*1.42);
-      float opacity=mix(.54,.27,closeup)+.11*atlas+major*.19;
+      vec3 dye=mix(tint,trim,.19)*(.112+luma*1.36);
+      float opacity=mix(.54,.229,closeup)+.11*atlas+major*.156;
       color=mix(color,dye,opacity*(1.-.8*water)*(1.-.53*road));
       if(taken>.5){
         float stripe=.5+.5*cos((pos.x-pos.z)*39.);
@@ -226,7 +234,7 @@ const fragment=`
       if(edge.y>.5) {
         float thickness=mix(.61,1.62,closeup)+major*mix(.51,1.45,closeup);
         float fade=1.-smoothstep(0.,.193,edge.x);
-        color=mix(color,tint,(.36+.18*major)*fade);
+        color=mix(color,tint,(.32+.16*major)*fade);
         vec3 ink=mix(tint*.87,trim,.68+.32*major);
         color=mix(color,vec3(.038,.07,.074),(.87-.46*atlas)*(1.-smoothstep(thickness+.78-edgeAA,thickness+1.+edgeAA,px)));
         color=mix(color,ink,1.-smoothstep(thickness-edgeAA,thickness+edgeAA,px));
@@ -247,7 +255,7 @@ const fragment=`
     }
     if(role>=-.01 && edge.y<.5) {
       float line=(1.-smoothstep(.0,1.06,px))*grid*closeup;
-      color=mix(color,vec3(.985,.948,.831),line*.305*(1.-water*.64));
+      color=mix(color,vec3(.985,.948,.831),line*.245*(1.-water*.64));
     }
     gl_FragColor=vec4(color,1.);
   }`

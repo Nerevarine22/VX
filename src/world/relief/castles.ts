@@ -6,9 +6,14 @@ const TAU=Math.PI*2
 const {sin,cos,abs}=Math
 // The two keeps share a scale, but the western round tower and eastern
 // square watchtower have distinct rooflines from any approach.
-const stone='#b9ad98',edgeStone='#e0cdac',foundation='#716d69',weathered='#9c8e7b'
-const oak='#8b5336',iron='#332d2b',brass='#cf9849'
+const stone='#a9a492',edgeStone='#d5c8ad',foundation='#625e58',weathered='#867f74'
+const oak='#77482f',iron='#262526',brass='#b58745'
 const pane=new PlaneGeometry(),boulder=new IcosahedronGeometry()
+// Begin with a unit square aligned to the walls. Rotating the roof after
+// scaling its width and depth independently would skew the eaves.
+const gateRoof=new CylinderGeometry(.38*Math.SQRT1_2,Math.SQRT1_2,1,4,1,false,Math.PI/4).toNonIndexed()
+gateRoof.computeVertexNormals()
+const gateWidth=.49,gateDepth=.247
 export const mast=(square:boolean)=>({
   yaw:square?-.51:.49,peak:square?1.458:1.572,mx:square?.106:-.096,mz:-.125,
 })
@@ -18,7 +23,7 @@ export function keep(id:number) {
   let sample=0
   const rng=()=>roll(id,++sample),range=(a:number,b:number)=>a+rng()*(b-a)
   const choose=(arr:string[])=>arr[Math.floor(rng()*arr.length)]
-  const ridge=1.39,eave=.49,heraldry=1.23
+  const ridge=1.29,eave=.45,heraldry=1.56
   const trim=box
   // Ring segments share edges. Only exposed decks and the landing need lids.
   const rings=new Map<string,CylinderGeometry>()
@@ -43,12 +48,12 @@ export function keep(id:number) {
   // Foot of the curtain wall, built directly onto stone.
   ring(0,0,-.055,.061,.808,.749,foundation,13,.11)
   ring(0,0,.061,.106,.749,.719,weathered,13,.11)
-  cyl(0,.113,0,.71,.72,.022,'#a99376',13,.11)
+  cyl(0,.113,0,.71,.72,.022,'#817769',13,.11)
   for(let t=0;t<26;t++){
     const a=t*TAU/26,r=range(.704,.786)
     if(sin(a)>.85||rng()<.42)continue
     add(boulder,r*cos(a),.033,r*sin(a),
-       [range(.055,.123),range(.052,.096),range(.051,.102)],choose(['#847868','#a89b82','#b2aa90']),[.21,a,.16])
+       [range(.055,.123),range(.052,.096),range(.051,.102)],choose(['#746e65','#948976','#ada993']),[.21,a,.16])
   }
   function apron(x:number,y:number,z:number,w:number,h:number,c:Paint){
     inlay(x,y,z,w,h,c)
@@ -56,23 +61,24 @@ export function keep(id:number) {
     inlay(x,y+.013,z+.004,w*.55,.012,'#ffe4a0')
     inlay(x,y,z+.004,.012,h*.54,'#ffe4a0')
   }
-  // Slate courses get lighter toward the ridge, with a single gilt fascia.
+  // Deep roof overhangs with a narrow metal drip edge. Keep the tower
+  // tips below the pennant so the capital marker can clear the fabric.
   function roofCap(x:number,z:number,y:number,r:number,h:number,square=false){
-    const n=square?4:r>.19?16:12, a=square?Math.PI/4:0
-    const size=r*(square?1.56:1.19)
-    const tip=square?.28:.046
+    const n=square?4:r>.19?12:8, a=square?Math.PI/4:0
+    const size=r*(square?1.53:1.16)
+    const tip=square?.212:.046
     ring(x,z,y-.01,y+.014,size*.9,size*1.062,eave,n,a)
     ring(x,z,y+.014,y+.032,size*1.062,size*1.034,brass,n,a)
     for(let j=0;j<3;j++){
       const k=1-j*(1-tip)/3,l=k-(1-tip)/3
       const base=y+.032+h*j/3
       // Keep a narrow sunlit lip visible from above the dark underside.
-      ring(x,z,base,base+.006,size*k*(j?1:1.034),size*k*1.09,eave,n,a)
-      ring(x,z,base+.006,base+.022,size*k*1.09,size*k*1.035,1.51,n,a)
-      ring(x,z,base+.022,base+h/3,size*k*1.035,size*l,.95+.10*j,n,a)
+      ring(x,z,base,base+.01,size*k*(j?1:1.034),size*k*1.072,eave,n,a)
+      ring(x,z,base+.01,base+.019,size*k*1.072,size*k*1.036,1.29,n,a)
+      ring(x,z,base+.019,base+h/3,size*k*1.036,size*l,.92+.084*j,n,a)
     }
-    if(square)trim(x,y+h+.041,z,.68*r,.045,.68*r,ridge)
-    else ring(x,z,y+h+.026,y+h+.11,.03,0,brass,7)
+    if(square)trim(x,y+h+.041,z,.514*r,.035,.514*r,ridge)
+    else ring(x,z,y+h+.026,y+h+.118,.022,0,brass,7)
   }
   function turret(x:number,z:number,r:number,top:number,cap:boolean,principal=false){
     const n=principal?20:12
@@ -83,12 +89,12 @@ export function keep(id:number) {
     ring(x,z,top-.057,top,1.095*r,1.105*r,edgeStone,n)
     for(let i=0;i<(principal?10:6);i++){
       const a=TAU*i/(principal?10:6)
-      const w=principal?.057:.034,h=principal?.138:.091,y=top-(principal?.236:.183)
+      const w=principal?.052:.029,h=principal?.156:.105,y=top-(principal?.236:.193)
       const slit=(y:number,w:number,h:number,d:number,c:Paint,lit=false)=>inlay(x+d*sin(a),y,z+d*cos(a),w,h,c,a,lit)
       slit(y,w,h,r,iron)
       if(cap&&(principal||i%3===1))slit(y+.005,w*.55,h*.7,r+.002,'#ffd085',true)
       if(principal)slit(y-h/2,.079,.016,r+.002,edgeStone)
-      if(!cap)box(x+r*.933*sin(a),top+.043,z+r*.933*cos(a),r*.53,.094,.067,stone,0,a)
+      if(!cap)box(x+r*.933*sin(a),top+.034,z+r*.933*cos(a),r*.62,.077,.062,stone,0,a)
       const j=a+.19
       inlay(x+r*sin(j),top-.272-.028*(i%2),z+r*cos(j),r*.35,.028,weathered,j)
     }
@@ -96,7 +102,7 @@ export function keep(id:number) {
       const a=i*2.53
       inlay(x+r*sin(a),.794-(i%6)*.043,z+r*cos(a),.045+.011*(i%3),.026,i%2?'#a69983':'#d3c6aa',a)
     }
-    if(cap)roofCap(x,z,top,r,principal?.43:.299)
+    if(cap)roofCap(x,z,top,r,principal?.43:.392)
     else cyl(x,top-.005,z,r*1.104,r*1.104,.01,'#867760',n)
   }
   for(const s of [-1,1]){
@@ -106,22 +112,29 @@ export function keep(id:number) {
     trim(s*.492,.511,0,.139,.053,.75,edgeStone)
     trim(s*.492,.17,0,.156,.126,.73,foundation)
     trim(0,.172,.355*s,1.042,.12,.138,foundation)
+    // Buttresses flank a row of arrow slits on the long curtain walls.
+    for(const k of [-1,1]){
+      trim(s*.553,.293,k*.142,.063,.368,.068,weathered)
+      trim(s*.566,.174,k*.142,.079,.135,.087,foundation)
+      trim(s*.558,.477,k*.142,.071,.037,.084,edgeStone)
+    }
+    for(let k=-1;k<=1;k++)
+      inlay(s*.55,.352,k*.079,.021,.107,iron,s*Math.PI/2)
     for(let k=-3;k<=3;k++){
       if(s<0||abs(k)>1)trim(k*.132,.574,s*.384,.079,.105,.09,stone)
       if(abs(k)<3)trim(.507*s,.577,k*.122,.086,.106,.071,stone)
       if(k%2===0)inlay(k*.096,.328,s*.415,.071,.024,weathered,s<0?Math.PI:0)
-      inlay(s*.55,.315+(k%3)*.039,k*.066,.049,.027,k%2===0?weathered:edgeStone,s*Math.PI/2)
     }
   }
   // A hipped gatehouse picks up the keep's colours above the recessed arch.
   trim(0,.37,.401,.396,.543,.181,stone)
   trim(0,.624,.412,.445,.053,.218,weathered)
   trim(0,.661,.412,.469,.041,.23,edgeStone)
-  trim(0,.691,.412,.49,.023,.247,eave)
-  add(new CylinderGeometry(.38,1,1,4),0,.758,.412,[.35,.123,.178],1.09,[0,Math.PI/4,0])
+  trim(0,.691,.412,gateWidth,.023,gateDepth,eave)
+  add(gateRoof,0,.758,.412,[gateWidth,.123,gateDepth],1.09)
   trim(0,.823,.412,.21,.021,.107,ridge)
   trim(0,.839,.412,.247,.019,.038,brass)
-  trim(0,.71,.538,.486,.021,.016,1.54)
+  trim(0,.708,.538,.486,.015,.016,ridge)
   gate(0,.121,.486,.317,.405,edgeStone,.026)
   gate(0,.118,.505,.249,.353,iron,.016)
   gate(0,.121,.52,.207,.318,oak,.009)
@@ -133,12 +146,15 @@ export function keep(id:number) {
   trim(0,.498,.511,.05,.075,.035,weathered)
   add(pane,0,.551,.535,[.062,.062,1],brass,[0,0,Math.PI/4])
   for(const s of [-1,1]){
+    trim(.211*s,.369,.475,.059,.518,.087,weathered)
+    trim(.211*s,.259,.493,.076,.273,.096,stone)
+    trim(.211*s,.392,.493,.083,.025,.106,edgeStone)
     trim(s*.158,.269,.516,.045,.297,.047,edgeStone)
     trim(s*.164,.348,.561,.028,.075,.074,iron)
     trim(s*.164,.396,.579,.031,.052,.032,'#ffce70')
     inlay(s*.164,.396,.597,.027,.048,'#ffce70',0,true)
     trim(s*.164,.429,.579,.042,.011,.041,brass)
-    apron(s*.278,.39,.438,.108,.247,heraldry)
+    apron(s*.288,.373,.438,.114,.286,heraldry)
   }
   // The walking surface meets a short flight of steps outside the foundation.
   trim(0,.129,.627,.304,.039,.21,stone)
@@ -171,17 +187,17 @@ export function keep(id:number) {
       inlay(mx+s*.253,y,mz+k,.05,.022,i%3?'#b4ab96':'#d3c6aa',s*Math.PI/2)
     }
     roofCap(mx,mz,1.11,.27,.309,true)
-    turret(-.22,-.018,.163,.934,true)
+    turret(-.232,-.029,.145,.962,true)
   }else{
     turret(mx,mz,.252,1.113,true,true)
     trim(.196,.53,.017,.272,.761,.347,stone)
-    roofCap(.196,.017,.912,.165,.225,true)
+    roofCap(.196,.017,.912,.165,.309,true)
     trim(.196,.796,.194,.039,.088,.024,iron)
   }
-  turret(-.477,-.321,.162,id?.72:.88,!id)
-  turret(.477,-.319,.159,id?.872:.76,true)
-  turret(-.484,.321,.146,id?.655:.58,!!id)
-  turret(.484,.321,.146,id?.568:.65,!id)
+  turret(-.477,-.321,.153,id?.748:.909,!id)
+  turret(.477,-.319,.153,id?.895:.802,true)
+  turret(-.484,.321,.14,id?.684:.61,!!id)
+  turret(.484,.321,.14,id?.61:.684,!id)
   cyl(mx,peak+.142,mz,.009,.013,.357,iron,9)
   add(boulder,mx,peak+.338,mz,[.024,.034,.024],brass)
   return design
@@ -212,7 +228,7 @@ export function outpost(square:boolean){
   const eaves=1.119
   cyl(mx,(eaves+peak)/2,mz,square?.121:0,square?.462:.34,peak-eaves,1.08,square?4:9,Math.PI/4)
   box(0,.38,.4,.407,.57,.178,edgeStone)
-  add(new CylinderGeometry(.38,1,1,4),0,.737,.412,[.35,.156,.178],1.09,[0,Math.PI/4,0])
+  add(gateRoof,0,.737,.412,[gateWidth,.156,gateDepth],1.09)
   add(pane,0,.3,.495,[.23,.36,1],iron)
   box(mx,peak+.142,mz,.038,.37,.033,iron)
   box(mx+.177,peak+.276,mz,.354,.163,.048,1.34)

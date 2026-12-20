@@ -7,6 +7,7 @@ import { props } from '../src/world/relief/props.ts'
 import { holdings,castleSize,sizeCap } from '../src/world/castleSize.ts'
 import { adaptiveDetail, detailLimits, profiles } from '../src/world/relief/detail.ts'
 import { designs } from '../src/world/relief/models.ts'
+import { mast } from '../src/world/relief/castles.ts'
 import { buildTerrain } from '../src/world/relief/terrain.ts'
 import { cover, coverSize } from '../src/world/relief/cover.ts'
 import { keepLight } from '../src/world/relief/keepLight.ts'
@@ -108,6 +109,24 @@ test('the overview uses lighter silhouettes and every instance has a valid mesh'
       assert.equal(mesh.indices.length%3,0)
       assert.ok(mesh.indices.length && mesh.indices.every(i=>i>=0 && i<mesh.positions.length/3))
     }
+  }
+})
+
+test('gate roofs cover all four corners of the cornice at both detail levels',()=>{
+  const design=designs()
+  for(const kind of ['square','round'])for(const far of [false,true]){
+    const {positions}=design(kind,far)
+    const {yaw}=mast(kind==='square'),c=Math.cos(yaw),s=Math.sin(yaw)
+    const corners=new Set()
+    for(let i=0;i<positions.length;i+=3){
+      if(Math.abs(positions[i+1]-(far?.659:.6965))>1e-6)continue
+      // Undo the keep's orientation, then measure from the arch centre.
+      const x=c*positions[i]-s*positions[i+2]
+      const z=s*positions[i]+c*positions[i+2]-.412
+      if(Math.abs(Math.abs(x)-.245)<1e-6&&Math.abs(Math.abs(z)-.1235)<1e-6)
+        corners.add(Math.sign(x)+','+Math.sign(z))
+    }
+    assert.equal(corners.size,4,kind+(far?' overview':' close'))
   }
 })
 

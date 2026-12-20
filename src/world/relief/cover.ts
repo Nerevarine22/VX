@@ -62,9 +62,9 @@ export function cover(id:number,sites:Site[],roads:Road[]) {
         stamp(x,z,.58*s,194,0,1.5)
         cast(.16,.283)
         cast(.36,wide?.34:.278)
-        cast(.58,wide?.32:.208)
-        cast(.776,wide?.22:.131)
-        if(!wide)cast(.92,.069)
+        cast(.58,wide?.32:.23)
+        cast(.776,wide?.22:.165)
+        if(!wide){cast(.933,.112);cast(1.082,.066)}
         break
       }
       case 'grove':stamp(x,z,.424*s,219,0,1.6);cast(.31,.241);cast(.46,.119);break

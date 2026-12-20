@@ -11,12 +11,12 @@ const start=seedLocations[0].z
 const spans=[start-3.87,start+.045,start+3.46,7.67].map(z=>({x:ford(z),z})).concat(
   [12.3,16.82,24.3,40.3,49.76,59.5].map(z=>({x:eastFork(z),z})))
 const bridgeOk=(x:number,z:number)=>height(x,z)<0&&height(x-.57,z)>0&&height(x+.57,z)>0
-const dyes=[0x2d6061,0xa74d31,0x48638b,0x695589,0x617444,0x974757]
-const pines=[0x286044,0x39744f,0x32645f,0x456641]
-const oaks=[0x7e963e,0x87983f,0x59813d,0x9d9a48]
-const copper=[0xbb692e,0xc38236,0xaf5526,0xc27a35]
-const oakBrush=[0x6f843d,0x568248,0x738040]
-const pineBrush=[0x35695a,0x356b40,0x477f4e]
+const dyes=[0x285e61,0x90432d,0x405877,0x634f74,0x586540,0x853f3c]
+const pines=[0x295347,0x39634c,0x315855,0x496347]
+const oaks=[0x6e813c,0x778645,0x557246,0x918948]
+const copper=[0xa86031,0xb27e38,0x934c27,0xbf8239]
+const oakBrush=[0x60733e,0x4f6d41,0x67723a]
+const pineBrush=[0x345e50,0x3a603e,0x426644]
 function livery(id:number){
   if(dyes[id])return dyes[id]
   const color=parseInt(profileFor(id).fill.slice(1),16)
@@ -148,11 +148,11 @@ export function scenery(){
       const size=.48+s*.62
       if(!clear(x,z,.323*size))continue
       const autumnal=autumn(x,z)+noise(x*.88,z*.88)*.43
-      const oak=x<71&&y<.43 && roll(k,121)<.38+.45*autumnal
+      const oak=x<71&&y<.43 && roll(k,121)<.29+.51*autumnal
       const hue=oak?(autumnal+roll(k,125)*.72>.734?copper:oaks):pines
       place(oak?'oak':'pine',x,z,size,hue[k%4],y-.034)
     }else if(y<.9 && (v<.103 || y>.46 || y<.123)&&clear(x,z,.131)){
-      const tint=y<.15?0xb3d0dc:y>.46?0xe5efff:0xfff4e0
+      const tint=y<.15?0xb3d0dc:y>.46?(k%3?0x818695:0x9c9b97):0xdbcfb6
       place('stone',x,z,(y>.46?.45:.255)+s*(y>.46?.547:.344),tint,y-.043)
     }
   }
@@ -221,7 +221,7 @@ export function scenery(){
       const side=n%2===0?1:-1,k=Math.ceil(n/2)
       const step=kind==='fish'?.124:.39
       sites.push({kind,x:x-k*step,y:y+n*.008,z:z+side*k*step*.87,
-        size:(1-.11*k)*(.95+roll(seed+n,921)*.13),tint:phase|(n*45<<8)})
+        size:(kind==='gull'?.68:1)*(1-.11*k)*(.95+roll(seed+n,921)*.13),tint:phase|(n*45<<8)})
     }
   }
   group('gull',17.67,2.56,start+.37,5)

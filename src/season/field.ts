@@ -114,7 +114,7 @@ export function mountField(root:HTMLElement,onPick:(id:string)=>void) {
     const x=onPhone.matches?center+(locations[id].x-center)/3:center
     const z=group.reduce((sum,p)=>sum+p.z,0)/3
     const scale=clamp(Math.min(size.w/(onPhone.matches?7:9),size.h/6.7),36,155)
-    return {x,z,scale,yaw:0,tilt:onPhone.matches?.37:.48}
+    return {x,z,scale,yaw:0,tilt:onPhone.matches?.465:.625}
   }
   function set(next:View,ms=0) {
     inspect()
