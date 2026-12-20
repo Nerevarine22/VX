@@ -46,11 +46,11 @@
   display:grid; grid-template-columns:repeat(6,1fr); padding:16px 0; flex:none; background:#182326;
   border-bottom:1px solid var(--edge);
 }
-.ct-wallet>div {
+.ct-wallet>button {
   display:grid; grid-template-columns:auto auto; justify-content:center; align-items:center;
   gap:1px 9px; color:var(--dull); font-size:12px;
 }
-.ct-wallet>div+div { border-left:1px solid var(--edge) }
+.ct-wallet>button+button { border-left:1px solid var(--edge) }
 .ct-wallet strong { font-size:20px; color:var(--ink); letter-spacing:-.025em }
 .ct-wallet small { font-size:12px; color:var(--aqua); text-align:right }
 .ct-tabs { display:grid; grid-template-columns:repeat(6,1fr); flex:none; background:#10191b; border-bottom:1px solid var(--edge) }
@@ -112,7 +112,6 @@
 .ct-body summary { padding:12px 0; color:var(--aqua); font-weight:580; cursor:pointer }
 .ct-columns { grid-template-columns:repeat(2,minmax(0,1fr)); gap:34px }
 .ct-group { margin-top:16px }
-.ct-group .ct-heading h3 { font-size:16px; color:#f7daaa }
 .ct-group .ct-list { margin-top:7px }
 .ct-pips { display:flex; gap:4px; margin:11px 0 }
 .ct-pips i { flex:1; height:5px; border-radius:1px; background:#344546 }
@@ -127,12 +126,6 @@
 .ct-bag { display:flex; flex-wrap:wrap; gap:6px; margin:13px 0 }
 .ct-bag button,.ct-bag>span { font-size:13px; color:var(--aqua); padding:5px 10px; min-height:40px; border-radius:6px; border:1px solid #4f6c66 }
 .ct-bag .ct-empty { color:var(--dull); border:1px dashed #566464 }
-.ct-trade button { width:106px; gap:6px }
-.ct-trade button:enabled { color:var(--aqua) }
-.ct-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:16px }
-.ct-body .ct-metric { justify-content:start; text-align:left; padding:12px; min-height:68px; gap:11px }
-.ct-body .ct-metric[aria-pressed=true] { color:var(--aqua); border-color:#6cc4b1; background:#1b3532 }
-.ct-metric:disabled .ct-grow small { color:#9aabaa }
 .ct-error:not(:empty) { padding:12px var(--gutter); color:#ffb59c; background:#412622; font-size:13px }
 @media(min-width:761px) and (max-height:900px) {
   .ct-head { min-height:66px }
@@ -150,7 +143,6 @@
   .ct-body .ct-buy { min-width:88px; padding-inline:7px }
   .ct-buy>span { gap:6px }
   .ct-step button { width:36px }
-  .ct-trade button { width:auto }
 }
 @media(max-width:760px), (max-height:550px) {
   .ct-shell { padding:0; --gutter:16px }
@@ -159,7 +151,7 @@
   .ct-head button { width:39px; min-height:39px }
   .ct-head span { font-size:12px; padding:6px 8px; gap:5px }
   .ct-wallet { padding:10px 0 }
-  .ct-wallet>div { grid-template-columns:auto; justify-items:center; font-size:11px; gap:0 }
+  .ct-wallet>button { grid-template-columns:auto; justify-items:center; font-size:11px; gap:0 }
   .ct-wallet .ct-unit svg { width:16px; height:16px }
   .ct-wallet strong { font-size:16px }
   .ct-wallet small { font-size:10px }
@@ -179,7 +171,7 @@
   .ct-step button { width:40px; min-height:42px }
   .ct-row { min-height:63px }
   .ct-land-art { padding:6px }
-  .ct-trade button,.ct-potion .ct-pack { padding-inline:9px }
+  .ct-potion .ct-pack { padding-inline:9px }
   .ct-banner.ct-arena { min-height:88px; margin-bottom:16px }
 }
 @media(max-width:480px) {
@@ -196,7 +188,7 @@
 }
 @media(max-width:380px) {
   .ct-shell { --gutter:12px }
-  .ct-tabs button,.ct-wallet>div { font-size:10px }
+  .ct-tabs button,.ct-wallet>button { font-size:10px }
   .ct-head { gap:7px }
   .ct-head h2 { font-size:20px }
   .ct-heading h3 { font-size:16px }
@@ -204,8 +196,7 @@
   .ct-step button { width:35px }
   .ct-skill .ct-buy { min-width:93px; padding-inline:5px }
   .ct-buy>span { gap:4px }
-  .ct-trade button { padding:5px 6px; gap:4px; font-size:12px }
-  .ct-trade>.ct-unit,.ct-land-art { display:none }
+  .ct-land-art { display:none }
   .ct-metrics { grid-template-columns:1fr }
   .ct-body .ct-metric { min-height:58px }
   .ct-body .ct-metric>svg:first-child { display:block }
@@ -214,8 +205,8 @@
   .ct-head { min-height:48px; padding-block:4px }
   .ct-head h2 { font-size:20px }
   .ct-wallet { padding:5px 0 }
-  .ct-wallet>div { grid-template-columns:auto auto; column-gap:5px }
-  .ct-wallet>div>span:nth-child(2),.ct-wallet small { display:none }
+  .ct-wallet>button { grid-template-columns:auto auto; column-gap:5px }
+  .ct-wallet>button>span:nth-child(2),.ct-wallet small { display:none }
   .ct-tabs button { flex-direction:row; min-height:39px }
   .ct-body { padding-block:11px max(18px,env(safe-area-inset-bottom)) }
 }
@@ -224,4 +215,132 @@
   .ct-bag-side { grid-column:2 }
   .ct-metrics { grid-template-columns:1fr }
   .ct-skill .ct-glyph,.ct-potion .ct-glyph { display:none }
+}
+
+/* Resource strip and the selected resource's income ledger */
+.ct-wallet {padding:0;grid-template-columns:repeat(6,minmax(0,1fr))}
+.ct-wallet>button {border:none;border-radius:0;background:transparent;padding:12px 3px;min-width:0}
+.ct-wallet>button[aria-pressed=true]{background:#302d22;box-shadow:inset 0 -2px 0 var(--gold);color:var(--gold)}
+.ct-income {grid-column:2;grid-row:1}
+.ct-income .ct-banner {font-size:19px;flex-wrap:wrap;min-height:84px}
+.ct-income .ct-banner strong {margin-left:auto;font:650 14px Inter,sans-serif;color:var(--aqua)}
+.ct-income ul {list-style:none;padding:0;color:var(--dull);font-size:13px}
+.ct-income li {margin:6px 0}
+.ct-shortcuts,.ct-time,.ct-skill-main,.ct-equipped,.ct-stat,.ct-save,.ct-replace,.ct-exchange,.ct-choice {display:flex;align-items:center;gap:8px}
+.ct-time {color:var(--gold);font-size:13px;margin:12px 0}
+.ct-time strong{margin-left:auto}
+.ct-shortcuts {flex-wrap:wrap;margin-top:14px}
+.ct-shortcuts button{flex:auto;padding-inline:8px}
+.ct-land strong small{display:block;font-size:11px;color:var(--dull);font-weight:450;text-align:right}
+.ct-yield details {margin-bottom:17px}
+.ct-yield .ct-list {margin-top:18px}
+.ct-yield .ct-side {padding-bottom:8px}
+.ct-yield .ct-heading {flex-wrap:wrap}
+
+/* Hero loadout */
+.ct-group h4 {font:640 17px var(--title,Cinzel,serif);color:var(--gold);margin:0}
+.ct-skill {display:block;padding:13px 0}
+.ct-skill-main{gap:12px}
+.ct-skill .ct-glyph {display:grid;place-items:center;width:36px;height:40px;border:1px solid #625c45;border-radius:6px;background:#292b24;color:var(--gold)}
+.ct-skill .ct-grow b span{font:700 14px var(--title,Cinzel,serif);color:var(--gold);margin-left:2px}
+.ct-skill .ct-stat{display:flex;flex-wrap:wrap;margin-top:4px;gap:4px;color:var(--ink);font-weight:550;font-size:13px}
+.ct-stat em{color:var(--aqua);font-style:normal}
+.ct-stat svg{color:var(--dull)}
+.ct-equipped{justify-content:space-between;color:var(--aqua);font-size:12px;margin:4px 0}
+.ct-body .ct-need {font-size:12px;color:#ffbda2;min-height:32px;background:none;padding:2px 0;border:0;justify-content:start;text-align:left}
+.ct-skill .ct-buy {min-width:114px}
+.ct-skill>small {margin-top:6px}
+.ct-skill .ct-step button {min-height:38px}
+.ct-columns .ct-list {border-bottom:0}
+.ct-body button:active:enabled {background:#274546}
+
+/* Market order */
+.ct-market {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px}
+.ct-products{display:grid;gap:6px;margin-top:17px}
+.ct-body .ct-product {justify-content:start;gap:14px;text-align:left;padding:12px 14px;min-width:0}
+.ct-product small {display:block;color:var(--dull);font-weight:480;margin-top:4px;font-size:12px}
+.ct-product b {margin-left:auto;font-size:12px;font-weight:560}
+.ct-product>svg {color:var(--dull)}
+.ct-choice {gap:4px}
+.ct-choice button {flex:1;font-size:14px}
+.ct-body :is(.ct-product,.ct-choice button,.ct-slot)[aria-pressed=true] {background:#193936;border-color:#79cbb8;color:var(--aqua)}
+.ct-exchange {justify-content:space-around;color:var(--gold);margin:21px 0 12px}
+.ct-exchange>div {display:grid;justify-items:center;gap:7px;color:var(--ink);min-width:33%}
+.ct-exchange small,.ct-slot small{color:var(--dull);font-size:12px}
+.ct-exchange b {font-size:17px}
+.ct-market .ct-side,.ct-defense-grid .ct-side {position:sticky;top:0}
+.ct-market .ct-main {margin:16px 0 4px}
+
+/* Garrison planning */
+.ct-slots,.ct-metrics,.ct-compare {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ct-slots {margin-top:14px}
+.ct-body .ct-slot {flex-direction:column;min-width:0;gap:5px;padding:9px 3px}
+.ct-slot span{font-size:12px;font-weight:520}
+.ct-slot svg,.ct-metric>svg:first-child {color:var(--gold)}
+.ct-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+.ct-replace {font-size:13px;margin:17px 0 11px;color:var(--aqua);font-weight:620}
+.ct-body .ct-metric {justify-content:start;text-align:left;padding:10px;min-height:67px}
+.ct-metric>svg:last-child {color:var(--aqua)}
+.ct-save {margin:16px 0 0}
+.ct-save .ct-main {margin:0}
+.ct-save button:disabled{opacity:1;color:#acd6c6}
+.ct-compare {grid-template-columns:1.7fr 1fr 1fr;border-bottom:1px solid var(--edge);align-items:center;padding:7px 0;font-size:13px;color:var(--dull)}
+.ct-compare>*+* {text-align:right}
+.ct-compare b {color:var(--ink)}
+.ct-compare.ct-different b {color:var(--aqua)}
+.ct-captions {margin-top:9px;font-weight:620}
+.ct-captions b {color:var(--aqua)}
+.ct-body .ct-notice {background:#282a24;color:#f5dca8;padding:9px 11px;border-left:2px solid #dbc185;border-radius:2px;font-size:12px;line-height:1.5}
+.ct-body .ct-changes {background:#17332f;color:#a0e8d6;border-color:var(--aqua)}
+.ct-status:not(:empty) {position:absolute;z-index:6;max-width:94%;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));background:#112522;border:1px solid #509787;color:var(--aqua);padding:10px 16px;border-radius:7px;font-size:13px;box-shadow:0 4px 22px #090e0f75;text-align:center;width:max-content;pointer-events:none}
+@media (max-width:950px) {
+ .ct-skill .ct-glyph{display:none}
+ .ct-body .ct-metric{padding:9px}
+ .ct-market {gap:16px}
+ .ct-wallet>button{padding:8px 2px}
+}
+@media (max-width:760px),(max-height:550px) {
+ .ct-income {grid-column:1;grid-row:auto}
+ .ct-market,.ct-defense-grid,.ct-yield {grid-template-columns:minmax(0,1fr);gap:15px}
+ .ct-market .ct-side,.ct-defense-grid .ct-side {position:static}
+ .ct-products {grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:11px}
+ .ct-products .ct-product{flex-direction:column;gap:4px;padding:9px 2px;text-align:center;font-size:12px}
+ .ct-product b,.ct-product>svg{display:none}
+ .ct-product small{font-size:11px;line-height:1.3}
+ .ct-exchange {margin:13px 0}
+ .ct-skill .ct-glyph{display:grid}
+ .ct-skill-main {gap:9px}
+ .ct-wallet>button{padding:6px 2px;gap:2px}
+ .ct-body .ct-slot {padding:8px 3px;gap:4px}
+ .ct-slot b {font-size:12px}
+ .ct-slots,.ct-metrics {gap:6px}
+ .ct-body .ct-metric {min-height:60px}
+ .ct-compare {padding:8px 0}
+ .ct-heading {gap:6px}
+}
+@media (max-width:480px) {
+ .ct-body .ct-metric>svg:first-child {display:none}
+ .ct-body .ct-metric {padding:9px;gap:4px}
+ .ct-stat svg{width:11px}
+ .ct-heading h3 {font-size:16px}
+ .ct-skill .ct-buy {min-width:106px;padding:6px}
+ .ct-income .ct-banner {min-height:65px}
+ .ct-save {margin-top:11px}
+}
+@media (max-width:380px) {
+ .ct-skill .ct-glyph{display:none}
+ .ct-slot span {font-size:11px}
+ .ct-slot small {font-size:11px}
+ .ct-body .ct-slot b {font-size:11px}
+ .ct-products .ct-product {font-size:11px}
+ .ct-product small{font-size:10px}
+ .ct-heading>span {font-size:11px}
+ .ct-slot span {overflow-wrap:anywhere}
+ .ct-step button{width:39px}
+ .ct-head h2{font-size:18px}
+ .ct-skill .ct-buy{min-width:92px}
+}
+@media(max-height:550px) {
+ .ct-wallet>button{padding:4px 2px;min-height:34px;gap:4px}
+ .ct-body .ct-metric>svg:first-child{display:none}
 }

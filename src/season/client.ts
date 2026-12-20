@@ -5,6 +5,7 @@ import {mockDefense} from './metrics.ts'
 import {castles,types,reserve,canBuy,stakes,type Parcel} from './land.ts'
 import {mountField} from './field.ts'
 import {mountCastle} from './castle.ts'
+import {secondsToUnit,unitTime} from './guidance.ts'
 import {day,label,home,rivalPanel,property,journal,result,practiceResult,wallet} from './view.ts'
 import {send,identity,signedIn,watch,local,now} from './network.ts'
 import type {Session,Command,Offer,Purchase,Expedition,Report,Update} from './protocol.ts'
@@ -13,11 +14,11 @@ import './season.css'
 
 document.body.innerHTML=`<div id="ks-shell" hidden>
   <div id="ks-bar">
-    <button data-do="locate" class="ks-brand"><img src="/crest.svg" alt="">Timeline Tactics</button>
-    <button id="ks-stores" data-do="castle" aria-label="Open treasury"></button>
+    <button data-do="locate" class="ks-brand" aria-label="Center my castle"><img src="/crest.svg" alt="">Timeline Tactics</button>
+    <div id="ks-stores" role="group" aria-label="Resources and income"></div>
     <div class="ks-nav"><button id="ks-day" data-do="settings"></button>
     <button data-do="rank" class="ks-icon" aria-label="Standings">${icon('Trophy')}</button>
-    <button data-do="settings" class="ks-icon" aria-label="Demo controls">${icon('Menu')}</button></div>
+    <button data-do="settings" class="ks-icon" title="How to play and settings" aria-label="How to play and settings">${icon('CircleHelp')}</button></div>
   </div>
   <div id="ks-lower"><div id="ks-map"></div><div id="ks-side">
     <button data-do="toggle" aria-label="Toggle map panel" id="ks-grip"></button>
@@ -30,6 +31,7 @@ const el=(id:string)=>document.getElementById('ks-'+id)!
 const shell=el('shell'), detail=el('detail'), side=el('side'), castle=el('castle'), fight=el('fight'), screen=el('screen')
 let field:ReturnType<typeof mountField>
 let s:Session
+let source=0, walletKey=''
 let mode:'home'|'rival'|'plot'|'rank'|'log'|'settings'='home'
 let plots=false,defender:number|null=null,cell:string|null=null,k=1
 const blank=():Parcel=>({own:[],target:[]})
@@ -58,20 +60,26 @@ function projected(){
   accrue(p,Math.max(p.lastSec,Math.min(Math.floor(now()/1000),s.ends??Infinity)))
   return p
 }
-function bar(){
-  if(!s)return
-  el('stores').innerHTML=wallet({...s,player:projected()})
+function bar(p=projected()){
+  const key=p.wallet.join()
+  if(walletKey!==key){
+    el('stores').innerHTML=wallet({...s,player:p})
+    walletKey=key
+  }
   el('day').innerHTML=`<i class="${online?'live':''}"></i>${day(s)}<small>${online?'Raid test':'Reconnecting'}</small>`
 }
 function panel(reset=false){
   if(!s||shell.hidden)return
-  bar()
+  const current={...s,player:projected()}
+  bar(current.player)
   const brief=el('brief')
   const summary=mode==='rival'&&defender!==null?label(defender):mode==='plot'?cell:label(s.seat)
   brief.innerHTML=`<button data-do="toggle">${avatar(defender??s.seat)}<b>${summary}</b>${icon('ChevronDown',14)}</button>
     ${mode==='home'?`<button data-do="castle">${icon('Castle',17)}Castle</button><button data-do="raidlist">${icon('Swords',17)}Raid</button>`:'<button data-do="toggle">Details</button><button data-do="back">Close</button>'}`
-  detail.innerHTML=mode==='home'?home(s,plots):mode==='rival'?rivalPanel(s,defender!,k,group,pins,offer,reason):
-    mode==='plot'?property(s,cell!,price,reason):journal(s,mode)
+  const expanded=!reset&&detail.querySelector('.ks-enemy[open]')
+  detail.innerHTML=mode==='home'?home(current,plots):mode==='rival'?rivalPanel(current,defender!,k,group,pins,offer,reason):
+    mode==='plot'?property(current,cell!,price,reason):journal(current,mode)
+  if(expanded)detail.querySelector('.ks-enemy')?.setAttribute('open','')
   if(reset)detail.scrollTop=0
 }
 function clear(){
@@ -85,10 +93,29 @@ function main(compact=true){
   panel(true)
   draw()
 }
+function pickList(land:boolean){
+  plots=land
+  main(false)
+  if(matchMedia('(max-width:790px)').matches){
+    const choices=detail.querySelector<HTMLElement>('.ks-tabs')
+    if(choices)detail.scrollTop=choices.offsetTop-23
+  }
+}
+function closeCastle(){
+  castle.hidden=true
+  shell.hidden=false
+  if(mode==='rival'&&defender!==null)void quote(true)
+  else if(mode==='plot'&&cell)void inspect(cell,!!price?.rescue)
+  else main()
+}
 function showCastle(){
   if(castle.hidden)return
-  mountCastle(castle,{...s,player:projected(),types,tab,
-    close:()=>{castle.hidden=true;shell.hidden=false;main()},
+  const player=projected()
+  bar(player)
+  mountCastle(castle,{...s,player,types,tab,source,
+    returnLabel:mode==='rival'?'Back to raid':mode==='plot'?'Back to land':undefined,
+    close:closeCastle,
+    expand:()=>{castle.hidden=true;shell.hidden=false;pickList(true)},
     send:async cmd=>{
       if(busy)throw Error('Please wait for the previous action.')
       await work(async()=>{
@@ -98,8 +125,9 @@ function showCastle(){
       })
     }})
 }
-function openCastle(next=''){
+function openCastle(next='',unit=0){
   tab=next
+  source=unit
   shell.hidden=true
   castle.hidden=false
   showCastle()
@@ -400,16 +428,9 @@ async function action(btn:HTMLElement){
     return
   }
   side.classList.remove('compact')
-  if(a==='castle'||['hero','defense','alchemy','pve'].includes(a))return openCastle(a==='castle'?'':a)
-  if(a==='raidlist'||a==='landlist'){
-    plots=a==='landlist'
-    main(false)
-    if(matchMedia('(max-width:790px)').matches){
-      const choices=detail.querySelector<HTMLElement>('.ks-tabs')
-      if(choices)detail.scrollTop=choices.offsetTop-25
-    }
-    return
-  }
+  if(a==='income')return openCastle('lands',n)
+  if(a==='castle'||['hero','defense','alchemy','market','pve'].includes(a))return openCastle(a==='castle'?'':a)
+  if(a==='raidlist'||a==='landlist')return pickList(a==='landlist')
   if(a==='rival'){preview(n);field.focus(castles[s.seat].home);return}
   if(a==='stake'){k=n;pins=blank();return quote()}
   if(a==='pin')return pin(id)
@@ -452,13 +473,30 @@ document.body.addEventListener('click',e=>{
 })
 window.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!busy&&s&&!running&&!showing){
-    if(!castle.hidden){castle.hidden=true;shell.hidden=false}
+    if(!castle.hidden){
+      castle.querySelector<HTMLButtonElement>('[data-close]')?.click()
+      return
+    }
     main()
   }
 })
+// Update the clock without touching inputs or the scroll position every second.
+window.setInterval(()=>{
+  if(!s||castle.hidden||document.hidden||busy||running)return
+  const p=projected()
+  if(p.wallet.join()!==walletKey){showCastle();return}
+  const timer=castle.querySelector<HTMLElement>('[data-credit]')
+  if(!timer)return
+  const seconds=secondsToUnit(p,Number(timer.dataset.credit))
+  if(seconds!==null)timer.textContent=unitTime(seconds)
+},1000)
 window.setInterval(()=>{
   if(!s||running||showing||busy)return
-  bar()
+  if(castle.hidden){
+    const player=projected()
+    if((mode==='rival'||mode==='plot')&&player.wallet.join()!==walletKey)panel()
+    else bar(player)
+  }
   if(epoch(Math.floor(now()/1000))!==s.epoch&&(s.ends===null||now()<s.ends*1000))scheduleSync()
 },5000)
 window.setInterval(()=>{if(s&&!document.hidden&&!running&&!showing&&!busy)scheduleSync()},60000)

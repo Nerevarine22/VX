@@ -143,3 +143,98 @@
  #ks-side.compact #ks-brief{padding:4px}
 }
 @media(max-height:550px){#ks-bar{min-height:44px}}
+
+/* Raid playtest map */
+#ks-bar #ks-stores {border:none;background:none;padding:0;gap:1px}
+#ks-stores .ks-r {display:grid;grid-template-columns:auto 1fr;gap:1px 7px;min-height:44px;padding:4px clamp(8px,1vw,17px);text-align:left}
+#ks-stores .ks-r:first-child {border-left:none}
+#ks-stores button:hover, .ks-collect:hover, .ks-training:hover {background:#203331}
+#ks-stores .ks-r span {text-transform:capitalize;font-size:11px;font-weight:530;color:#b6c2be}
+#ks-stores .ks-r svg {grid-row:span 2;width:18px;height:18px}
+#ks-stores .ks-r b {font-size:15px;font-weight:670}
+.ks-more {display:none}
+.ks-estate {display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;padding:15px 16px;border:1px solid #576259;border-radius:7px;text-align:left;color:#f9f0de;
+ background:linear-gradient(90deg,#0c1c1f 5%,#0b1a1de0 44%,#0c151836 80%,#0a1419a6),url('../raid/art/march.webp') 50% 3% / cover}
+.ks-estate:hover {border-color:var(--sea)}
+.ks-estate span {display:flex;align-items:center;gap:9px;font:650 19px var(--title)}
+.ks-estate span svg {color:#8de2ce}
+.ks-estate>svg {grid-column:2;grid-row:1 / span 2}
+#ks-detail .ks-estate small {color:#d4ded6;text-shadow:0 1px 3px #111}
+.ks-tools button {padding-block:11px}
+.ks-tools svg {width:16px;height:16px;color:#93dfce}
+.ks-tools+.ks-tabs {margin-top:0}
+.ks-neighbor>span{padding:6px 8px;background:#1e3735;border-radius:4px;font-weight:630}
+.ks-training {display:flex;align-items:center;gap:12px;text-align:left;padding:11px 13px;background:#1c282a;border-radius:6px;border:1px solid #384748}
+.ks-training>svg {color:#e3c687}
+.ks-training>svg:last-child{margin-left:auto;color:#b6c7c4}
+.ks-collect small {display:flex;align-items:center;gap:5px}
+.ks-collect {border:1px solid #384748}
+#ks-detail .ks-stakes button {font-size:14px}
+.ks-enemy {background:#282923;border-block:1px solid #5d5844;padding:0 10px;color:#efd39d;font-size:13px}
+.ks-enemy summary {display:flex;align-items:center;gap:7px;padding:11px 0;font-weight:620;cursor:pointer;list-style:none}
+.ks-enemy summary::-webkit-details-marker {display:none}
+.ks-enemy summary svg:last-child {margin-left:auto}
+.ks-enemy[open] summary svg:last-child {transform:rotate(180deg)}
+.ks-enemy[open] small:last-child {padding-bottom:10px}
+.ks-raid-actions{display:grid;grid-template-columns:1.85fr 1fr;gap:7px}
+.ks-practice{border-radius:6px;border:1px solid #586967;color:#f3eee0;font-size:13px;font-weight:650;min-height:45px}
+.ks-practice:hover {background:#253736}
+.ks-gear button {min-height:32px}
+.ks-raid-actions .ks-primary {padding-inline:6px}
+#ks-detail .ks-stakes button:disabled {opacity:.42}
+@media (max-width:1210px){
+ #ks-bar .ks-brand {font-size:20px}
+ #ks-stores .ks-r{padding-inline:7px;gap:2px 5px}
+}
+@media (max-width:1090px){
+ #ks-bar .ks-brand {font-size:0;gap:0}
+ #ks-bar #ks-day small {display:none}
+}
+@media (max-width:900px){
+ #ks-bar #ks-stores .ks-r:nth-child(n+4){display:grid}
+}
+@media (max-width:790px) {
+ #ks-bar #ks-stores .ks-r{padding:4px;display:flex;gap:4px;align-items:center}
+ #ks-stores .ks-r svg {width:15px;height:15px}
+ #ks-stores .ks-r b {font-size:12px}
+ #ks-stores .ks-r span{display:none}
+ #ks-detail .ks-estate {padding-block:10px}
+ .ks-enemy summary {padding:7px 0}
+ #ks-detail:has(.ks-preview-heading){gap:8px}
+ .ks-raid-actions {position:sticky;bottom:-15px;background:#151e20;padding:6px 0;z-index:1}
+ .ks-raid-actions .ks-primary {font-size:14px}
+ .ks-enemy {font-size:12px}
+ .ks-gear button {min-height:29px}
+ .ks-preview-heading .ks-person {padding-right:42px}
+ #ks-detail .ks-stakes button {font-size:13px;flex-wrap:wrap;gap:4px}
+ #ks-shell .ks-stakes small {font-size:11px}
+ #ks-detail .ks-neighbor>span {padding:6px}
+}
+@media (max-width:620px) {
+ #ks-bar #ks-stores .ks-r:nth-child(n+4){display:none}
+ .ks-more{display:flex;align-items:center;justify-content:center;min-height:40px;color:var(--sea);padding-inline:4px}
+}
+@media (max-width:420px){
+ #ks-day {display:flex;margin-right:0}
+ #ks-bar {padding-inline:8px}
+ #ks-bar .ks-nav{gap:1px}
+ #ks-bar #ks-stores .ks-r{padding-inline:3px}
+ #ks-bar .ks-brand img{width:23px}
+}
+@media (max-width:370px){
+ #ks-bar #ks-stores .ks-r:nth-child(n+3){display:none}
+ #ks-side #ks-brief button {padding-inline:5px}
+ .ks-tools button {font-size:12px;gap:4px}
+ #ks-detail {padding-inline:11px}
+ .ks-neighbor .ks-person {gap:6px}
+ .ks-neighbor .ks-person b {font-size:13px}
+ .ks-neighbor>span svg {display:none}
+}
+
+#ks-detail .ks-collect small {display:flex;width:100%;justify-content:space-between}
+.ks-steps button {text-align:left;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px solid var(--line);width:100%}
+.ks-steps button:first-child {padding-top:0}
+.ks-steps button b,.ks-steps button svg{color:var(--sea)}
+.ks-steps button:hover b{color:ivory}
+#ks-shell .ks-steps small{margin-top:3px}
+.ks-steps button svg{flex:none}

@@ -1,25 +1,26 @@
+import {resourceGuide,secondsToUnit,unitTime,sources,skillPreview,skillHelp} from './guidance.ts'
 import { pursuit, quick, raidStat } from './stag.ts'
 import {
   createElement, ArrowLeft, Coins, Anvil, Wheat, Leaf, Gem, ArrowUp, ArrowDown,
-  Swords, ShieldCheck, FlaskConical, MapPinned, Store, Sword, Shield, Crosshair, HeartPulse,
+  Swords, ShieldCheck, FlaskConical, Store, Sword, Shield, Crosshair, HeartPulse,
   Zap, Wind, Footprints, Timer, Backpack, WandSparkles, Plus, Minus, Trophy, CircleCheck,
   Eye, Heart, MessageCircle, Repeat2, Quote, ChartNoAxesCombined, UserRoundCheck, Crown, Skull,
-  Flame, Feather, Mountain, Trees, Sprout, Pickaxe, Landmark, ChevronRight,
+  Flame, Feather, Mountain, Trees, Sprout, Pickaxe, Landmark, ChevronRight, ArrowRight, Clock3, ArrowRightLeft,
 } from 'lucide'
 import {
-  cfg, canPay, hero, usedPoints, weight, type Daily, type Player, type Plot, type Skill, type Potion,
+  cfg, canPay, hero, usedPoints, weight, trade, type Daily, type Player, type Plot, type Skill, type Potion,
 } from './economy.ts'
 import { defenders, metricKeys, type Defense, type Metric } from './metrics.ts'
 import './castle.css'
 
 type Props = {
   player:Player, daily:Daily, types:Record<string,string>, defense:Defense, nextSlots:string[],
-  epoch:number, seat?:number, tab:string, send:(cmd:Record<string,unknown>)=>Promise<void>, close:()=>void
+  epoch:number, seat?:number, tab:string, source?:number, expand?:()=>void, returnLabel?:string, send:(cmd:Record<string,unknown>)=>Promise<void>, close:()=>void
 }
 const {economy:E,hero:H,combat:C,defense:D}=cfg
 const tabs={
-  lands:['Lands',MapPinned], hero:['Hero',Sword], alchemy:['Potions',FlaskConical],
-  market:['Market',Store], defense:['Defense',ShieldCheck], pve:['PvE',Swords],
+  lands:['Income',Coins], hero:['Hero',Sword], alchemy:['Potions',FlaskConical],
+  market:['Market',Store], defense:['Defense',ShieldCheck], pve:['Training',Swords],
 } as const
 type Tab=keyof typeof tabs
 const skillLabels={
@@ -61,15 +62,43 @@ function purchase(p:Player,action:string,label:string,item:string,cost:number[])
   return button(`class="ct-buy" ${action}`,description+' for '+fullCost(cost)+why,
     `<b>${label}</b><span>${amounts(cost,p.wallet)}</span>`,!afford || !!p.reserved)
 }
-function wallet(p:Player) {
-  return `<div class="ct-wallet" aria-label="Treasury and daily production">${E.units.map((unit,i)=>
-    `<div>${resource(i,20)}<span>${title(unit)}</span><strong>${number(p.wallet[i])}</strong>
-    <small>+${number(p.rate100[i]/100)}/d</small></div>`).join('')}</div>`
+function wallet(p:Player,view:View) {
+  return `<div class="ct-wallet" role="group" aria-label="Treasury and daily production">${E.units.map((unit,i)=>
+    `<button data-resource="${i}" aria-pressed="${view.tab==='lands'&&view.unit===i}" aria-label="${number(p.wallet[i])} ${unit}, earning ${number(p.rate100[i]/100)} per day. Show income and uses.">
+    ${resource(i,19)}<span>${title(unit)}</span><strong>${number(p.wallet[i])}</strong>
+    <small>+${number(p.rate100[i]/100)}/d</small></button>`).join('')}</div>`
 }
 function heading(label:string,note:string) {
   return `<div class="ct-heading"><h3>${label}</h3><span>${note}</span></div>`
 }
-function lands({player:p,daily:d,types}:Props) {
+function income({player:p,daily:d,types,expand}:Props,i:number){
+  const entry=resourceGuide[i],unit=E.units[i],rate=p.rate100[i]/100,sec=secondsToUnit(p,i)
+  const [land]=plots[entry.land]
+  const src=sources(p,types,i).map(x=>`<div class="ct-pair"><span>${x.id==='Castle'?'Castle':plots[types[x.id] as Plot][0]+' · '+x.id}</span><b>+${number(x.rate)} / day</b></div>`).join('')
+  const rewards=E.pveDailyWins-d.pveWins
+  const methods=[
+    `${land} · +${E.plots[entry.land].daily[i]} per day at full output`,
+    ...(E.ruinFirstClaim[i]?['Unclaimed ruins · +'+E.ruinFirstClaim[i]+' once']:[]),
+    ...(E.pveReward[i]?['Training · +'+E.pveReward[i]+' per win ('+rewards+' left today)']:[]),
+    i===0?'Sell supplies · +'+E.sellGold+' per pack':'Market · '+E.packSizes[i]+' for '+E.buyGold+' gold',
+  ]
+  return `<div class="ct-side ct-income">
+    <div class="ct-banner">${resource(i,22)} ${title(unit)} <strong>+${number(rate)} / day</strong></div>
+    ${src||'<p>No passive income yet.</p>'}
+    ${sec===null?'':`<div class="ct-time">${icon(Clock3,15)} Next ${unit} in <strong data-credit="${i}">${unitTime(sec)}</strong></div>`}
+    <p>${entry.use}</p>
+    <h4>How to get ${unit}</h4>
+    <ul>${methods.map(m=>'<li>'+m+'</li>').join('')}</ul>
+    <div class="ct-shortcuts">
+      ${button('data-tab="market" data-unit="'+Math.max(1,i)+'"','Open market',icon(Store,16)+'Market')}
+      ${E.pveReward[i]&&rewards?button('data-tab="pve"','Earn '+unit+' in training',icon(Swords,16)+'Training'):''}
+      ${button('data-tab="'+entry.action+'" data-use="'+i+'"',entry.link,entry.link)}
+    </div>
+    ${expand?button('class="ct-link" data-expand','See available land','Find land to settle '+icon(ChevronRight,16)):''}
+  </div>`
+}
+function lands(props:Props,i:number) {
+  const {player:p,daily:d,types}=props
   const order=p.order.filter(id=>types[id]!=='ruin'), ruins=p.order.filter(id=>types[id]==='ruin')
   const quota=E.neutralMultipliersPct.length-d.settlementsUsed
   const rows=order.map((id,i)=>{
@@ -78,31 +107,27 @@ function lands({player:p,daily:d,types}:Props) {
     return `<div class="ct-row ct-land"><span class="ct-rank">${i+1}</span>
       <span class="ct-land-art">${icon(glyph,20)}</span>
       <div class="ct-grow"><b>${name}</b><small>${id} · ${share}%</small></div>
-      <strong>${share?amounts(yieldPerDay):'Idle'}</strong>
+      <strong>${share?amounts(yieldPerDay)+'<small>per day</small>':'Idle'}</strong>
       <div class="ct-step">${button(`data-up="${i}"`,'Move '+id+' up',icon(ArrowUp),i===0)}
         ${button(`data-down="${i}"`,'Move '+id+' down',icon(ArrowDown),i===order.length-1)}</div></div>`
   }).join('')
-  return `<div class="ct-split"><div>
-    ${heading('Production priority',order.length+' plot'+(order.length===1?'':'s'))}
-    <p>Your first ${E.bands[0][0]} plots earn full income. Reorder them to choose which keep producing at full rate as you expand.</p>
+  return `<div class="ct-split ct-yield">${income(props,i)}<div>
+    ${heading('Land income',order.length+' plot'+(order.length===1?'':'s'))}
+    <p>Resources arrive automatically, even while you’re away. Select a resource above to see its sources and uses.</p>
     <div class="ct-list">${rows || '<p>Your castle still earns its full income.</p>'}</div>
     ${ruins.length?`<p>Looted ruins · ${ruins.join(', ')}. They take no production slots.</p>`:''}
-    <details><summary>Production by rank</summary>${E.bands.map(([end,pct],i)=>
-      `<div class="ct-pair">Plots ${(E.bands[i-1]?.[0]??0)+1}–${end}<b>${pct}%</b></div>`).join('')}
+    <p>Use the arrows to prioritize land. The first ${E.bands[0][0]} plots earn full income.</p>
+    <details><summary>Production by rank</summary>${E.bands.map(([end,pct],j)=>
+      `<div class="ct-pair">Plots ${(E.bands[j-1]?.[0]??0)+1}–${end}<b>${pct}%</b></div>`).join('')}
       <div class="ct-pair">Later plots<b>0%</b></div></details>
-    </div><div class="ct-side">
-    <div class="ct-banner">${icon(MapPinned,22)}${p.order.length} plot${p.order.length===1?'':'s'} held</div>
-    ${heading('Settlements',quota+' left today')}
+    ${heading('Settle new land',quota+' left today')}
     <p>${!p.order.length && !d.rescueUsed?'Return to the nearest plain for '+fullCost(E.rescueCost)+'. This uses a separate daily allowance.':
-      quota?'Choose free land along your border. The second settlement costs '+E.neutralMultipliersPct[1]+'% of its base price.':
+      quota?'Pick a free plot on your border. The second settlement costs '+E.neutralMultipliersPct[1]+'% of its base price.':
       'Your settlement allowance resets at '+reset+'.'}</p>
-    ${button('class="ct-main" data-close','Return to map','View map '+icon(ChevronRight))}
-    <h4>Castle income per day</h4><div class="ct-flow">${amounts(E.castlePerDay)}</div>
-    <p>Your treasury includes this income. Land keeps earning while you’re away.</p>
+    ${button('class="ct-link" '+(props.expand?'data-expand':'data-close'),'View map','View available land '+icon(ChevronRight,16))}
     </div></div>`
 }
 function stat(key:Skill,value:number) {
-  value=raidStat(key,value)
   if (key==='crit' || key==='armor') return percent(value)
   if (key==='speed' || key==='move') return number(value)+'×'
   if (key==='regen') return number(value)+'/s'
@@ -110,37 +135,44 @@ function stat(key:Skill,value:number) {
 }
 function building(p:Player,building:string,name:string) {
   const skills=keys(H.skills).filter(k=>H.skills[k].building===building)
-  const level=Math.max(...skills.map(k=>p.learned[k]??0))
-  const points=usedPoints(p.active)
   const rows=skills.map(key=>{
-    const {values,costs}=H.skills[key]
+    const {values}=H.skills[key]
     const [label,glyph]=skillLabels[key]
-    const step=p.active[key]??0, learned=p.learned[key]??0, cost=costs[learned]
-    const shrink=key==='capacity' && p.items.length>=values[step]
-    const next=cost?` · Next ${stat(key,values[learned+1])}`:''
-    const control=learned?`<div class="ct-step">${button(`data-less="${key}"`,'Lower '+label,icon(Minus),!step || shrink || !!p.reserved)}
-      ${button(`data-more="${key}"`,'Raise '+label,icon(Plus),step>=learned || points>=H.maxActivePoints || !!p.reserved)}</div>`:''
-    return `<div class="ct-row ct-skill"><span class="ct-glyph">${icon(glyph,20)}</span>
-      <div class="ct-grow"><b>${label} ${levels[step]}</b><small>${stat(key,values[step])}${next}</small>
-      ${learned>step?`<small>Learned ${levels[learned]}</small>`:''}</div>
-      ${control}${cost?purchase(p,`data-upgrade="${key}"`,'Learn '+levels[learned+1],label,cost):'<small>Max level</small>'}</div>`
+    const {active,learned,cost,auto,free,missing,current,next}=skillPreview(p,key)
+    const shrink=key==='capacity' && p.items.length>=values[active]
+    const control=learned?`<div class="ct-step">${button(`data-less="${key}"`,'Lower '+label,icon(Minus),!active || shrink || !!p.reserved)}
+      ${button(`data-more="${key}"`,'Raise '+label,icon(Plus),active>=learned || !free || !!p.reserved)}</div>`:''
+    const units={damage:'power',hp:'HP',stamina:'stamina',capacity:'slots',spell:'damage'} as Partial<Record<Skill,string>>
+    const diff=next!==null?` ${icon(ArrowRight,13)} <em>${stat(key,next)}</em>`:''
+    const short=missing.findIndex(v=>v>0)
+    return `<div class="ct-row ct-skill" data-stat="${key}">
+      <div class="ct-skill-main">
+        <span class="ct-glyph">${icon(glyph,19)}</span>
+        <div class="ct-grow"><b>${label} <span>${levels[active]}</span></b>
+          <small class="ct-stat">${stat(key,current)}${diff} ${units[key]??''}</small>
+        </div>
+        ${cost?purchase(p,`data-upgrade="${key}"`,(auto?'Upgrade ':'Learn ')+levels[learned+1],label,cost):'<small>Max level</small>'}
+      </div>
+      ${learned?`<div class="ct-equipped"><span>Equipped ${levels[active]} · Learned ${levels[learned]}</span>${control}</div>`:''}
+      ${cost&&!auto?`<small>${free?'Equip every learned level with + to activate the next upgrade.':'Free a point with − to equip more levels.'}</small>`:''}
+      ${shrink?'<small>Unpack a potion before shrinking the bag.</small>':''}
+      ${short>=0?button('class="ct-need" data-resource="'+short+'"','Find '+E.units[short],'Need '+fullCost(missing)+' '+icon(ChevronRight,14)):''}
+      <small>${skillHelp[key]}</small>
+    </div>`
   }).join('')
-  return `<div class="ct-group">${heading(name, 'Level '+levels[level])}<div class="ct-list">${rows}</div></div>`
+  return `<div class="ct-group"><h4>${name}</h4><div class="ct-list">${rows}</div></div>`
 }
 function heroPanel(p:Player) {
   const used=usedPoints(p.active)
-  const starter=!used && !usedPoints(p.learned) && p.wallet[0]===E.start[0]
-  const firstCost=H.skills.damage.costs[0][0]+H.skills.stamina.costs[0][0]
-  return `<div class="ct-intro">${heading('Hero skills',used+' / '+H.maxActivePoints+' active points')}
+  return `<div class="ct-intro">${heading('Hero upgrades',used+' / '+H.maxActivePoints+' points equipped')}
     <div class="ct-pips" aria-hidden="true">${Array.from({length:H.maxActivePoints},(_,i)=>`<i class="${i<used?'ct-on':''}"></i>`).join('')}</div>
-    <p>${starter?`Sword II and Stamina II together cost ${firstCost} gold. A mine costs ${fullCost(E.plots.mine.cost)}. A ×1 raid stays free.`:
-      'Use + and − to equip learned levels for free. Each step above I uses one point.'}</p></div>
-    <div class="ct-columns"><div>${building(p,'forge','Forge')}${building(p,'tower','Magic tower')}
-      <p>Spell II ignores armor · ${C.spellCost} stamina · ${C.spellCooldown}s cooldown.</p>
-      ${building(p,'alchemy','Alchemy lab')}</div>
-      <div>${building(p,'training','Training grounds')}
-      <h4>On the battlefield</h4>
-      <p>Hold Light for a free three-hit combo. Heavy costs ${quick.combat.heavyCost} stamina and deals ${quick.combat.heavyMultiplier}× damage. Dodge costs ${quick.combat.rollCost}. Bash costs ${quick.combat.blockCost}.</p></div></div>`
+    <p>Pay once to learn a level. It equips automatically if you have room. Each level above I uses one point. Switch learned levels with − and + for free.</p></div>
+    <div class="ct-columns"><div>${building(p,'forge','Weapons & armor')}${building(p,'tower','Magic')}
+      <p>Cast for ${C.spellCost} stamina · ${C.spellCooldown}s cooldown.</p>
+      ${building(p,'alchemy','Potion bag')}</div>
+      <div>${building(p,'training','Health & movement')}
+      <h4>Combat costs</h4>
+      <p>Light is free. Heavy costs ${quick.combat.heavyCost} stamina, Dodge ${quick.combat.rollCost} and Bash ${quick.combat.blockCost}.</p></div></div>`
 }
 const potionIcons={health:HeartPulse,energy:Zap,rage:Flame,shield:Shield,poison:Skull,phoenix:Feather}
 function potionEffect(key:Potion) {
@@ -181,78 +213,106 @@ function alchemy(p:Player) {
     </div><div>${heading('Alchemy lab','Recipes')}<p>Manual potions share a ${C.potionCooldown}s cooldown. Phoenix activates automatically.</p>
     <div class="ct-list">${rows}</div></div></div>`
 }
-function market({player:p,daily:d}:Props) {
+function market({player:p,daily:d}:Props,view:View) {
   const left=E.marketMaxTrades-d.tradesUsed
-  const rows=E.units.slice(1).map((unit,j)=>{
-    const i=j+1, count=E.packSizes[i]
-    const offer=(buy:boolean)=>{
-      const price=buy?E.buyGold:E.sellGold, verb=buy?'Buy':'Sell'
-      return button(`data-trade="${buy?'buy':'sell'}-${unit}"`,verb+' '+count+' '+unit+' for '+price+' gold',
-        verb+' '+resource(0)+price,!left || (buy?p.wallet[0]<price:p.wallet[i]<count))
-    }
-    return `<div class="ct-row ct-trade">${resource(i,22)}<div class="ct-grow"><b>${count} ${unit}</b>
-      <small>${number(p.wallet[i])} in stock</small></div>${offer(true)}${offer(false)}</div>`
+  const unit=E.units[view.marketUnit],i=view.marketUnit,count=E.packSizes[i]
+  const buy=view.buy,price=buy?E.buyGold:E.sellGold
+  const give=buy?0:i,receive=buy?i:0,qty=buy?price:count,gain=buy?count:price
+  const short=Math.max(0,qty-p.wallet[give])
+  const enabled=!!left&&!short
+  const next=enabled?trade(p.wallet,unit,buy,d.tradesUsed):null
+  const rows=E.units.slice(1).map((u,j)=>{
+    const n=j+1, selected=n===i
+    return `<button class="ct-product" data-product="${n}" aria-pressed="${selected}">
+      ${resource(n,22)}<span>${title(u)}<small>${number(p.wallet[n])} in stock</small></span>
+      <b>${E.packSizes[n]} / pack</b>${icon(ChevronRight,16)}</button>`
   }).join('')
-  return `<div class="ct-split"><div>${heading('Market',left+' trades left')}
-    <p>Buy or sell one pack per trade. Both directions share the same daily limit.</p>
-    <div class="ct-list">${rows}</div></div>
-    <div class="ct-side"><div class="ct-banner">${icon(Coins,24)}${number(p.wallet[0])} gold</div>
-      ${heading('Gold balance','After one trade')}
-      <div class="ct-pair">Buy a pack<b>${left && p.wallet[0]>=E.buyGold?number(p.wallet[0]-E.buyGold):'Unavailable'}</b></div>
-      <div class="ct-pair">Sell a pack<b>${left && p.wallet.some((v,i)=>i && v>=E.packSizes[i])?number(p.wallet[0]+E.sellGold):'Unavailable'}</b></div>
-      <p>New trades open at ${reset}. Keep ${cfg.raid.feesGold[2]} gold for a ×3 raid or ${cfg.raid.feesGold[1]} for ×2. A ×1 raid is free.</p></div></div>`
+  const balance=(idx:number)=>`<div class="ct-pair">${title(E.units[idx])} <b>${number(p.wallet[idx])} ${next?' → '+number(next[idx]):''}</b></div>`
+  return `<div class="ct-split ct-market"><div>
+    ${heading('Market',left+' of '+E.marketMaxTrades+' trades left')}
+    <p>Pick a resource, then choose Buy or Sell. Each trade moves one pack.</p>
+    <div class="ct-products">${rows}</div>
+    </div><div class="ct-side">
+    <div class="ct-choice">${[true,false].map(b=>button('data-direction="'+(b?'buy':'sell')+'" aria-pressed="'+(b===buy)+'"',(b?'Buy ':'Sell ')+unit,b?'Buy':'Sell')).join('')}</div>
+    <div class="ct-exchange">
+      <div><small>You pay</small>${resource(give,26)}<b>${qty} ${E.units[give]}</b></div>
+      ${icon(ArrowRightLeft,20)}
+      <div><small>You receive</small>${resource(receive,26)}<b>${gain} ${E.units[receive]}</b></div>
+    </div>
+    ${balance(0)}${balance(i)}
+    ${button(`class="ct-main" data-trade="${buy?'buy':'sell'}-${unit}"`,(buy?'Buy ':'Sell ')+count+' '+unit+' for '+price+' gold',
+      !left?'Daily limit reached':short?'Need '+short+' more '+E.units[give]:(buy?'Buy ':'Sell ')+count+' '+unit+' for '+price+' gold',!enabled)}
+    ${left&&short?button('class="ct-link" data-resource="'+give+'"','Find '+E.units[give],'How to get '+E.units[give]+' '+icon(ChevronRight,15)):''}
+    <p>Buying costs ${E.buyGold} gold. Selling pays ${E.sellGold}. Both use the same daily limit, renewed at ${reset}.</p>
+    </div></div>`
 }
+
 function metricEffect(key:Metric,def:Defense) {
-  const value=def.raw[key]
-  if (value==null) return 'Missing'
-  const slots=[key,...metricKeys.filter(k=>k!==key).slice(0,D.slots-1)]
-  const e=defenders(def.raw,slots)
-  return {
-    views:'+'+(e.hp-D.base.hp)+' boss HP', likes:percent(e.armor)+' armor',
-    replies:'+'+(e.guards-D.base.guards)+' guards',reposts:'+'+(e.damage-D.base.damage)+' damage',
-    quotes:e.spellDamage+' spell damage',smartFollowers:'+'+e.elites+' elites',
-    engagementRate:number(pursuit(e.swingSeconds))+'× pursuit',
+  const e=defenders(def.raw,[key,...metricKeys.filter(k=>k!==key).slice(0,D.slots-1)])
+  const bonus={
+    views:[e.hp-D.base.hp,'boss HP'], likes:[number(e.armor*100),'% armor'],
+    replies:[e.guards-D.base.guards,'guards'],reposts:[e.damage-D.base.damage,'boss damage'],
+    quotes:[e.spellDamage,'spell damage'],smartFollowers:[e.elites,'elite guards'],
+    engagementRate:[number((pursuit(e.swingSeconds)-1)*100),'% pursuit speed'],
   }[key]
+  const effect=String(bonus[1])
+  return Number(bonus[0])?'+'+bonus[0]+(effect.startsWith('%')?'':' ')+effect:title(effect.replace('% ',''))
 }
-function defensePanel({defense:def,nextSlots}:Props,selection:string[]) {
+function defensePanel({defense:def,nextSlots}:Props,view:View) {
   const {enemy:e,sample}=def
-  const metrics=metricKeys.map(key=>{
-    const on=selection.includes(key), raw=def.raw[key]
-    const value=raw==null?'—':key==='engagementRate'?percent(raw):number(raw)
-    return `<button class="ct-metric" data-metric="${key}" aria-pressed="${on}"${disabled(!on && selection.length===D.slots)}>
-      ${icon(metricLabels[key][1])}<span class="ct-grow"><b>${metricLabels[key][0]}</b><small>${value} · ${metricEffect(key,def)}</small></span>
-      ${on?icon(CircleCheck):icon(Plus)}</button>`
+  const plan=view.selection, planned=defenders(def.raw,plan)
+  const value=(key:Metric)=>{
+    const raw=def.raw[key]
+    return raw==null?'No data':key==='engagementRate'?percent(raw):number(raw)
+  }
+  const slots=plan.map((key,i)=>`<button class="ct-slot" data-metric="${key}" aria-pressed="${i===view.slot}" aria-label="Change slot ${i+1}, ${metricLabels[key][0]}">
+    <small>Slot ${i+1}</small>${icon(metricLabels[key][1],19)}<b>${metricLabels[key][0]}</b><small>${value(key)}</small><span>${metricEffect(key,def)}</span>
+  </button>`).join('')
+  const metrics=metricKeys.filter(key=>!plan.includes(key)).map(key=>{
+    return `<button class="ct-metric" data-metric="${key}">
+      ${icon(metricLabels[key][1])}<span class="ct-grow"><b>${metricLabels[key][0]}</b>
+      <small>${value(key)} · ${metricEffect(key,def)}</small></span>${icon(ArrowRightLeft,16)}</button>`
   }).join('')
-  const saved=nextSlots.every(key=>selection.includes(key))
-  const source=sample?`${sample.source} · ${sample.profile} · ${new Date(sample.startSec*1000).toISOString().slice(0,10)} UTC`:'No eligible sample'
-  const current=def.slots.map(k=>metricLabels[k][0]).join(' · ')
-  const update=def.status==='stale'?'Using the previous day’s sample.':def.status==='base'?'Base defense only.':''
-  return `<div class="ct-split"><div>
-    ${heading('Next defense',selection.length+' / '+D.slots+' selected')}
-    <p>Remove a selected card to choose another. Changes take effect at ${reset}.</p>
+  const saved=nextSlots.every(key=>plan.includes(key as Metric))
+  const base=metricKeys.every(key=>!def.raw[key])
+  const stats=(set:typeof e)=>[number(set.hp),percent(set.armor),number(set.guards),number(set.elites),number(set.damage),number(set.spellDamage),number(pursuit(set.swingSeconds))+'×']
+  const active=stats(e),future=stats(planned)
+  const labels=['King HP','Armor','Guards','Elite guards','Hit damage','Spell / '+D.base.spellSeconds+'s','Pursuit']
+  const summary=labels.flatMap((label,i)=>active[i]===future[i]?[]:[label+' '+active[i]+' → '+future[i]]).join(' · ')
+  const changes=labels.map((name,i)=>
+    `<div class="ct-compare${active[i]!==future[i]?' ct-different':''}"><span>${name}</span><span>${active[i]}</span><b>${future[i]}</b></div>`).join('')
+  const info=sample?'Mock X · '+sample.profile+' · '+new Date(sample.startSec*1000).toISOString().slice(0,10)+' UTC':'No eligible data'
+  return `<div class="ct-split ct-defense-grid"><div>
+    ${heading('Plan tomorrow’s defense',saved?'Saved':'Unsaved')}
+    <p>Choose a slot and a replacement below. Each card uses a mock X stat to strengthen your garrison while you’re away.</p>
+    <div class="ct-slots">${slots}</div>
+    <div class="ct-replace">${icon(ArrowRightLeft,16)} Replace ${metricLabels[plan[view.slot]][0]} in slot ${view.slot+1}</div>
     <div class="ct-metrics">${metrics}</div>
-    ${button('class="ct-main" data-save-defense','Save defense for next day',saved?'Scheduled for next day':'Save defense',saved || selection.length!==D.slots)}
-    </div><div class="ct-side"><div class="ct-banner ct-defense">${icon(Crown,22)}Today’s defense</div>
-    <b>${current}</b><p>${source} ${update}</p>
-    <div class="ct-pair">Boss<b>${e.hp} HP · ${percent(e.armor)} armor</b></div>
-    <div class="ct-pair">Guards<b>${e.guards} regular · ${e.elites} elite</b></div>
-    <div class="ct-pair">Boss attack<b>${e.damage} · ${number(pursuit(e.swingSeconds))}× pursuit</b></div>
-    <div class="ct-pair">Area spell<b>${e.spellDamage?e.spellDamage+' every '+D.base.spellSeconds+'s':'Off'}</b></div>
-    <p>These effects apply to every defense today. Engagement needs ${D.minimumViewsForER} views. Test profiles use simulated X data.</p>
+    ${base?'<p class="ct-notice">Mock X activity is zero. Your guards still fight, but cards add no bonus.</p>':
+      summary?`<p class="ct-notice ct-changes" role="status">${summary}</p>`:''}
+    <div class="ct-save">${button('class="ct-main" data-save-defense','Save defense for next day',saved?icon(CircleCheck,18)+' Saved for tomorrow':'Save for tomorrow',saved)}
+      ${!saved?button('data-revert','Discard changes','Undo'):''}</div>
+    <p>Activates at ${reset}. You can edit the plan until then.</p>
+    </div><div class="ct-side">
+    <div class="ct-banner ct-defense">${icon(Crown,22)}Garrison</div>
+    <b>Active today</b><p>${def.slots.map(k=>metricLabels[k][0]).join(' · ')}</p>
+    <div class="ct-compare ct-captions"><span>Stats</span><span>Today</span><b>Plan</b></div>${changes}
+    <p>${info}${def.status==='stale'?' · Previous sample':''}</p>
+    <p>Preview based on today’s mock X activity. Engagement needs ${D.minimumViewsForER} views.</p>
     </div></div>`
 }
 function pve({player:p,daily:d}:Props) {
   const h=hero(p.active,p.learned), left=E.pveDailyWins-d.pveWins
   return `<div class="ct-split"><div>
     <div class="ct-banner ct-arena">${icon(Swords,25)}Training grounds</div>
-    ${heading('PvE battle',cfg.raid.seconds+' seconds')}
+    ${heading('Training battle',cfg.raid.seconds+' seconds')}
     <p>Defeat the boss and both guards. No land or raid attempts are at stake. Used potions are spent.</p>
     <div class="ct-pair">Boss<b>${D.base.hp*C.pveHpFactor} HP</b></div>
     <div class="ct-pair">${D.base.guards} guards<b>${D.base.guardHp*C.pveHpFactor} HP each</b></div>
     <h4>${left?left+' rewarded win'+(left===1?'':'s')+' left today':'Practice only · rewards reset at '+reset}</h4>
-    ${left?`<div class="ct-flow">${amounts(E.pveReward)} ${icon(Trophy,16)} +${E.pveGlory} Glory</div>`:''}
-    ${button('class="ct-main" data-pve','Start PvE battle',icon(Swords)+(left?'Start PvE battle':'Start practice'),!!p.reserved)}
-    <h4>Perfect defense</h4>
+    ${left?`<div class="ct-flow">${fullCost(E.pveReward)} · ${icon(Trophy,16)} +${E.pveGlory} Glory</div>`:''}
+    ${button('class="ct-main" data-pve','Start PvE battle',icon(Swords)+(left?'Start training battle':'Train without rewards'),!!p.reserved)}
+    <h4>Combat tips</h4>
     <p>Tap Q or the shield on green to delay a swing and keep your combo. Tap on gold to parry, then use Heavy within 1.2s and 3 m for a free counter.</p>
     <p>Avoid ground slams and charges. Step aside when the charge lane locks, then strike at the wall.</p>
     </div><div class="ct-side">${heading('Your hero',h.hp+' HP')}
@@ -266,7 +326,7 @@ function pve({player:p,daily:d}:Props) {
     </div></div>`
 }
 
-type View = { tab:Tab, requested:string, selection:string[], saved:string, epoch:number, seat?:number, busy:boolean }
+type View = { tab:Tab, requested:string, selection:Metric[], slot:number, unit:number, marketUnit:number, buy:boolean, saved:string, epoch:number, seat?:number, busy:boolean }
 const views=new WeakMap<HTMLElement,View>()
 
 export function mountCastle(root:HTMLElement,props:Props) {
@@ -274,16 +334,16 @@ export function mountCastle(root:HTMLElement,props:Props) {
   const saved=nextSlots.join(',')
   const old=views.get(root)
   const view:View=old && old.requested===tab && old.seat===seat ? old :
-    {tab:Object.hasOwn(tabs,tab)?tab as Tab:'lands',requested:tab,selection:[...nextSlots],saved,epoch,seat,busy:false}
+    {tab:Object.hasOwn(tabs,tab)?tab as Tab:'lands',requested:tab,selection:[...nextSlots] as Metric[],slot:0,unit:props.source??0,marketUnit:1,buy:true,saved,epoch,seat,busy:false}
   if (view.saved!==saved || view.epoch!==epoch) Object.assign(view,{saved,epoch,selection:[...nextSlots]})
   views.set(root,view)
   const content=()=>{
     switch (view.tab) {
-      case 'lands': return lands(props)
+      case 'lands': return lands(props,view.unit)
       case 'hero': return heroPanel(p)
       case 'alchemy': return alchemy(p)
-      case 'defense': return defensePanel(props,view.selection)
-      case 'market': return market(props)
+      case 'defense': return defensePanel(props,view)
+      case 'market': return market(props,view)
       case 'pve': return pve(props)
     }
   }
@@ -296,11 +356,11 @@ export function mountCastle(root:HTMLElement,props:Props) {
       ${icon(tabs[key][1],19)}${tabs[key][0]}</button>`).join('')
     root.innerHTML=`<div class="ct-shell"><div class="ct-frame" role="dialog" aria-modal="true" aria-label="My castle">
       <div class="ct-head">
-      ${button('data-close','Back to map',icon(ArrowLeft,20))}
-      <h2>My castle</h2><span>${icon(Trophy,17)}${number(p.glory)} Glory</span></div>
-      ${wallet(p)}
+      ${button('data-close',props.returnLabel??'Back to map',icon(ArrowLeft,20))}
+      <h2>${props.returnLabel??'My castle'}</h2><span>${icon(Trophy,17)}${number(p.glory)} Glory</span></div>
+      ${wallet(p,view)}
       <div class="ct-tabs" role="group" aria-label="Castle menu">${nav}</div>
-      <div class="ct-body">${content()}</div><div class="ct-error" role="alert"></div>
+      <div class="ct-body">${content()}</div><div class="ct-status" role="status"></div><div class="ct-error" role="alert"></div>
       </div></div>`
     if (details) root.querySelector('.ct-body details')?.setAttribute('open','')
     root.querySelector('.ct-body')!.scrollTop=scroll
@@ -319,12 +379,27 @@ export function mountCastle(root:HTMLElement,props:Props) {
     } else if (view!==old) tab.focus({preventScroll:true})
   }
   async function submit(cmd:Record<string,unknown>) {
+    const active=cmd.action==='upgrade'&&skillPreview(p,cmd.skill as Skill).auto
     const frame=root.querySelector<HTMLElement>('.ct-frame')!
     frame.setAttribute('aria-busy','true')
     view.busy=true
     try {
       await props.send(cmd)
       if (cmd.action==='pve' && root.hidden) views.delete(root)
+      const status=root.querySelector<HTMLElement>('.ct-status')
+      if(!status||root.hidden)return
+      if(cmd.action==='upgrade'){
+        const key=cmd.skill as Skill
+        const step=Number(cmd.from)+1
+        status.textContent=skillLabels[key][0]+' '+levels[step]+(active?' equipped':' learned')
+      }else if(cmd.action==='trade'){
+        const unit=String(cmd.unit)
+        status.textContent=(cmd.buy?'Bought ':'Sold ')+E.packSizes[E.units.indexOf(unit)]+' '+unit+' for '+(cmd.buy?E.buyGold:E.sellGold)+' gold'
+      }else if(cmd.action==='defense')status.textContent='Defense saved · Active tomorrow at '+reset
+      else if(cmd.action==='craft')status.textContent=title(String(cmd.potion))+' crafted · Pack it for battle'
+      else if(cmd.action==='loadout')status.textContent='Potion bag updated'
+      else if(cmd.action==='priority')status.textContent='Production order updated'
+      if(status.textContent)window.setTimeout(()=>{status.textContent=''},2400)
     } catch (error) {
       const message=root.querySelector('.ct-error')
       if (message) message.textContent=error instanceof Error?error.message:'Castle update failed.'
@@ -340,9 +415,22 @@ export function mountCastle(root:HTMLElement,props:Props) {
     if ('close' in b) {
       views.delete(root)
       props.close()
+    } else if ('expand' in b) {
+      views.delete(root)
+      props.expand?.()
+    } else if ('resource' in b) {
+      view.unit=Number(b.resource)
+      view.tab='lands'
+      paint(true)
+    } else if (b.product || b.direction) {
+      if(b.product)view.marketUnit=Number(b.product)
+      else view.buy=b.direction==='buy'
+      paint()
     } else if (b.tab) {
+      if(b.unit){view.marketUnit=Number(b.unit);view.buy=true}
       view.tab=b.tab as Tab
       paint(true)
+      if (b.use) root.querySelector('[data-stat="'+['damage','armor','damage','hp','','spell'][Number(b.use)]+'"]')?.scrollIntoView({block:'center'})
       if ('bagLink' in b) root.querySelector('[data-upgrade="capacity"],[data-less="capacity"]')?.scrollIntoView({block:'center'})
     } else if (b.upgrade) {
       void submit({action:'upgrade',skill:b.upgrade,from:p.learned[b.upgrade]??0})
@@ -364,8 +452,13 @@ export function mountCastle(root:HTMLElement,props:Props) {
       const [direction,unit]=b.trade.split('-')
       void submit({action:'trade',unit,buy:direction==='buy'})
     } else if (b.metric) {
-      const key=b.metric
-      view.selection=view.selection.includes(key)?view.selection.filter(k=>k!==key):[...view.selection,key]
+      const key=b.metric as Metric
+      const i=view.selection.indexOf(key)
+      if(i>=0)view.slot=i
+      else view.selection[view.slot]=key
+      paint()
+    } else if ('revert' in b) {
+      view.selection=[...props.nextSlots] as Metric[]
       paint()
     } else if ('saveDefense' in b) {
       void submit({action:'defense',slots:[...view.selection]})
