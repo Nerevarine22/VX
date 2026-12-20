@@ -18,19 +18,24 @@
   border-width:1.5px;
   background:color-mix(in srgb,var(--owner) 15%,#0d181d);
 }
-.season-field #world .plot-pin[data-kind=forest] { --ink:#a2e9b0 }
-.season-field #world .plot-pin[data-kind=mountain] { --ink:#e6edff }
-.season-field #world .plot-pin[data-kind=mine] { --ink:#ffce63 }
-.season-field #world .plot-pin[data-kind=herb] { --ink:#cbeb8e }
-.season-field #world .plot-pin[data-kind=shrine] { --ink:#cfb8ff }
-.season-field #world .plot-pin[data-kind=ruin] { --ink:#ffc1a5 }
-.season-field #world .plot-pin[data-kind=water] { --ink:#85dbed }
+/* One shared mask from tools/bake-map-icons.mjs, including the lock. */
+.season-field #world .plot-pin::before {
+  content:''; width:16px; height:16px; background:currentColor;
+  mask:url('./plot-symbols.png') var(--glyph,25%) center/900% 100% no-repeat;
+}
+.season-field #world .plot-pin[data-kind=forest] { --glyph:0%; --ink:#a2e9b0 }
+.season-field #world .plot-pin[data-kind=mountain] { --glyph:12.5%; --ink:#e6edff }
+.season-field #world .plot-pin[data-kind=herb] { --glyph:37.5%; --ink:#cbeb8e }
+.season-field #world .plot-pin[data-kind=mine] { --glyph:50%; --ink:#ffce63 }
+.season-field #world .plot-pin[data-kind=shrine] { --glyph:62.5%; --ink:#cfb8ff }
+.season-field #world .plot-pin[data-kind=ruin] { --glyph:75%; --ink:#ffc1a5 }
+.season-field #world .plot-pin[data-kind=water] { --glyph:87.5%; --ink:#85dbed }
 .season-field #world .plot-pin:not(.owned,.selected)::after {
   content:'+'; position:absolute; top:-4px; right:-5px;
   color:#182221; background:#f5e0b7; border:1px solid #302815;
   border-radius:50%; width:12px; height:12px; font:700 13px/11px Arial,sans-serif;
 }
-.season-field #world .plot-pin.locked { --ink:#fff5e3; --ring:#e79a68; background:#422e25 }
+.season-field #world .plot-pin.locked { --glyph:100%; --ink:#fff5e3; --ring:#e79a68; background:#422e25 }
 .season-field #world .claim.locked::after {
   content:'•'; position:absolute; right:-3px; top:-5px;
   border-radius:100%; color:#ffc47c; background:#312118; line-height:10px;
@@ -39,7 +44,7 @@
   border-color:#fff9d5; box-shadow:0 0 0 2px #18211bad,0 0 0 4px #fff0b2,0 1px 8px #141513;
 }
 .season-field #world .small .plot-pin { --radius:21px }
-.season-field #world .small .plot-pin svg { width:13px;height:13px }
+.season-field #world .small .plot-pin::before { width:13px;height:13px }
 .season-field #world .small .plot-pin:not(.owned,.selected)::after {
   font-size:11px; width:10px; height:10px; line-height:9px;
 }

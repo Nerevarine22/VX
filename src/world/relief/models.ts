@@ -1,4 +1,4 @@
-import { CylinderGeometry, DodecahedronGeometry, SphereGeometry } from 'three'
+import { CylinderGeometry, DodecahedronGeometry, PlaneGeometry, SphereGeometry } from 'three'
 import { model, type Design } from './model.ts'
 import { movingDesigns } from './wildlife.ts'
 import { keep, outpost } from './castles.ts'
@@ -57,25 +57,29 @@ function forest(kind:'pine'|'oak'|'grove'|'stone',far=false){
   function point(x:number,y:number,z:number,light:number){
     positions.push(x,y,z)
     if(stone)colors.push(.77*light,.721*light+.033,.57*light+.156,1)
-    else colors.push(light*(.58+.33*light),light,.23+.656*light,1)
+    else colors.push(light*(.52+.38*light),light,.37+.536*light,1)
   }
   function crown(x:number,y:number,z:number,r:number,h:number,gain:number,turn:number,n:number,fir=false){
     const start=positions.length/3
     const steps=far&&fir?1:2
     const bottom=start+1+n*steps
-    point(x-.16*r,y+h,z+.064*r,gain*1.29)
+    point(x-.12*r,y+h,z+.064*r,gain*(fir?1.32:1.39))
     for(let row=0;row<steps;row++)for(let i=0;i<n;i++){
-      const a=turn+i*2*Math.PI/n+row*.193
+      const a=turn+i*2*Math.PI/n+row*(fir?.075:.24)
       const c=Math.cos(a),s=Math.sin(a),sun=.5-.43*c+.21*s
       const rim=row===steps-1
       const tooth=fir&&i%2===0
       // Irregular skirts make the lower branches visible between tiers.
       const fork=Math.cos(3*a+turn)+.48*Math.sin(5*a)
-      const width=fir?(rim?(tooth?1.13:.71):.4):(rim?.9:.82)
-      const d=r*width*(1+.156*fork)
-      const level=fir?(rim?(tooth?-.307:-.04):.46):(rim?-.46:.5)
-      const shade=(rim?.32:.636)+sun*.62+(tooth?.13:0)+.087*fork
-      point(x+c*d,y+h*(level+.145*Math.sin(3*a)),z+s*d*.91,shade*gain)
+      const width=fir?(rim?(tooth?1.1:.70):(tooth?.47:.33)):(rim?.9:.82)
+      const d=r*width*(1+(fir?.11:.156)*fork)
+      const level=fir?(rim?(tooth?-.215:.02):.45):(rim?-.46:.5)
+      // A warmer leading needle and a dark folded edge make each bough
+      // distinct from the one below it without extra geometry or normals.
+      const shade=fir
+        ?(tooth?.60:.29)+sun*(tooth?.78:.56)+(rim?.06:-.19)+.085*fork
+        :(rim?.32:.636)+sun*.62+.087*fork
+      point(x+c*d,y+h*(level+(fir?.105:.145)*Math.sin(3*a+turn)),z+s*d*.91,shade*gain)
       const from=start+1+row*n,l=from+i,b=from+(i+1)%n
       if(row===0)indices.push(start,b,l)
       else indices.push(l-n,b-n,l,l,b-n,b)
@@ -87,8 +91,8 @@ function forest(kind:'pine'|'oak'|'grove'|'stone',far=false){
     trunk(x,z,k)
     for(let i=0;i<layers;i++){
       const t=i/(layers-1)
-      crown(x-.026*t*k,(.257+t*.557)*k,z,(.296-t*.146)*k,.374*k,
-        .813+.454*t,i*1.239+x*7,segments,true)
+      crown(x-.032*t*k,(.254+t*.53)*k,z,(.297-t*.14)*k,(.31+.089*t)*k,
+        .79+.418*t,i*1.739+x*7,i===layers-1&&segments===12?10:segments,true)
     }
   }
   if(kind==='pine')fir(0,0,1,far?3:4,far?5:12)
@@ -96,19 +100,31 @@ function forest(kind:'pine'|'oak'|'grove'|'stone',far=false){
     trunk(0,0,1)
     if(far)crown(0,.548,0,.355,.379,1,0,5)
     else {
+      // A skewed, spreading silhouette with several crowns catching the
+      // light. Keep the smaller shaded clusters under the outer branches.
       for(let i=0;i<5;i++){
-        const a=i*1.257,r=.175+.034*Math.cos(a*3)
-        crown(.174*Math.cos(a),.482+.117*Math.sin(a*2),.161*Math.sin(a),
-          r,r*1.24,.894-.168*Math.cos(a),a,7)
+        const a=i*1.257,r=.171+.033*Math.cos(a*3)
+        crown(.184*Math.cos(a),.463+.092*Math.sin(a*2),.164*Math.sin(a),
+          r,r*1.06,.81-.172*Math.cos(a),a,6)
       }
-      crown(-.034,.693,.022,.201,.237,1.11,.36,8)
+      crown(.092,.627,-.058,.179,.182,.97,.83,5)
+      crown(-.096,.695,.006,.214,.211,1.12,.36,6)
+      crown(.003,.614,.167,.122,.137,1.03,.64,4)
     }
   }
   if(kind==='grove'){
     fir(-.077,-.06,.64,3,6)
-    crown(.109,.172,.079,.174,.168,.94,.45,6)
-    crown(.063,.231,.085,.123,.163,1.13,.94,5)
-    crown(-.095,.083,.107,.104,.101,1.22,.13,5)
+    crown(.118,.146,.07,.169,.177,1.05,.45,5)
+    crown(-.085,.099,.12,.126,.113,1.19,.13,5)
+    // Crossed tufts of pale seed heads at the edge of each thicket.
+    for(let i=0;i<6;i++){
+      const a=i*2.4,dx=Math.cos(a),dz=Math.sin(a),j=positions.length/3
+      const x=.035+dx*.062,z=.162+dz*.053
+      point(x-.035,-.017,z+.011,.53)
+      point(x+.035,-.017,z-.011,.61)
+      point(x+.07*dx,.109+.041*(i%3),z+.041*dz,1.5)
+      indices.push(j,j+1,j+2)
+    }
   }
   if(stone){
     crown(0,.074,0,.208,.153,1,.48,6)
@@ -124,18 +140,27 @@ function rocks(){
   add(stone,-.162,.048,.04,[.1,.085,.083],'#b1a58b',[.51,.22,-.3])
   return design
 }
-function bridge(){
+function bridge(map=false){
   const {box,design}=model()
   const stone='#b8a88e',oak='#75442e'
   for(const s of [-1,1]){
     box(.423*s,-.126,0,.172,.318,.384,stone)
     box(.436*s,.024,0,.171,.042,.427,'#decda5')
     box(.554*s,-.049,0,.126,.12,.338,'#a09375',0,0,-s*.345)
-    for(const k of [-1,1])box(.419*s,.063,.177*k,.068,.18,.08,'#ccbfa2')
+    for(const k of [-1,1]){
+      box(.419*s,.063,.177*k,.068,.18,.08,'#ccbfa2')
+      if(map){
+        box(.419*s,.136,.177*k,.072,.033,.086,'#644738')
+        box(.419*s,.168,.177*k,.094,.036,.105,'#ebd4a4')
+        box(.359*s,-.022,.177*k,.077,.167,.077,'#827869')
+      }
+    }
   }
   for(let i=-7;i<=7;i++){
     const x=i*.063,y=.046+.079*(1-(i/7)**2)
-    box(x,y,0,.063,.034,.321,i%3?'#aa7951':'#bb8b62',0,0,-x*.82)
+    const plank=map?['#b98558','#c79663','#a97550','#d3a06c'][Math.abs(i)%4]:i%3?'#aa7951':'#bb8b62'
+    box(x,y,0,.063,.034,.321,plank,0,0,-x*.82)
+    if(map)continue
     for(const s of [-1,1]){
       const z=.169*s
       if(i%3===0)box(x,y+.024,z,.033,.147,.033,oak)
@@ -143,23 +168,54 @@ function bridge(){
       box(x,y+.088,z,.074,.024,.029,oak,0,0,-x*.82)
     }
   }
+  // Use continuous beams between the stanchions instead of repeating
+  // a short section at every plank. Spend the savings on stone piers.
+  if(map)for(const s of [-1,1]){
+    const z=s*.169
+    for(let i=-3;i<=3;i++){
+      const x=.14*i,y=.125-.405*x*x
+      if(i!==-3 && i!==3){
+        box(x,y+.027,z,.035,.171,.04,oak)
+        box(x,y+.11,z,.045,.023,.05,'#deb479')
+      }
+      if(i===3)continue
+      const u=x+.07,h=.123-.405*u*u
+      box(u,h-.042,z,.155,.063,.044,'#624333',0,0,-.806*u)
+      box(u,h+.087,z,.155,.024,.035,'#a5673d',0,0,-.806*u)
+    }
+  }
   return design
 }
 function cottages(){
   const {box,add,design}=model(-.255)
   const gable=new CylinderGeometry(1,1,1,3)
-  for(const [x,z,k] of [[0,0,1],[.223,.147,.75],[-.218,.139,.643]]){
-    const wall='#c4b293',timber='#5e4335'
-    box(x,.054*k,z,.226*k,.229*k,.209*k,wall)
-    add(gable,x,.213*k,z,[.132*k,.21*k,.091*k],wall,[-Math.PI/2,0,0])
-    box(x,.166*k,z,.241*k,.023*k,.218*k,timber)
-    box(x,.089*k,z+.108*k,.045*k,.141*k,.009,timber)
+  const pane=new PlaneGeometry()
+  // Timber-framed longhouse and two outbuildings around a little yard.
+  // The walls meet the triangular gables at y=.169, the ridge at .301.
+  for(const [x,z,k] of [[0,-.045,1.08],[.246,.123,.729],[-.233,.14,.64]]){
+    const wall='#dfc99e',timber='#5b392a',main=k>1
+    const roof=main?'#af5234':x<0?'#784b39':'#805947'
+    const front=(u:number,v:number,w:number,h:number,paint:string,d=.107)=>
+      add(pane,x+u*k,v*k,z+d*k,[w*k,h*k,1],paint)
+    box(x,.046*k,z,.226*k,.246*k,.21*k,wall)
+    add(gable,x,.213*k,z,[.131*k,.21*k,.088*k],wall,[-Math.PI/2,0,0])
+    box(x,.159*k,z,.239*k,.022*k,.221*k,timber)
+    box(x,.302*k,z,.03*k,.029*k,.269*k,main?'#dd8754':'#a1694a')
+    front(0,.064,.054,.134,timber)
+    front(0,.211,.039,.055,timber)
+    front(0,.211,.022,.043,'#ffca66',.109)
     for(const s of [-1,1]){
-      box(x+s*.071*k,.231*k,z,.217*k,.021*k,.256*k,k===1?'#924730':'#67453b',0,0,-s*.814)
-      box(x+s*.073*k,.109*k,z+.11*k,.033*k,.059*k,.008,timber)
+      box(x+s*.066*k,.224*k,z,.209*k,.02*k,.256*k,roof,0,0,-s*.858)
+      front(s*.102,.076,.016,.159,timber)
+      front(s*.064,.095,.042,.068,timber)
+      front(s*.064,.095,.026,.046,'#efbe6f',.109)
+      add(pane,x+s*.114*k,.091*k,z,[.054*k,.068*k,1],timber,[0,s*Math.PI/2,0])
     }
-    box(x+.077*k,.262*k,z,.038*k,.167*k,.044*k,'#988171')
-    box(x+.077*k,.342*k,z,.051*k,.024*k,.054*k,'#59493e')
+    if(main){
+      box(x,.013,z,.26,.064,.237,'#968574')
+      box(x+.074,.282,z-.043,.047,.187,.045,'#a58169')
+      box(x+.074,.371,z-.043,.067,.023,.06,'#614535')
+    }
   }
   return design
 }
@@ -172,20 +228,32 @@ function fence(){
 function landmark(beacon:boolean){
   const {box,cyl,design}=model(.22)
   const h=beacon?.784:.628
-  cyl(0,h*.45,0,.144,.206,h*1.16,'#d6c7aa')
-  cyl(0,.103,0,.21,.224,.219,'#968771')
-  cyl(0,h,0,.182,.177,.051,'#75533c')
-  box(0,.164,.183,.095,.254,.035,'#694638')
+  cyl(0,h*.45,0,.144,.206,h*1.16,'#edd7b1')
+  cyl(0,.057,0,.205,.224,.21,'#8a7e6b')
+  cyl(0,.162,0,.216,.214,.035,'#bcaa8c')
+  cyl(0,h,0,.205,.18,.054,'#674536')
+  box(0,.111,.194,.104,.245,.053,'#5b382a')
+  box(0,.231,.194,.143,.027,.081,'#a26642')
+  // Set the openings in the plaster, clear of the rotating sail plane.
+  for(let i=0;i<5;i++){
+    const a=i*2*Math.PI/5,c=Math.cos(a),s=Math.sin(a)
+    box(.165*s,.366,.165*c,.068,.114,.031,'#543b31',0,a)
+    box(.183*s,.369,.183*c,.038,.081,.012,'#ffd979',0,a)
+  }
   if(beacon){
     cyl(0,h+.117,0,.111,.117,.183,'#f4c26b',8)
     for(let i=0;i<6;i++)box(.11*Math.cos(i*1.047),h+.119,.11*Math.sin(i*1.047),.017,.19,.019,'#5d4532')
-    cyl(0,h+.269,0,.018,.166,.147,'#90422e',8)
+    cyl(0,h+.269,0,.018,.181,.147,'#90422e',8)
+    cyl(0,h+.197,0,.176,.185,.025,'#70452c',8)
     cyl(0,.548,0,.166,.177,.121,'#9d4834')
   }else{
-    cyl(0,h+.126,0,.032,.222,.206,'#8f4732',9)
+    cyl(0,h-.067,0,.185,.156,.087,'#864632')
+    cyl(0,h+.069,0,.178,.241,.092,'#873922',10)
+    cyl(0,h+.182,0,.029,.197,.164,'#b45937',10)
     box(0,h,.206,.091,.091,.241,'#704531')
     box(0,h,.298,.097,.097,.055,'#573d29')
   }
+  cyl(0,h+(beacon?.365:.296),0,.005,.039,.127,'#d2974b',6)
   return design
 }
 function sailboat(){
@@ -208,7 +276,7 @@ export function woodland(){
 }
 
 export function designs(){
-  const close={...movingDesigns(),round:keep(0),square:keep(1),bridge:bridge(),
+  const close={...movingDesigns(),round:keep(0),square:keep(1),bridge:bridge(true),
     grove:forest('grove'),pine:forest('pine'),oak:forest('oak'),stone:forest('stone'),
     houses:cottages(),fence:fence(),wheel:landmark(false),tower:landmark(true),sail:sailboat()}
   const far={round:outpost(false),square:outpost(true),pine:forest('pine',true),oak:forest('oak',true)}

@@ -34,7 +34,6 @@ export function noise(x:number,z:number) {
 // The west ford passes between E6 and J6. The same curves drive the water,
 // the crossings and the tracks so their positions do not depend on patch order.
 const sq=(x:number)=>x*x
-const bell=(x:number)=>Math.exp(-sq(x))
 export function ford(z:number) {
   const t=z-seedLocations[0].z
   const meander=17.5+.65*Math.sin(t*1.25)-.21*Math.sin(t*2.46)
@@ -68,18 +67,57 @@ function shore(x:number,z:number){
   return (density-.46)*1.5+.15*noise(x*2,z*2)+.057*noise(x*5,z*5)
 }
 
-const ridge=(t:number)=>Math.max(0,1-t*t)
+// The shoulders of the northern and southern ranges overlap, leaving passes
+// at the keeps and a bowl around the tarn. Each entry is a summit in map
+// units, its rise, the two lengths of its buttresses and their bearing.
+const summits=[
+  [70,14,.91,4.7,2.65,-.59], [73,12,1.74,4.9,3.1,-.45],
+  [78,13,2.31,5.3,4.8,.66], [81,14,1.94,4.9,3.6,.31],
+  [86,17,1.23,5.2,3.1,-.15], [82,18,1.75,4.6,3.4,-.56],
+  [78,17,2.93,6.8,5.3,-.67], [75,18,2.37,5.7,4.1,.52],
+  [72,20,1.28,5.6,3.4,-.32], [69,25,.99,5.8,3.3,-.4],
+  [78,24,2.25,5.2,3.7,.34], [81,25,1.61,4.2,3.8,-.71],
+  [87,27,1.84,5.1,4.1,.78], [90,30,.98,4.5,3.5,-.48],
+  [74,28,1.58,5,3.6,-.89], [75,31,1.81,5.5,4.2,.32],
+  [78,32,2.38,5.6,4.3,-.93], [81,30,2.76,5.1,4.7,.49],
+  [84,31,1.55,4.6,3.8,-.33],
+
+  [78,42,2.03,4.5,3.5,-.53], [81,41,2.47,5.3,3.7,-.34],
+  [85,43,1.64,4.5,3.4,.43], [88,45,1.02,4.2,3.2,.32],
+  [71,44,.93,5.4,3.7,-.35], [75,45,1.81,5.3,4.3,-.72],
+  [78,46,2.94,6.8,5.7,-.43], [80,45,2.41,4.7,3.6,.98],
+  [85,47,1.9,5.6,3.7,-.79], [83,50,1.35,4.5,3.5,.52],
+  [75,49,1.74,5,3.2,.8], [71,51,1.23,5.3,3.9,-.72],
+  [69,54,.88,4.5,3.2,.51], [73,55,1.73,5.5,4.5,-.61],
+  [76,56,2.83,6.3,5.1,.43], [79,55,2.27,5.8,4.4,-.57],
+  [83,55,1.73,5.6,3.5,-.83], [79,58,1.78,5,3.4,.41],
+  [71,59,1.35,5.9,3.1,-.32]
+].map(([x,z,h,a,b,angle])=>{
+  const c=Math.cos(angle),s=Math.sin(angle)
+  return {x,z,h,ux:c/a,uz:s/a,vx:-s/b,vz:c/b,r:Math.max(a,b)}
+})
+// Only test summits within reach. Include the maximum lateral displacement
+// from erosion in the bounds, so bins agree even on their shared edges.
+const ranges=patches.map(p=>summits.filter(m=>
+  Math.abs(m.x-p.x)<m.r+patchWidth/2+1 && Math.abs(m.z-p.z)<m.r+patchRows*rowStep/2+1))
 function range(x:number,z:number) {
   if(x<62)return 0
-  const n=noise(x*.79,z*.79)
-  const spine=x-80-3.8*Math.sin(z*.21)-1.5*Math.cos(z*.58)-.6*n
-  const pass=1-.86*bell((z-22)/1.57)-.78*bell((z-52)/1.66)
-  const west=ridge((spine+8+2.1*Math.sin(z*.55))/4.35)*(.64+.26*Math.sin(z*.64))
-  const main=ridge(spine/6.6)*(.98+.27*Math.sin(z*1.14))
-  const east=ridge((spine-7-2.3*Math.cos(z*.51))/4.8)*.76
-  const peaks=Math.max(west,main,east)
-  const strata=1.6+.54*n+.38*noise(x*1.88,z*1.88)+.18*noise(x*4,z*4)
-  return Math.min(2.85,peaks**1.68*strata*pass)
+  const near=ranges[patchIndex(x,z)]
+  if(!near.length)return 0
+  const fold=noise(x*.63+z*.29,z*.54-x*.18)
+  const u=x+.44*fold+.14*noise(1.48*x,1.24*z)
+  const v=z+.49*noise(z*.77,x*.53)+.17*fold
+  let peak=0
+  for(const m of near){
+    const dx=u-m.x,dz=v-m.z
+    const a=Math.abs(dx*m.ux+dz*m.uz),b=Math.abs(dx*m.vx+dz*m.vz)
+    // Sharper than an ellipse, with a gentler apron below the rock faces.
+    const t=1-Math.max(a,b)-.69*Math.min(a,b)
+    if(t>0)peak=Math.max(peak,m.h*t*(.52+.48*t))
+  }
+  if(!peak)return 0
+  const flutes=.69-Math.abs(noise(1.31*x+.52*z,.74*z-.43*x))
+  return peak+smooth(0,.94,peak)*(.26*flutes+.081*noise(2.62*x,z*2.42))
 }
 
 // Flatten a small terrace under every keep, with a gradual slope at its foot.
@@ -94,10 +132,13 @@ export function crowded(id:number){
   const a=locations[id]
   return localCastles(a.x,a.z).some(b=>b!==a && (a.x-b.x)**2+(a.z-b.z)**2<1.1)
 }
-function localCastles(x:number,z:number){
+function patchIndex(x:number,z:number){
   const i=clamp(Math.floor((x-.75)/patchWidth),0,columns/patchWidth-1)
   const j=clamp(Math.floor((z-north+rowStep*.5)/(patchRows*rowStep)),0,rows/patchRows-1)
-  return castles[i+j*columns/patchWidth]
+  return i+j*columns/patchWidth
+}
+function localCastles(x:number,z:number){
+  return castles[patchIndex(x,z)]
 }
 export function distanceToKeep(x:number,z:number){
   let d=9

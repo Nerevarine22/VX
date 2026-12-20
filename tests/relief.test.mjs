@@ -156,6 +156,21 @@ test('castles and layered trees keep their detail at intermediate zoom',()=>{
     assert.ok(thresholds[2].trees<thresholds[3].trees)
   }
 })
+test('a steep camera tilt still finds trees in the far visible row of bins',()=>{
+  const size={w:864,h:620},scene=new Scene()
+  const view={x:14,z:17.8,scale:35,tilt:.93,yaw:0}
+  const site={kind:'pine',x:view.x,y:plinth,z:30.25,size:1,tint:0xffffff}
+  const group=props(scene,[site],{value:0})
+  try{
+    const tree=scene.children[0].children[0]
+    for(const tilt of [.93,.2,.93]){
+      const camera={...view,tilt}
+      const point=projection(camera,size).screen(site.x,site.z)
+      group.render(camera,size,detailLimits(size),[])
+      assert.equal(tree.visible,point.y<size.h)
+    }
+  }finally{group.dispose(true)}
+})
 test('frame timing ignores idle gaps and isolated spikes, backs off first, then restores detail gradually',()=>{
   const detail=adaptiveDetail()
   const run=(n,ms)=>{for(let i=0;i<n;i++)detail.frame(ms)}
@@ -271,5 +286,26 @@ test('fields share the same texels across adjoining patches and empty land only 
   for(let row=0;row<n;row++){
     const start=row*n*4
     assert.deepEqual(left.subarray(start+offset*4,start+n*4),right.subarray(start,start+(n-offset)*4))
+  }
+})
+
+test('shared mountain samples agree across patch seams and both terrain resolutions',()=>{
+  const west=patches.find(p=>p.col===72&&p.row===15)
+  const seen=new Map()
+  for(const id of [west.id,west.id+1,-1-west.row/patchRows]){
+    const {positions,colors,sides}=buildTerrain(id,[],[])
+    let matches=0
+    for(let i=0;i<positions.length;i+=3){
+      const key=Math.round(positions[i]*100)+','+Math.round(positions[i+2]*100)
+      const previous=seen.get(key)
+      if(previous?.id===id)continue
+      const sample=[sides[4*i/3+3],colors[i],colors[i+1],colors[i+2]]
+      if(previous){
+        matches++
+        assert.deepEqual(sample,previous.sample,key)
+      }
+      seen.set(key,{id,sample})
+    }
+    if(id!==west.id)assert.ok(matches>10)
   }
 })

@@ -50,7 +50,8 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
   scene.background=new Color(0x1a3c48)
   let objects:ReturnType<typeof props>|undefined
   const floor=surfaces()
-  const ambient=foreground(renderer,camera,scene)
+  scene.add(floor.sea)
+  const ambient=foreground(renderer,camera,scene,floor)
   const parts=new Map<number,ReturnType<typeof terrain>>()
   const grounds:Mesh[]=[]
   const strips=Array.from({length:rows/patchRows},(_,i)=>-i-1)
@@ -98,6 +99,10 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
       if(pending)return
       objects?.dispose()
       objects=props(scene,data.sites,ambient.time)
+      // Link the five small animation programs while terrain is streaming.
+      // Otherwise the first sight of a distant flock or school of fish can
+      // force a synchronous WebGL program query mid-gesture.
+      renderer.compile(objects.moving,camera,scene)
       // Keep the previous surface in place while its replacement is built.
       for(const id of parts.keys())stale.add(id)
       invalidate()
@@ -188,7 +193,11 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     wanted.sort((a,b)=>distance(a)-distance(b))
     const incomplete=wanted.length||pending||(overview&&strips.some(id=>!parts.has(id)||stale.has(id)))
     load()
-    const live=!!visibleMotion && !incomplete && !overview && animate && ratio===1
+    // Draw open water behind the depth-tested landscape. The temporary
+    // overview strips don't write depth, so draw water first while loading.
+    floor.sea.renderOrder=backdrop.size?-2:1
+    const live=animate && !incomplete && !overview && ratio===1 &&
+      (visibleMotion||!grounds.length||grounds.some(p=>p.geometry.boundingBox!.min.y===0))
     ambient.paint(objects?.moving,live,seconds)
     const status=incomplete?'loading':'ready'
     if(canvas.dataset.lod!==(overview?'regional':'local'))canvas.dataset.lod=overview?'regional':'local'
@@ -212,6 +221,9 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     for(const land of parts.values())discard(land)
     floor.political.value.dispose()
     floor.detail.value.dispose()
+    floor.sky.value.dispose()
+    floor.sea.geometry.dispose()
+    floor.sea.material.dispose()
     objects?.dispose(true)
     ambient.dispose()
     renderer.dispose()

@@ -21,15 +21,19 @@ function paint(x:number,z:number,h:number) {
   const d=distanceToKeep(x,z)
   c=blend([142,124,93],c,smooth(.43,.95,d))
   c=blend([205,189,148],c,smooth(.027,.123,h))
-  const bare=smooth(.45,.92,h+wet*.068)
-  c=blend(c,blend([154,143,121],[63,82,105],clamp(.48+wet)),bare)
-  c=blend(c,[223,231,232],smooth(1.15,1.97,h-.26*wet))
   if(h>.4){
-    // Sample along the sunlight direction at a fixed distance in map units.
-    // The valley shading stays continuous across hexes and levels of detail.
-    const slope=height(x+.362,z-.168)-height(x-.362,z+.168)
-    const shade=smooth(.4,.85,h)*(clamp(slope*1.22,-1,1)-.25)
-    c=[Math.min(255,c[0]*(1+shade*.355)),Math.min(255,c[1]*(1+shade*.291)),Math.min(255,c[2]*(1+shade*.183))]
+    // Sample along the fixed world-space sun ray at both levels of detail.
+    // The difference gives the exposure, the second difference distinguishes
+    // snow-catching ledges and bright crests from dark ravines.
+    const toward=height(x-.397,z+.184),away=height(x+.397,z-.184)
+    const slope=away-toward,crest=clamp((2*h-toward-away)*1.38,-1,1)
+    const sun=smooth(-.61,.64,slope+.18*crest)
+    const rock=blend([53,73,91],[162,146,119],sun)
+    const snowline=h+.32*crest-.36*Math.abs(slope)-.33*wet
+    const snow=smooth(1.23,1.98,snowline)
+    const alpine=blend(rock,blend([104,139,176],[243,238,216],sun),snow)
+    const shade=clamp(.94+.22*crest+.16*wet,.63,1.04)
+    c=blend(c,[alpine[0]*shade,alpine[1]*shade,alpine[2]*shade],smooth(.44,.88,h+wet*.045))
   }
   return c
 }
@@ -58,7 +62,7 @@ function hexTemplate(n:number) {
       if(k<r)triangles.push(t,t+1,t+r+2)
     }
   }
-  return {vertices,triangles:new Uint16Array(triangles)}
+  return {n,vertices,triangles:new Uint16Array(triangles)}
 }
 const closeUp=hexTemplate(5),overview=hexTemplate(2)
 
@@ -66,7 +70,7 @@ export function buildTerrain(id:number,sites:Site[],paths:Road[]):TerrainData {
   // Negative IDs are the permanent low-detail coastline, in 5-row strips.
   const far=id<0
   const patch=far?{col:0,row:(-id-1)*patchRows}:patches[id]
-  const {vertices,triangles:pattern}=far?overview:closeUp
+  const {n,vertices,triangles:pattern}=far?overview:closeUp
   const cells:number[]=[]
   const lowX=patch.col===0?-2:patch.col, lowZ=patch.row===0?-3:patch.row
   const highX=far?columns:patch.col+patchWidth,highZ=patch.row+patchRows
@@ -85,20 +89,30 @@ export function buildTerrain(id:number,sites:Site[],paths:Road[]):TerrainData {
   const count=cells.length/3*vertices.length
   const positions=new Float32Array(3*count),colors=new Uint8Array(3*count)
   const sides=new Float32Array(4*count),triangles=new Uint16Array(cells.length/3*pattern.length)
+  // Adjacent hexes share their edge samples, even though they require
+  // distinct IDs. The lattice step is 1/(2n) horizontally and rowStep/(3n)
+  // vertically. Include the two extra cells of coastal padding on each axis.
+  const stride=(highX-lowX+4)*2*n
+  const samples=new Uint16Array(stride*(highZ-lowZ+5)*3*n)
   let addr=0,face=0
   for(let i=0;i<cells.length;i+=3){
     const index=cells[i],cx=cells[i+1],cz=cells[i+2],start=addr
     for(const {u,v,source,side,inset} of vertices){
       const x=cx+u,z=cz+v,p=3*addr,q=4*addr
       let h:number
+      let src=start+source
       if(source<0){
+        const key=Math.round((x-lowX)*2*n)+stride*Math.round(((z-north)/rowStep-lowZ+1)*3*n)
+        src=samples[key]-1
+        if(src<0)samples[key]=addr+1
+      }
+      if(src<0){
         h=height(x,z)
         const rgb=paint(x,z,h)
         colors[p]=rgb[0]
         colors[p+1]=rgb[1]
         colors[p+2]=rgb[2]
       }else{
-        const src=start+source
         h=sides[4*src+3]
         colors[p]=colors[3*src]
         colors[p+1]=colors[3*src+1]

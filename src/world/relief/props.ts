@@ -43,19 +43,26 @@ function landscapeMaterial(keep?:Design) {
           float top=texture2D(sunHeight,sun.xy+delta).r*2.;
           return smoothstep(.035,.089,top-sun.z);
         }
-        // Staggered blocks on the masonry and finer courses on the slate.
-        // Fade joints before they get smaller than a pixel during zoom.
-        float courses(){
+        // Warm ashlar, cool slate and a sunlit lip along each shingle row.
+        // Measure the footprint before staggering or wrapping the pattern.
+        vec3 courses(){
           vec3 n=normalize(cross(dFdx(wall.xyz),dFdy(wall.xyz)));
-          float row=wall.y*mix(15.,23.,wall.w);
-          float u=abs(n.x)>abs(n.z)?wall.z:wall.x;
-          float col=u*8.+.5*mod(floor(row),2.);
-          float px=fwidth(row);
-          float seam=min(fract(row),fract(col)*2.);
-          float weather=fract(dot(floor(vec2(col,row)),vec2(.373,.716)));
-          float joint=1.-smoothstep(0.,max(.12,px),seam);
-          float visible=(1.-smoothstep(.27,.67,px))*(1.-smoothstep(.72,.97,abs(n.y)));
-          return 1.+visible*(.116*(weather-.5)-.166*joint);
+          float slate=wall.w;
+          vec3 footprint=fwidth(wall.xyz);
+          bool side=abs(n.x)>abs(n.z);
+          float rows=mix(15.,24.,slate),cols=mix(8.,14.,slate);
+          float row=wall.y*rows;
+          float col=(side?wall.z:wall.x)*cols;
+          float px=max(footprint.y*rows,(side?footprint.z:footprint.x)*cols);
+          col+=.5*mod(floor(row),2.);
+          vec2 cell=floor(vec2(col,row)),uv=fract(vec2(col,row));
+          float tone=fract(dot(cell,vec2(.373,.716))+.037*cell.x*cell.y)-.5;
+          float seam=min(uv.y,uv.x*1.7);
+          float joint=1.-smoothstep(0.,max(.115,px),seam);
+          float lip=smoothstep(.76,1.,uv.y)*slate;
+          float visible=(1.-smoothstep(.23,.58,px))*(1.-smoothstep(.75,.97,abs(n.y)));
+          vec3 grain=mix(vec3(.176,.142,.112),vec3(.138,.175,.208),slate);
+          return 1.+visible*(grain*tone+.115*lip-.191*joint);
         }
       #endif
       void main(){
@@ -117,7 +124,9 @@ function batch(scene:Group,items:Site[],near:Design,far:Design,material:ShaderMa
     const dx=w*.5/v.scale+(group==='gull'?4.2:fort?1.27:.98)
     const dz=h*.5/v.scale+(group==='gull'?7.9:fort?3.04:1.93)
     let count=0,changed=false
-    const rx=Math.abs(cos)*dx+Math.abs(sin)*dz,rz=Math.abs(sin)*dx+Math.abs(cos)*dz
+    // The viewport covers more ground along camera depth when tilted.
+    // Gather all intersecting bins before testing individual objects.
+    const rx=Math.abs(cos)*dx+Math.abs(sin)*dz/tilt,rz=Math.abs(sin)*dx+Math.abs(cos)*dz/tilt
     const lift=Math.sin(v.tilt)
     const step=!trees||v.scale>=17?1:v.scale>=12?2:4
     for(let z=Math.max(0,Math.floor((v.z-rz)/6));z<=Math.min(12,(v.z+rz)/6);z++)

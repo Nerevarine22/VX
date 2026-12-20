@@ -12,11 +12,11 @@ const spans=[start-3.87,start+.045,start+3.46,7.67].map(z=>({x:ford(z),z})).conc
   [12.3,16.82,24.3,40.3,49.76,59.5].map(z=>({x:eastFork(z),z})))
 const bridgeOk=(x:number,z:number)=>height(x,z)<0&&height(x-.57,z)>0&&height(x+.57,z)>0
 const dyes=[0x285e61,0x90432d,0x405877,0x634f74,0x586540,0x853f3c]
-const pines=[0x295347,0x39634c,0x315855,0x496347]
-const oaks=[0x6e813c,0x778645,0x557246,0x918948]
-const copper=[0xa86031,0xb27e38,0x934c27,0xbf8239]
-const oakBrush=[0x60733e,0x4f6d41,0x67723a]
-const pineBrush=[0x345e50,0x3a603e,0x426644]
+const pines=[0x325e54,0x496e51,0x375958,0x526d4c]
+const oaks=[0x6b8047,0x848b50,0x59794c,0x928446]
+const copper=[0x99582f,0xb67b37,0x96462c,0xad6937]
+const oakBrush=[0x77854b,0x54704a,0x828345]
+const pineBrush=[0x457059,0x536b45,0x637843]
 function livery(id:number){
   if(dyes[id])return dyes[id]
   const color=parseInt(profileFor(id).fill.slice(1),16)
@@ -106,11 +106,16 @@ export function scenery(){
     const y=height(x,z)
     return y>.17 && y<.46 && Math.abs(height(x+.2,z)-y)<.066 && Math.abs(height(x,z-.18)-y)<.078
   }
-  for(const [x,z] of [[11.24,13.21],[22.76,15.08],[30.7,47.21],[64.65,31.3],[45.7,43.02],[40.5,30.08],[70.55,51.18],[23.27,8.83],[29.25,12.41],[36.96,21.29],[11.39,21.86],[19.62,16.57]]){
+  for(const [x,z] of [[11.24,13.21],[22.76,15.08],[30.7,47.21],[64.65,31.3],[45.7,43.02],[40.5,30.08],[70.55,51.18],[23.27,8.83],[29.25,12.41],[36.96,21.29],[11.39,21.86],[15.36,17.43]]){
     for(let j=0;j<18;j++){
       const a=x+.53*Math.cos(j*2.4),b=z+.53*Math.sin(j*2.4)
       if(!suitable(a,b,.44))continue
+      if(Math.abs(b-start)<1.87 && Math.abs(a-17.5)<1.37)continue
+      // The sail reaches past the mill's stone base. Keep the blade arc
+      // clear even when saplings are placed in the second pass.
+      const hubX=a+.324*Math.sin(.22),hubZ=b+.324*Math.cos(.22)
       place('wheel',a,b)
+      reserve(hubX,hubZ,.51)
       break
     }
   }
@@ -127,8 +132,9 @@ export function scenery(){
     const c=locations[i]
     for(let j=0;j<9;j++){
       const a=roll(i,322+j)*Math.PI*2,x=c.x+1.51*Math.cos(a),z=c.z+1.38*Math.sin(a)
-      if(i<2 && Math.abs(x-17.5)<2.65 || !suitable(x,z,.39))continue
-      place('houses',x,z,.86+.29*roll(i,334))
+      const size=.86+.29*roll(i,334)
+      if(i<2 && Math.abs(x-17.5)<2.65 || !suitable(x,z,.406*size))continue
+      place('houses',x,z,size,0xffffff,ground(x,z),.406*size)
       break
     }
   }

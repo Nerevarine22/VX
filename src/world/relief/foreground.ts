@@ -1,25 +1,38 @@
-import { AlwaysDepth, Color, DepthTexture, Mesh, NearestFilter, PlaneGeometry, Scene, ShaderMaterial,
+import { AlwaysDepth, Color, DepthTexture, Matrix4, Mesh, NearestFilter, PlaneGeometry, Scene, ShaderMaterial,
   WebGLRenderTarget, type Camera, type Group, type WebGLRenderer } from 'three'
+import { daylight } from './daylight.ts'
+import type { surfaces } from './surface.ts'
 
 // For a parked camera, keep a single color + depth image of the static
 // world. Restoring depth keeps fish behind banks and deer behind trees.
 // Camera gestures bypass this pass and draw the scene directly.
-export function foreground(renderer:WebGLRenderer,camera:Camera,scene:Scene){
+export function foreground(renderer:WebGLRenderer,camera:Camera,scene:Scene,floor:ReturnType<typeof surfaces>){
   const layer=new Scene()
-  const time={value:0}
+  const time=floor.wind
+  const toWorld=new Matrix4()
   // Terrain shaders write display-space colors. Match the default canvas
   // clear color when rendering the open sea into a linear target.
   const ocean=(scene.background as Color).clone().convertLinearToSRGB()
   const surface=new ShaderMaterial({
     depthFunc:AlwaysDepth,
-    uniforms:{image:{value:null},depthImage:{value:null}},
-    vertexShader:`void main(){gl_Position=vec4(position.xy,0.,1.);}`,
+    uniforms:{...floor.weather,toWorld:{value:toWorld},image:{value:null},depthImage:{value:null}},
+    vertexShader:`
+      varying vec2 screen;
+      void main(){screen=position.xy;gl_Position=vec4(screen,0.,1.);}`,
     fragmentShader:`
+      ${daylight}
+      uniform mat4 toWorld;
+      varying vec2 screen;
       uniform sampler2D image, depthImage;
       void main(){
         ivec2 p=ivec2(gl_FragCoord.xy);
-        gl_FragColor=texelFetch(image,p,0);
-        gl_FragDepth=texelFetch(depthImage,p,0).r;
+        vec4 base=texelFetch(image,p,0);
+        float depth=texelFetch(depthImage,p,0).r;
+        vec2 ground=(toWorld*vec4(screen,2.*depth-1.,1.)).xz;
+        float mask=2.*(1.-base.a);
+        vec3 lit=daylight(base.rgb,ground,max(0.,mask-1.));
+        gl_FragColor=vec4(mix(base.rgb,lit,min(mask,1.)),1.);
+        gl_FragDepth=depth;
       }`,
   })
   const quad=new Mesh(new PlaneGeometry(2,2),surface)
@@ -37,6 +50,7 @@ export function foreground(renderer:WebGLRenderer,camera:Camera,scene:Scene){
   }
   function paint(group:Group|undefined,cache:boolean,seconds:number){
     time.value=seconds
+    floor.cacheView.value=!!group&&cache
     if(!group||!cache){
       // Avoid reallocating full-size color and depth attachments when a
       // gesture briefly crosses the regional / local detail boundary.
@@ -60,6 +74,7 @@ export function foreground(renderer:WebGLRenderer,camera:Camera,scene:Scene){
     const original=scene.background
     scene.background=ocean
     renderer.render(scene,camera)
+    toWorld.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     scene.background=original
     renderer.setRenderTarget(null)
     renderer.render(layer,camera)

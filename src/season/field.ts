@@ -1,4 +1,3 @@
-import { createElement, Trees, Mountain, Wheat, Sprout, Pickaxe, Gem, Landmark, Waves } from 'lucide'
 import { byId, worldCells, PITCH, worldWidth, worldHeight, type Cell } from '../map.ts'
 import { icon, onPhone, raidMarks, titleCase, type RaidMark } from '../ui.ts'
 import { holdings } from '../world/castleSize.ts'
@@ -16,12 +15,6 @@ import '../world/atlas.css'
 import '../world/relief/relief.css'
 import './field.css'
 
-const symbols = {
-  forest:Trees, mountain:Mountain, plain:Wheat, herb:Sprout,
-  mine:Pickaxe, shrine:Gem, ruin:Landmark, water:Waves,
-}
-const art = Object.fromEntries(Object.entries(symbols).map(([type,symbol])=>[type,
-  createElement(symbol,{width:16,height:16,'aria-hidden':'true','stroke-width':2}).outerHTML]))
 const homes = castles.map(c=>c.home)
 const isReserve = (l:Lands,id:string)=>l.owners[id]===undefined && reserve.has(id)
 const describe = (l:Lands,id:string)=>{
@@ -64,7 +57,6 @@ function pinsFor(l:FieldState,seat:number,selected:string|null,marks:Map<string,
     el.classList.toggle('selected',selected===id)
     if (owner!==undefined) el.style.setProperty('--owner',roster[owner].color)
     el.setAttribute('aria-label',describe(l,id))
-    el.innerHTML=locked?icon('LockKeyhole',15):art[kind]
     plots.set(id,el)
   }
   if (!practice.size){
@@ -166,7 +158,7 @@ export function mountField(root:HTMLElement,onPick:(id:string)=>void) {
     if(scene){
       const ratio=navigating?(quality.profile==='low'?.65:.82):1
       const live=scene.render(view,size,Math.min(elapsed,5),ratio,{
-        seconds:now/1000,animate:moving()&&!navigating&&elapsed>1.85,profile:quality.profile,sizes,
+        seconds:moving()?now/1000:0,animate:moving()&&!navigating&&elapsed>1.85,profile:quality.profile,sizes,
       })
       if(navigating && canvas.dataset.ready==='ready')requestAnimationFrame(t=>quality.frame(t-now))
       if(live)idle=window.setTimeout(animate,60)

@@ -59,23 +59,35 @@ export function cover(id:number,sites:Site[],roads:Road[]) {
         break
       case 'pine':case 'oak':{
         const wide=kind==='oak'
-        stamp(x,z,.58*s,194,0,1.5)
+        stamp(x,z,.535*s,196,0,1.45)
         cast(.16,.283)
-        cast(.36,wide?.34:.278)
-        cast(.58,wide?.32:.23)
-        cast(.776,wide?.22:.165)
-        if(!wide){cast(.933,.112);cast(1.082,.066)}
+        cast(.36,wide?.302:.269)
+        cast(.58,wide?.273:.216)
+        cast(.776,wide?.199:.159)
+        if(wide){
+          stamp(x+.386*s,z-.398*s,.151*s,211,0,3)
+          stamp(x+.526*s,z-.06*s,.162*s,211,0,3)
+        }else{cast(.933,.112);cast(1.082,.066)}
         break
       }
       case 'grove':stamp(x,z,.424*s,219,0,1.6);cast(.31,.241);cast(.46,.119);break
       case 'fence':stamp(x+.061,z-.038,.394*s,132,0,1,.36);break
-      case 'bridge':stamp(x+.091,z-.095,.649,158,0,2,.41);break
+      case 'bridge':
+        stamp(x+.091,z-.095,.649,158,0,2,.41)
+        for(const side of [-1,1])stamp(x+.44*side,z,.188,218,0,2.3,1.48)
+        break
       case 'sail':stamp(x+.03,z,.31,113,0,2,.46);break
-      case 'wheel':case 'tower':cast(.53,.174);cast(.72,.12);cast(.339,.204)
+      case 'wheel':case 'tower':cast(.53,.183);cast(.72,.181);cast(.339,.204)
+        cast(kind==='tower'?.987:.866,.132)
         stamp(x,z,.359,231);break
       case 'stag':stamp(x+.076,z-.04,.227*s,154,0,1.5,.62);break
       case 'stone':cast(.107,.171,93);break
-      case 'houses':stamp(x+.088,z-.049,.378*s,184,0,1.55,.87);break
+      case 'houses':
+        stamp(x,z,.425*s,183,0,1.55,.87)
+        stamp(x+.19*s,z-.144*s,.209*s,224,0,3.1,.88)
+        stamp(x+.331*s,z+.119*s,.156*s,208,0,3.1)
+        stamp(x-.112*s,z+.046*s,.138*s,208,0,3.1)
+        break
     }
   }
   // One continuous falloff encodes distance from a trail. The material
