@@ -306,7 +306,7 @@ function pve({player:p,daily:d}:Props) {
   return `<div class="ct-split"><div>
     <div class="ct-banner ct-arena">${icon(Swords,25)}Training grounds</div>
     ${heading('Training battle',cfg.raid.seconds+' seconds')}
-    <p>Defeat the boss and both guards. No land or raid attempts are at stake. Used potions are spent.</p>
+    <p>Defeat the boss and both guards. No land is at stake. Used potions are spent.</p>
     <div class="ct-pair">Boss<b>${D.base.hp*C.pveHpFactor} HP</b></div>
     <div class="ct-pair">${D.base.guards} guards<b>${D.base.guardHp*C.pveHpFactor} HP each</b></div>
     <h4>${left?left+' rewarded win'+(left===1?'':'s')+' left today':'Practice only · rewards reset at '+reset}</h4>

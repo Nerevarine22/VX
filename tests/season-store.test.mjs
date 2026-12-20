@@ -92,7 +92,7 @@ test('intersecting raids race, then timeout unlocks land, independent direction 
   assert.equal(v.player.order.length,1)
   assert.equal(other.player.order.length,5)
   assert.equal(v.player.wallet[0],75)
-  assert.deepEqual(v.used,[1-win])
+  assert.deepEqual(v.used,[])
   assert.deepEqual(other.used,[])
   assert.deepEqual(v.locks,{})
 })
@@ -216,7 +216,7 @@ test('training rewards only first two wins and never consumes territory or PvP a
   assert.equal(s.daily.pveWins,2)
 })
 
-test('raid log append only, no client-reported win, consumable escrow on defeat, daily attempts',async()=>{
+test('raid log append only, no client-reported win, consumable escrow on defeat, immediate counterattack',async()=>{
   const g=await game()
   await g.act(0,'craft',{potion:'energy'})
   await g.act(0,'loadout',{items:['energy']})
@@ -235,9 +235,44 @@ test('raid log append only, no client-reported win, consumable escrow on defeat,
   const v=await g.read(0)
   assert.equal(v.player.inventory.energy,0)
   assert.equal(v.player.order.length,2)
-  assert.deepEqual(v.used,[1])
+  assert.deepEqual(v.used,[])
   const reverse=await g.raid(1,0)
   assert((await g.cmd(1,reverse)).run)
+})
+test('same-day rematches ignore previous daily reservations and still settle each new stake only once',async()=>{
+  const g=await game(),initial=await g.read(0)
+  const ids=new Set()
+  for(let round=0;round<4;round++){
+    const start=await g.raid(0,1)
+    assert.equal(start.epoch,initial.epoch)
+    const {run}=await g.cmd(0,start)
+    assert(run)
+    ids.add(run.id)
+    assert.equal((await g.cmd(0,start)).run.id,run.id)
+    assert.equal((await g.cmd(0,{...start,id:req()})).status,409)
+    if(!round){
+      // Simulate a raid started before the no-cooldown deployment.
+      await db.query('INSERT INTO s_pair(season,epoch,attacker,defender,raid) VALUES($1,$2,0,1,$3)',[initial.season,initial.epoch,run.id])
+    }
+    const win=round%2===1
+    const trace=win?scriptedBattle(run.setup):undefined
+    if(trace)g.time+=countTicks(trace)*10
+    const end={action:win?'finish':'forfeit',raid:run.id,trace}
+    const {report}=await g.cmd(0,end)
+    assert.equal(report.outcome,win?'win':'loss')
+    assert.deepEqual(report.cells,win?run.target:run.own)
+    assert.deepEqual((await g.cmd(0,end)).report,report)
+    const v=await g.read(0)
+    assert.deepEqual(v.used,[])
+    assert.deepEqual(v.locks,{})
+    assert.equal(v.recent.length,round+1)
+    assert.equal(v.owners.E7,0)
+    assert.equal(v.owners.B7,1)
+    assert.equal(v.owners.D7,win?0:1)
+  }
+  assert.equal(ids.size,4)
+  assert.equal((await g.read(0)).player.glory,20)
+  assert.equal((await db.query('SELECT raid FROM s_pair WHERE season=$1',[initial.season])).rows.length,1)
 })
 test('ruins grant loot once, paid expansion rounds each component and enforces daily limit',async()=>{
   const g=await game()

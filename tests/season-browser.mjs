@@ -94,7 +94,7 @@ try{
   await pause(1200)
   await act(a,'continue')
   console.log('Purchase, upgrade, attack, checkpoint, reload, forfeit passed')
-  // A spent attempt must leave a repeatable, no-stakes fight accessible.
+  // The next raid and free practice are both available after a loss.
   const commands=[]
   const record=r=>{
     if(r.method()==='POST'&&r.url().endsWith('/season'))commands.push(r.postDataJSON().action)
@@ -102,7 +102,7 @@ try{
   a.on('request',record)
   await click(a,'[data-castle=B7]')
   await a.waitForSelector('[data-do=practice]:visible')
-  assert.equal(await a.locator('[data-do=start]').count(),0)
+  await a.waitForSelector('[data-do=start]:enabled')
   await act(a,'practice')
   for(let i=0;i<2;i++){
     await a.waitForSelector('.sb-stage')
@@ -127,7 +127,7 @@ try{
   await snap(a,'stag-loss')
   await act(a,'practice-exit')
   a.off('request',record)
-  assert.ok(commands.every(action=>action==='view'))
+  assert.ok(commands.every(action=>action==='view'||action==='quote'))
   console.log('Repeated practice after a lost raid without campaign writes passed')
   await b.bringToFront()
   await b.waitForFunction(()=>document.querySelector('#ks-detail').textContent.includes('4 lands'))

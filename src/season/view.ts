@@ -167,13 +167,13 @@ export function rivalPanel(s:Session,d:number,k:number,group:Parcel|null,pins:Pa
   return html+(short>0?`<button class="ks-link" data-do="income" data-n="0">Need ${short} more gold · Find gold →</button>`:'')+
     `<div class="ks-raid-actions">${primary('start',offer?'Start raid · '+(fee?fee+' gold':'Free'):message?'Raid unavailable':'Checking land…',!!offer&&short<=0&&!ended(s))}
     <button class="ks-practice" data-do="practice" ${offer||message?'':'disabled'}>Practice<small>No risk</small></button></div>
-    ${explain('Tap border tiles to select them. Both sides need the same number of connected tiles. One land raid per rival per day. Practice uses no items or attempts.')}`
+    ${explain('Tap border tiles to select them. Both sides need the same number of connected tiles. '+(s.limitOncePerRivalPerDay===false?'Raid the same castle again immediately while you share a border.':'One land raid per rival per day.'))}`
 }
 export function practiceResult(d:string,heading:string,stats?:BattleStats){
   if(d==='King’s Duel'&&stats)return duelResult(heading,stats)
   return `<small>Practice · ${d}</small><h1>${heading}</h1>
     ${stats?combatStats(stats,true):''}
-    ${explain('No land, items or attempts spent.')}
+    ${explain('No land or items spent.')}
     ${primary('practice','Fight again')}
     ${d==='Full fight'||d==='Quick combat'?`<button class="ks-link" data-do="${d==='Full fight'?'quick':'full'}">Compare · ${d==='Full fight'?'Quick combat':'Standard combat'}</button>`:''}
     <div class="ks-quick"><button data-do="parry">Parry</button><button data-do="charge">Charge</button><button data-do="full">Full fight</button></div>
@@ -181,12 +181,16 @@ export function practiceResult(d:string,heading:string,stats?:BattleStats){
 }
 export function result(s:Session,r:Report){
   const pve=r.defender<0,win=r.outcome==='win'
+  const rematch=!pve&&!ended(s)&&!s.used.includes(r.defender)
+  const front=rematch&&stakes(s,s.seat,r.defender,1)
   const msg=r.outcome==='void'?'Raid cancelled':r.outcome==='timeout'?'Time expired':win?'Victory':'Defeat'
   return `<div class="ks-medal">${icon(win?'Trophy':'Shield',38)}</div><h1>${msg}</h1>
     <small>${pve?'Training ground':'Raid against '+label(r.defender)}</small>
     ${r.stats&&r.outcome!=='void'?combatStats(r.stats):''}
     ${r.cells.length?`<h3>${label(r.to!)} captured ${r.cells.join(' · ')}</h3>${explain('Your daily income · '+delta(r.rateDelta))}`:''}
     ${explain(r.outcome==='void'?'All items and fees refunded.':(r.glory?'+'+r.glory+' Glory · ':'')+(pve&&win?(r.reward.some(Boolean)?fmt(r.reward):'Practice · Daily rewards claimed'):'Items used · '+(r.spent.join(', ')||'None')))}
-    ${!pve&&r.outcome!=='void'?explain(s.used.includes(r.defender)?'Next attempt at '+nextDay(s)+' local time.':'A new day has begun.'):''}
-    ${primary('continue','Return to map')}`
+    ${rematch?explain(front?'Review the new border before starting the next raid.':'No shared tiles left to stake. Practice is still available.')+
+      primary('rematch',front?'Raid again':'Practice rematch'):
+      !pve&&s.used.includes(r.defender)?explain('Next attempt at '+nextDay(s)+' local time.'):''}
+    ${rematch?'<button class="ks-link" data-do="continue">Return to map</button>':primary('continue','Return to map')}`
 }

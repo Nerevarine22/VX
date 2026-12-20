@@ -15,6 +15,8 @@ type Row={seat:number;state:Lord;version:number}
 type Clock={s:string;ms:number;sec:number;day:number;ends:number|null;starts:number}
 type RunRow={config:Expedition;trace:Frame[];result:Report|null;ticks:number}
 const {economy:E,raid:R}=cfg
+// Test-world switch. Leave the packaged balance and existing histories intact.
+const limitOncePerRivalPerDay=false
 const campaign=(region:string)=>region+'-'+campaignVersion
 const previousRules=[campaignVersion,campaignVersion+'-crown-2',campaignVersion+'-stag-1.0',campaignVersion+'-stag-1.1']
 const sec=(ms:number)=>Math.floor(ms/1000)
@@ -103,6 +105,8 @@ function publicReport(r:Report):Change {
   return {id,at,attacker,defender,outcome,cells,to}
 }
 async function used(tx:Query,c:Clock,seat:number) {
+  // Ignore old daily reservations during the playtest, including today's.
+  if(!limitOncePerRivalPerDay)return []
   return (await tx.query('SELECT defender FROM s_pair WHERE season=$1 AND epoch=$2 AND attacker=$3',[c.s,c.day,seat])).rows.map(r=>r.defender as number)
 }
 async function view(tx:Query,c:Clock,seat:number):Promise<Reply>{
@@ -119,7 +123,7 @@ async function view(tx:Query,c:Clock,seat:number):Promise<Reply>{
   const captured=(await tx.query(`SELECT DISTINCT jsonb_array_elements_text(result->'cells') AS cell FROM s_run WHERE season=$1 AND ended IS NOT NULL`,[c.s])).rows.map(r=>r.cell)
   return {session:{...await land(tx,c.s),revision,season:c.s,now:c.ms,seat,starts:c.starts,ends:c.ends,epoch:c.day,
     defense,player,daily,nextSlots:next,version:me.version,run:active?{...active.config,trace:active.trace}:null,last:last?.result??null,
-    ranks,used:await used(tx,c,seat),recent:history.map(r=>publicReport(r.result)),captured}}
+    ranks,limitOncePerRivalPerDay,used:await used(tx,c,seat),recent:history.map(r=>publicReport(r.result)),captured}}
 }
 function ids(input:unknown):string[]{
   requireRule(Array.isArray(input)&&input.length<=R.maxStake&&input.every(x=>typeof x==='string'&&Object.hasOwn(types,x)),'Invalid tile selection.')
@@ -192,7 +196,9 @@ async function commit(tx:Query,c:Clock,seat:number,b:Command,id:string):Promise<
     const run:Expedition={...group,attacker:seat,defender,started:c.ms,deadline,settleBy,epoch:c.day,version:seasonVersion,setup,fee,id,defense,trace:[]}
     await tx.query('INSERT INTO s_run(season,id,attacker,defender,epoch,config,expires) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7)',[c.s,id,seat,defender,c.day,JSON.stringify(run),settleBy])
     if(raid){
-      await tx.query('INSERT INTO s_pair(season,epoch,attacker,defender,raid) VALUES($1,$2,$3,$4,$5)',[c.s,c.day,seat,defender,id])
+      if(limitOncePerRivalPerDay){
+        await tx.query('INSERT INTO s_pair(season,epoch,attacker,defender,raid) VALUES($1,$2,$3,$4,$5)',[c.s,c.day,seat,defender,id])
+      }
       await tx.query('UPDATE s_tile SET raid=$3,version=version+1 WHERE season=$1 AND cell=ANY($2::text[])',[c.s,cells,id])
     }
     await save(tx,c,me,before,pve?'training':'raid',id,cells)

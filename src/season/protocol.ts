@@ -31,7 +31,7 @@ export type Update={
 export interface Session extends Lands {
   season:string; now:number; seat:number; starts:number; ends:number|null; epoch:number; revision:number
   player:Player; daily:Daily; defense:Defense; nextSlots:string[]
-  used:number[]; recent:Change[]; ranks:{seat:number;glory:number}[]
+  limitOncePerRivalPerDay:boolean; used:number[]; recent:Change[]; ranks:{seat:number;glory:number}[]
   run:Expedition|null; last:Report|null; captured:string[]; version:number
 }
 export interface Reply {

@@ -374,6 +374,8 @@ async function launch(r:Expedition){
 async function conclude(report:Report){
   stop?.();stop=undefined
   fight.hidden=true
+  // The snapshot already includes the transfer and any earlier socket events.
+  pendingRefresh=false
   const reply=await send({action:'view'})
   s=reply.session!
   showing=report;running=''
@@ -410,12 +412,25 @@ async function action(btn:HTMLElement){
     return
   }
   if(a==='seat')return work(()=>connect(n))
-  if(a==='continue'&&showing){
+  if((a==='continue'||a==='rematch')&&showing){
     try{sessionStorage.removeItem(reportKey())}catch{/* Optional result marker. */}
-    const cells=showing.cells
+    const {cells,defender:opponent}=showing
     showing=undefined;screen.hidden=true;shell.hidden=false
     main()
     draw(cells)
+    if(a==='rematch'&&opponent>=0){
+      if(pendingRefresh){
+        pendingRefresh=false
+        await work(sync)
+        if(running||busy)return
+      }
+      if(!stakes(s,s.seat,opponent,1))return work(()=>practice(opponent))
+      // The last transfer changed the border. Always get a new one-tile
+      // preview and wait for an explicit start before reserving land.
+      preview(opponent)
+      field.focus(castles[s.seat].home)
+      return
+    }
     scheduleSync()
     return
   }
