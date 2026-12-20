@@ -4,9 +4,10 @@ import {existsSync,mkdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {localWorld} from '../world-server/local.mjs'
 
-const app=await localWorld({hosted:true,port:8794,ui:4193,channels:2})
+const openCastles=process.argv.includes('--open')
+const app=await localWorld({hosted:true,openCastles,port:8794,ui:4193,channels:2})
 const browser=await chromium.launch({channel:existsSync(chromium.executablePath())?undefined:'chrome',args:['--enable-unsafe-swiftshader']})
-const out='test-results/raid-ux'
+const out=openCastles?'test-results/public-castles':'test-results/raid-ux'
 mkdirSync(out,{recursive:true})
 try{
   const p=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}})
@@ -33,7 +34,34 @@ try{
     await visible('.to-raids')
     await tap('.to-raids')
   }
+  const request=(path,auth)=>fetch(app.api+'/'+path,{method:'POST',headers:{
+    Origin:app.origin,Authorization:auth,'Content-Type':'application/json','X-Test-Seat':'1'},
+    body:JSON.stringify({action:'view',demoSeat:1,seat:1})})
+  for(const path of ['session','season']){
+    for(const auth of ['Demo 2','Demo 48','Demo 00','Bearer invalid',''])
+      assert.equal((await request(path,auth)).status,401)
+    if(!openCastles)assert.equal((await request(path,'Demo 0')).status,401)
+  }
+  assert.equal((await request('found','Demo 0')).status,401)
+  if(openCastles){
+    const reply=await (await request('session','Demo 0')).json()
+    assert.equal(reply.seat,0,'Public profile must override untrusted body and internal header values')
+    for(const invite of app.invites)assert(!JSON.stringify(reply).includes(invite))
+  }
   await p.goto(app.origin)
+  if(openCastles){
+    await p.waitForSelector('#sync.online')
+    await p.waitForSelector('.relief canvas[data-ready=ready]')
+    for(const [width,height] of [[320,568],[568,320],[390,844]]){
+      await p.setViewportSize({width,height})
+      for(const id of [0,1])await visible('[data-seat="'+id+'"]')
+      await snap('choice-'+width)
+    }
+    await tap('[data-seat="1"]')
+    await visible('button.to-raids')
+    await tap('.world-user')
+    await visible('[data-seat="0"]')
+  }
   await open()
   await visible('[data-do=guest-raid]')
   await snap('guest')
@@ -45,20 +73,35 @@ try{
   await p.waitForSelector('#ks-fight.sb-raid #sb-hp')
   await tap('.sb-exit')
   await tap('.sb-forfeit')
-  await visible('#ks-invite')
-  await p.fill('#ks-invite','invalid')
-  await tap('#ks-join button')
-  await p.waitForSelector('#ks-reason:not(:empty)')
-  assert.deepEqual(commands,[])
-  await p.fill('#ks-invite','https://example.invalid/?raids&raid=auto#invite='+app.invites[1])
-  await tap('#ks-join button')
+  if(openCastles){
+    assert.equal(await p.locator('#ks-invite').count(),0)
+    assert.deepEqual(commands,[])
+    await tap('#ks-join [data-n="1"]')
+  }else{
+    await visible('#ks-invite')
+    await p.fill('#ks-invite','invalid')
+    await tap('#ks-join button')
+    await p.waitForSelector('#ks-reason:not(:empty)')
+    assert.deepEqual(commands,[])
+    await p.fill('#ks-invite','https://example.invalid/?raids&raid=auto#invite='+app.invites[1])
+    await tap('#ks-join button')
+  }
   await ready()
   await visible('[data-do=start]:enabled')
   assert.match(await p.innerText('.ks-preview-heading'),/fabriziodegeno/)
   assert.equal(new URL(p.url()).hash,'')
   assert(commands.every(a=>a==='view'||a==='quote'))
   // Switch to the other classic castle in the same tab. Raid must use that seat.
-  await p.goto(app.origin+'/?world#invite='+app.invites[0])
+  if(openCastles){
+    await p.reload()
+    await ready()
+    assert.match(await p.innerText('#ks-brief'),/CrypoTerri/)
+    await tap('#ks-day')
+    await tap('[data-do=seat][data-n="0"]')
+    await p.waitForFunction(()=>document.querySelector('#ks-brief')?.textContent.includes('fabriziodegeno'))
+    await p.goto(app.origin+'/?world')
+    await tap('[data-seat="0"]')
+  }else await p.goto(app.origin+'/?world#invite='+app.invites[0])
   await p.waitForSelector('button.to-raids')
   await p.waitForSelector('.relief canvas[data-ready=ready]')
   await snap('classic')
@@ -96,7 +139,7 @@ try{
   await p.waitForSelector('[data-do=rematch]')
   assert.equal(commands.filter(c=>c==='start').length,1)
   assert.deepEqual(errors,[])
-  console.log('PASS spectator, guest fight, invite, classic session, visible raid controls, server start and result')
+  console.log('PASS',openCastles?'public test profiles':'private invites','guest fight, classic session, visible raid controls, server start and result')
 }finally{
   await browser.close()
   await app.close()

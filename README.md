@@ -8,7 +8,7 @@ Use Node 24 and run `npm ci` followed by `npm run season:local`. Visit [the raid
 
 ## Shared world
 
-Open [Timeline Tactics](https://vx-ruddy.vercel.app/) to watch the shared frontier. **World** reveals all 48 castles and **Nearby** lists the current borders and eligible raids. The 46 fictional defenders use seeded stats and never consume X requests. Use a private castle link to play E6 or J6. [Practice](https://vx-ruddy.vercel.app/?practice) has unlimited local raids and the demo duel. See [World setup and operations](WORLD.md) for access, deployment and local testing.
+Open [Timeline Tactics](https://vx-ruddy.vercel.app/) to watch the shared frontier or choose the @fabriziodegeno or @CrypoTerri test castle without a code. Everyone using a test castle shares its progress. [Raid](https://vx-ruddy.vercel.app/?raids&raid=auto) opens the new raid preview after profile selection. **World** reveals all 48 castles and **Nearby** lists the current borders and eligible raids. The 46 fictional defenders use seeded stats and never consume X requests. [Practice](https://vx-ruddy.vercel.app/?practice) has unlimited local raids and the demo duel. See [World setup and operations](WORLD.md) for access, deployment and local testing.
 
 On WebGL 2 devices the world has 3D terrain and castles rendered with Three.js. Right-drag to orbit or tilt, scroll to zoom, or use two fingers to pinch and rotate. The compass faces north.
 

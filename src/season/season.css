@@ -12,6 +12,10 @@
 .ks-raid-banner h1{font-size:26px;text-shadow:0 1px 5px #000}
 #ks-join,.ks-guest{display:grid;gap:8px;text-align:left;width:100%}
 #ks-join label,.ks-guest b{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:650}
+#ks-join>b{font-size:16px}
+.ks-enter{--size:32px;display:flex;align-items:center;gap:10px;padding:7px 12px;min-height:48px;border-radius:6px;border:1px solid #536661;background:#233535;font-weight:650}
+.ks-enter:hover,.ks-enter:focus-visible{border-color:var(--sea);background:#243d3c}
+.ks-enter>svg:last-child{margin-left:auto;color:var(--sea)}
 #ks-join>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 #ks-invite{font:inherit;font-size:16px;color:inherit;background:#0f191b;border:1px solid #506360;border-radius:6px;padding:8px 11px;min-width:0}
 #ks-reason:empty{display:none}
@@ -23,6 +27,10 @@
  .ks-raid-banner,.ks-paper:has(#ks-join)>a{grid-column:1 / -1}
  .ks-raid-banner{min-height:64px;padding:10px}
  .ks-guest{border:0;padding:0}
+ .ks-paper:has(.ks-enter){gap:6px 16px;padding-bottom:6px}
+ .ks-paper:has(.ks-enter) .ks-raid-banner{min-height:46px;padding:6px}
+ #ks-join:has(.ks-enter){gap:4px}
+ .ks-enter{--size:26px;min-height:44px;padding:5px 8px}
 }
 .ks-medal{padding:17px;border-radius:50%;border:1px solid #9c8a66;color:#f1d294;background:#282820}
 .ks-combat-stats{display:grid;grid-template-columns:1fr 1.35fr 1fr;align-items:start;width:100%;padding:12px 0;border-block:1px solid #425052;color:#ccd5cf;font-size:12px}

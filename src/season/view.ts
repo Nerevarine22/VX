@@ -7,7 +7,8 @@ import { castles,neighbors,types,reserve,rescueOptions,canBuy,stakes,frontSettle
 import { mockDefense } from './metrics.ts'
 import { pursuit } from './stag.ts'
 import type { BattleStats } from './battle.ts'
-import { accelerated,local,now } from './network.ts'
+import { accelerated,local,publicSeats,now } from './network.ts'
+import { testSeats } from '../world/testAccess.ts'
 import type { Offer,Purchase,Session,Report } from './protocol.ts'
 
 const {economy:E,raid:R}=cfg
@@ -99,7 +100,7 @@ export function journal(s:Session,mode:'settings'|'rank'|'log'){
   if(mode==='settings')return title('How to play')+firstSteps(s)+`<div class="ks-daily"><b>${day(s)}</b>${new Date(now()).toISOString().slice(11,16)} UTC</div>`+
     explain('Mock X metrics. Defenses and daily limits reset at 00:00 UTC.'+(accelerated?' Advancing time affects both test castles.':''))+
     (accelerated?`<div class="ks-quick"><button data-do="hour">Advance 1h</button><button data-do="day">Next day</button></div>`:'')+
-    (local?`<h3>Play as</h3>${[0,1].map(i=>`<button class="ks-row" data-do="seat" data-n="${i}">${person(i,i===s.seat?'Playing':'Switch test profile')}${icon('ChevronRight')}</button>`).join('')}`:'')+
+    (local||publicSeats?`<h3>${publicSeats?'Shared test castles':'Play as'}</h3>${testSeats.map(i=>`<button class="ks-row" data-do="seat" data-n="${i}">${person(i,i===s.seat?'Playing':'Switch test profile')}${icon('ChevronRight')}</button>`).join('')}`:'')+
     `<div class="ks-quick"><button data-do="log">History</button><button data-do="rank">Standings</button></div><div class="ks-extras"><a href="/?practice">Practice &amp; duels</a><a href="/?world">Classic world</a></div>`
   if(mode==='log')return title('Battle log')+(s.recent.map(c=>{
     const d=c.attacker

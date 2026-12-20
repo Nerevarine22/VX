@@ -1,4 +1,5 @@
 import { seasonVersion as rules, type Command, type Reply, type Update } from './protocol.ts'
+import { authorization, testProfile } from '../world/testAccess.ts'
 
 const api=import.meta.env.VITE_WORLD_URL==='self'?location.origin:import.meta.env.VITE_WORLD_URL
 const key='vx.season.'+api
@@ -9,6 +10,7 @@ if(/^#invite=[\w-]{43}$/.test(location.hash)){
   history.replaceState(null,'',location.pathname+location.search)
 }
 export const local=!!import.meta.env.VITE_LOCAL_SEATS
+export const publicSeats=import.meta.env.VITE_OPEN_TEST_CASTLES==='true'
 export const accelerated=!!import.meta.env.VITE_TEST_SEASON
 export const signedIn=()=>!!token
 // Only extract the invite. Never navigate or send a request to a pasted URL.
@@ -18,18 +20,19 @@ export function useInvite(value:string){
   token=match[1]
 }
 export async function identity(seat:number){
+  if(publicSeats)return testProfile(seat)
   if(!local)throw Error('Open the private season link for your castle.')
   const response=await fetch('/local-seat?seat='+seat,{method:'POST'})
   if(!response.ok)throw Error('Test seat unavailable.')
-  token=await response.text()
+  return response.text()
 }
 let offset=0,sequence=0,latest=0
 export const now=()=>Date.now()+offset
-export async function send(command:Command):Promise<Reply>{
+export async function send(command:Command,credential=token):Promise<Reply>{
   const seq=++sequence
   const body=JSON.stringify({...command,rules})
   const res=await fetch(new URL('/season',api),{method:'POST',body,redirect:'error',
-    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    headers:{'Content-Type':'application/json',Authorization:authorization(credential)},
     keepalive:command.action==='checkpoint'&&body.length<32000,signal:AbortSignal.timeout(18000)})
   const reply:Reply=await res.json().catch(()=>({}))
   if(!res.ok||reply.error)throw Error(reply.error||'Cannot reach the test season. Retry.')
@@ -37,7 +40,10 @@ export async function send(command:Command):Promise<Reply>{
     latest=seq
     offset=reply.now-Date.now()
   }
-  if(reply.session)try{sessionStorage.setItem(key,token)}catch{/* Private browsing. */}
+  if(reply.session&&seq>=latest){
+    token=credential
+    try{sessionStorage.setItem(key,token)}catch{/* Private browsing. */}
+  }
   return reply
 }
 export function watch(onChange:(packet:Update)=>void,ready:(online:boolean)=>void){

@@ -17,7 +17,7 @@ New test maps have no end date or progress reset. The daily economy uses UTC. Sa
 
 On the hosted classic map, select **Raid** in the header. A signed-in test castle opens the first available one-tile preview. Select the rival's name to change opponents. **Start raid** is the only confirmation that puts land at stake. **Classic raid** opens the older combat mode.
 
-In a fresh tab, open your private raid QR or paste your private castle link into **Raid for territory**. Invites stay in the current tab. **Start practice raid** works without an invite and runs the same Stag King fight with a starter hero, without writing to the shared map. The public shortcut is [Raid](https://vx-ruddy.vercel.app/?raids&raid=auto).
+In a fresh tab, open [Raid](https://vx-ruddy.vercel.app/?raids&raid=auto) and select @fabriziodegeno or @CrypoTerri. The public playtest shares both profiles with everyone. The tab remembers the selection on reload. Use **How to play → Shared test castles** to switch. Links with `&seat=0` or `&seat=1` open the selected test profile directly. Existing private links still work. **Start practice raid** runs the same Stag King fight with a starter hero without writing to the shared map.
 
 * Your keep is E7. Click B7 or D4 to see the guard roster and both possible changes to production. Tap tiles to pin them into a connected stake. A castle is never eligible. The central gold mine D6 is a shared opportunity for the three neighbors.
 * The keep connects a two-tile front with a rear plain. Initially only ×1 and ×2 are available. To try ×3, settle F6 as the first player and C8 as the second. Each plain costs 30 gold and 5 wood as a first purchase. A stake of three costs 60 gold on entry.

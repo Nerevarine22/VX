@@ -7,7 +7,8 @@ import {mountField} from './field.ts'
 import {mountCastle} from './castle.ts'
 import {secondsToUnit,unitTime} from './guidance.ts'
 import {day,label,home,rivalPanel,property,journal,result,practiceResult,wallet} from './view.ts'
-import {send,identity,signedIn,useInvite,watch,local,now} from './network.ts'
+import {send,identity,signedIn,useInvite,watch,local,publicSeats,now} from './network.ts'
+import {testSeats,testSeat} from '../world/testAccess.ts'
 import type {Session,Command,Offer,Purchase,Expedition,Report,Update} from './protocol.ts'
 import {raidSetup,trainingSetup,type Setup,type Frame} from './battle.ts'
 import './season.css'
@@ -28,6 +29,7 @@ document.body.innerHTML=`<div id="ks-shell" hidden>
   <div id="ks-screen"><div class="ks-paper">Opening the frontier…</div></div>
   <div id="ks-toast" role="status" hidden></div>`
 const el=(id:string)=>document.getElementById('ks-'+id)!
+const entryTarget=new URLSearchParams(location.search).get('raid')
 const shell=el('shell'), detail=el('detail'), side=el('side'), castle=el('castle'), fight=el('fight'), screen=el('screen')
 let field:ReturnType<typeof mountField>
 let s:Session
@@ -395,8 +397,7 @@ async function conclude(report:Report){
   overlay(result(s,report))
 }
 async function connect(seat?:number){
-  if(seat!==undefined)await identity(seat)
-  const data=await send({action:'view'})
+  const data=await send({action:'view'},seat===undefined?undefined:await identity(seat))
   s=data.session!
   screen.hidden=castle.hidden=true
   shell.hidden=false
@@ -424,7 +425,14 @@ async function action(btn:HTMLElement){
     else if(local&&isDrill(a))return work(()=>practice(a))
     return
   }
-  if(a==='seat')return work(()=>connect(n))
+  if(a==='seat'&&!running&&!showing&&!busy&&(local||publicSeats)){
+    const entering=!s
+    if(entering&&publicSeats)el('reason').textContent='Opening castle…'
+    return work(async()=>{
+      await connect(n)
+      if(entering&&publicSeats)openFront(entryTarget)
+    }).catch(e=>{if(!s)startError(e);else toast(warn(e))})
+  }
   if(!s&&a==='guest-raid'&&!running)return work(async()=>{
     btn.textContent='Preparing arena…'
     try{await practice(1)}finally{btn.textContent='Start practice raid'}
@@ -538,13 +546,18 @@ window.setInterval(()=>{if(s&&!document.hidden&&!running&&!showing&&!busy)schedu
 function raidLobby(message=''){
   shell.hidden=true
   overlay(`<div class="ks-raid-banner"><h1>Castle raid</h1></div>
-    <form id="ks-join">
+    ${publicSeats?`<section id="ks-join">
+      <b>Choose a test castle</b>
+      <small>Land and resources are shared with other testers.</small>
+      ${testSeats.map(i=>`<button class="ks-enter" data-do="seat" data-n="${i}">${avatar(i)}${label(i)}${icon('ChevronRight',18)}</button>`).join('')}
+      <p id="ks-reason" role="alert"></p>
+    </section>`:`<form id="ks-join">
       <label for="ks-invite">Raid for territory</label>
       <small>Scan your castle QR or paste your private invite below.</small>
       <div><input id="ks-invite" type="password" required autocomplete="off" placeholder="Castle link or code">
       <button class="ks-primary" type="submit">Join</button></div>
       <p id="ks-reason" role="alert"></p>
-    </form>
+    </form>`}
     <div class="ks-guest">
       <b>${icon('Swords',17)} The Stag King</b>
       <small>Guest battle · 120 seconds · No land or items at risk</small>
@@ -552,6 +565,7 @@ function raidLobby(message=''){
     </div>
     <a href="/?world">Classic world</a>`)
   el('reason').textContent=message
+  if(publicSeats)return
   el('join').onsubmit=e=>{
     e.preventDefault()
     if(busy||running)return
@@ -573,24 +587,18 @@ function startError(e:unknown){
 }
 async function openSeason(){
   const url=new URL(location.href)
-  const target=url.searchParams.get('raid')
-  if(!local){
-    if(!signedIn())return raidLobby()
-    await connect()
-    return openFront(target)
-  }
-  // Local playtest links can select the same demo seats as the picker and
-  // open a preview. A reload should follow the current seat and active run.
   const seat=url.searchParams.get('seat')
-  const selected=seat==='0'||seat==='1'?Number(seat):undefined
-  if(seat!==null || target!==null){
+  const selected=local||publicSeats?testSeat(seat):undefined
+  // Keep a selected profile in this tab. Never replay a switch on refresh.
+  if(seat!==null || entryTarget!==null){
     url.searchParams.delete('seat')
     url.searchParams.delete('raid')
     history.replaceState(null,'',url)
   }
-  await connect(selected??(signedIn()?undefined:0))
+  if(!local&&selected===undefined&&!signedIn())return raidLobby()
+  await connect(selected??(local&&!signedIn()?0:undefined))
   const drill=url.searchParams.get('drill')
-  if(isDrill(drill)&&!running&&!showing)return practice(drill)
-  openFront(target)
+  if(local&&isDrill(drill)&&!running&&!showing)return practice(drill)
+  openFront(entryTarget)
 }
 void openSeason().catch(startError)

@@ -8,11 +8,13 @@ import type { Receipt } from '../src/raid/state.ts'
 import { asGame, castleSummary, raidWindow, rulesVersion } from '../src/world/protocol.ts'
 import type { Board, Result, Seat } from '../src/world/protocol.ts'
 import { verifyRun } from '../src/world/replay.ts'
+import type { TestSeat } from '../src/world/testAccess.ts'
 
 export type Query = {query:(sql:string, args?:unknown[])=>Promise<{rows:any[]}>}
 export type Database = Query & {transaction:<T>(fn:(tx:Query)=>Promise<T>)=>Promise<T>}
 type Action = 'found'|'move'|'session'|'start'|'defend'|'finish'|'forfeit'|'snapshot'|'maintenance'|'ack'
-export type Command = {action:Action; region:string; tokenHash?:string; body?:Record<string,unknown>}
+export type Access = {region:string; tokenHash?:string; demoSeat?:TestSeat}
+export type Command = Access & {action:Action; body?:Record<string,unknown>}
 type ResponseData = Partial<Result> & {publish?:boolean; error?:string; status?:number}
 const error=(message:string,status=409)=>({error:message,status})
 // Shared-world playtest. Keep the shield field for existing clients and saves.
@@ -23,6 +25,16 @@ const uuid=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 export async function digest(token:string) {
   const data=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))
   return Array.from(new Uint8Array(data),b=>b.toString(16).padStart(2,'0')).join('')
+}
+
+// Only the Worker supplies demoSeat. Never use a seat from the request body.
+export async function playerSeat(db:Query,{region,tokenHash,demoSeat}:Access):Promise<number|undefined>{
+  if(demoSeat!==undefined){
+    if(demoSeat!==0&&demoSeat!==1)return
+    return (await db.query('SELECT seat FROM world_players WHERE region=$1 AND seat=$2',[region,demoSeat])).rows[0]?.seat
+  }
+  if(!tokenHash)return
+  return (await db.query('SELECT seat FROM world_players WHERE region=$1 AND token_hash=$2',[region,tokenHash])).rows[0]?.seat
 }
 
 async function summaries(db:Query, now:number):Promise<Board['summaries']> {
@@ -132,15 +144,15 @@ async function settle(tx:Query,board:Board,now:number,verified:ReturnType<typeof
 
 // A single locked snapshot decides the cell, starter land and identity.
 // Neither a client-supplied seat nor a client-supplied list of tiles is trusted.
-async function place(db:Database,{region,tokenHash,action,body={}}:Command,now:number) {
+async function place(db:Database,cmd:Command,now:number) {
+  const {region,tokenHash,action,body={}}=cmd
   const {id,cell}=body
   if(body.rules!==rulesVersion)return error('The rules have changed. Reload this page.')
   if(typeof id!=='string'||!uuid.test(id))return error('Invalid placement ID.',400)
-  if(!tokenHash || !/^[a-f0-9]{64}$/.test(tokenHash))return error('Missing castle key.',401)
+  if((action==='found'||cmd.demoSeat===undefined)&&(!tokenHash || !/^[a-f0-9]{64}$/.test(tokenHash)))return error('Missing castle key.',401)
   return db.transaction(async tx=>{
     const board=await read(tx,region,true)
-    const {rows}=await tx.query('SELECT seat FROM world_players WHERE region=$1 AND token_hash=$2',[region,tokenHash])
-    const owner:number|undefined=rows[0]?.seat
+    const owner=await playerSeat(tx,cmd)
     const founding=action==='found'
     if(owner!==undefined){
       const prior=await tx.query('SELECT new_home,old_home FROM world_placements WHERE region=$1 AND seat=$2 AND request_id=$3',
@@ -204,9 +216,8 @@ export async function execute(db:Database,cmd:Command,now=Date.now()):Promise<Re
     const pending=changed || !!(await tx.query('SELECT 1 FROM world_outbox WHERE region=$1 LIMIT 1',[region])).rows.length
     return {board,now,publish:pending}
   })
-  const {rows}=await db.query('SELECT seat FROM world_players WHERE region=$1 AND token_hash=$2',[region,cmd.tokenHash])
-  if (!rows.length) return error('Invalid castle invite.',401)
-  const seat=rows[0].seat as Seat
+  const seat=await playerSeat(db,cmd)
+  if (seat===undefined) return error('Invalid castle invite.',401)
   if (action==='session') return {seat,board:await read(db,region),now}
   if (body.rules!==rulesVersion) return error('The rules have changed. Reload this page.')
   const id=body.id

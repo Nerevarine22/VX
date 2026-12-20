@@ -1,4 +1,4 @@
-import type {Database, Query} from './store.ts'
+import {playerSeat,type Access,type Database,type Query} from './store.ts'
 import {cfg,accrue,newDay,newPlayer,add,sub,scale,hero,rate100,manage,reserve,refund,settlementCost,canPay,epoch,epochStart,zero} from '../src/season/economy.ts'
 import type {Player,Daily} from '../src/season/economy.ts'
 import {types,castles,initialOwners,validStakes,canBuy} from '../src/season/land.ts'
@@ -9,7 +9,7 @@ import {countTicks,hz,raidSetup,usesDuelControls,verifyBattle} from '../src/seas
 import type {Frame} from '../src/season/battle.ts'
 import {campaignVersion,seasonVersion,type Reply,type Expedition,type Command,type Change,type Outcome,type Report,type Update} from '../src/season/protocol.ts'
 
-export type SeasonCommand={region:string;tokenHash?:string;body?:Command;system?:'sweep'|'sent'|'void'}
+export type SeasonCommand=Access & {body?:Command;system?:'sweep'|'sent'|'void'}
 type Lord={player:Player;day:number;daily:Daily;defense:Defense;next:string[]}
 type Row={seat:number;state:Lord;version:number}
 type Clock={s:string;ms:number;sec:number;day:number;ends:number|null;starts:number}
@@ -374,14 +374,14 @@ export async function executeSeason(db:Database,op:SeasonCommand,now=Date.now())
       await db.query('UPDATE s_event SET sent=true WHERE season=$1 AND revision=$2',[s,b.revision])
       return {done:true}
     }
-    const {rows:[user]}=await db.query('SELECT seat FROM world_players WHERE region=$1 AND token_hash=$2 AND seat IN (0,1)',[op.region,op.tokenHash])
-    if(!user)return {status:401,error:'This map is for the two invited test castles.'}
+    const seat=await playerSeat(db,op)
+    if(seat!==0&&seat!==1)return {status:401,error:'Choose one of the two test castles.'}
     requireRule(b.rules===seasonVersion,'Reload for the latest raid rules.')
     if(b.action==='view'){
-      const due=await db.query("SELECT id FROM s_run WHERE season=$1 AND ended IS NULL AND (expires<=$2 OR config->>'version'=ANY($4::text[])) AND (attacker=$3 OR defender=$3) LIMIT 8",[c.s,c.ms,user.seat,previousRules])
-      for(const row of due.rows)await resolve(db,c,user.seat,{raid:row.id},'sweep')
+      const due=await db.query("SELECT id FROM s_run WHERE season=$1 AND ended IS NULL AND (expires<=$2 OR config->>'version'=ANY($4::text[])) AND (attacker=$3 OR defender=$3) LIMIT 8",[c.s,c.ms,seat,previousRules])
+      for(const row of due.rows)await resolve(db,c,seat,{raid:row.id},'sweep')
     }
-    return {...await act(db,c,user.seat,b),now}
+    return {...await act(db,c,seat,b),now}
   }catch(err){
     if(err instanceof Rejected)return {status:409,error:err.message}
     throw err

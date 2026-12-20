@@ -8,6 +8,7 @@
   "preview_urls": false,
   "vars": {
     "REGION": "frontier",
+    "OPEN_TEST_CASTLES": "true",
     "APP_ORIGIN": "https://vx-ruddy.vercel.app",
     "CHANNELS": "16"
   },

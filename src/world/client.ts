@@ -16,7 +16,8 @@ import { assign, dayNumber, lineup, type Card } from '../defense/lineup.ts'
 import { exitRaid, play, showReceipt } from '../raid/session.ts'
 import { asGame, neighbors, rival, type Board, type Change, type Result, type Seat } from './protocol.ts'
 import { record, replay, type Frame } from './replay.ts'
-import { command, invited, openRaidTest, personalKey, privateLink, reserveKey, savePersonal, setInvite, watch } from './channel.ts'
+import { command, demoPlaying, invited, openRaidTest, personalKey, privateLink, publicSeats, reserveKey, savePersonal, setInvite, watch } from './channel.ts'
+import { testProfile } from './testAccess.ts'
 import { panel, type Screen } from './view.ts'
 
 document.body.classList.add('shared')
@@ -78,7 +79,7 @@ function render() {
   shieldDeadline=Math.min(...board.shields.filter(end=>end>time))
   const compact=onPhone.matches && screen==='map' && !details && !board.active
   sheet.dataset.view=compact?'compact':screen
-  sheet.classList.toggle('local-guest',!!import.meta.env.VITE_LOCAL_SEATS && seat===null)
+  sheet.classList.toggle('local-guest',(publicSeats||!!import.meta.env.VITE_LOCAL_SEATS) && seat===null)
   arena.dataset.revision=String(board.revision)
   arena.innerHTML=`<section class="world-panel">${placement?sitePanel(board,seat,placement):panel(board,seat,screen,now(),selected,draft,
     !!board.active && !!saved(board.active.run.id),compact)}</section>`
@@ -189,7 +190,7 @@ function leave() {
   go('map')
   redraw()
 }
-async function join(value?:string,review?:number) {
+async function join(value?:string,review?:number,profile?:number) {
   if (value!==undefined) {
     // Accept a private link copied from the launcher as well as a bare invite.
     // Never make a request to an address supplied in the form.
@@ -197,7 +198,9 @@ async function join(value?:string,review?:number) {
     if (!code) throw Error('Paste the private castle link or code.')
     setInvite(code)
   }
-  const data=await command('session')
+  const demo=profile===undefined?undefined:testProfile(profile)
+  const data=await command('session',{},demo)
+  if(demo)setInvite(demo)
   seat=data.seat!
   if(seat>=initialCastles.length)savePersonal()
   selected=defaultTarget(data.board,seat)
@@ -330,16 +333,17 @@ async function act(action:string,button:HTMLButtonElement) {
     }
     return
   }
-  if (action==='seat' && import.meta.env.VITE_LOCAL_SEATS) {
-    const review=button.dataset.review
+  if (action==='seat' && seat===null && (publicSeats||import.meta.env.VITE_LOCAL_SEATS)) {
+    const review=button.dataset.review===undefined?undefined:Number(button.dataset.review)
+    if(publicSeats)return join(undefined,review,Number(button.dataset.seat))
     const res=await fetch('/local-seat?seat='+button.dataset.seat,{method:'POST'})
     if (!res.ok) throw Error('Local seat unavailable.')
-    return join(await res.text(),review===undefined?undefined:Number(review))
+    return join(await res.text(),review)
   }
   if (action==='map' || action==='log' || action==='nearby') return go(action)
   if (action==='select') return choose(Number(button.dataset.id))
   if (seat===null) return
-  if (action==='leave' && confirm('Leave this castle? You will need your invite to rejoin.')) return leave()
+  if (action==='leave' && (demoPlaying()||confirm('Leave this castle? You will need your invite to rejoin.'))) return leave()
   if (action==='defense' || action==='confirm') return go(action)
   if (action==='lock') {
     const info=lineup(board.schedules[seat],now())

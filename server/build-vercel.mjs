@@ -13,6 +13,7 @@ if (existsSync(output)) {
 mkdirSync(output,{recursive:true})
 process.env.VITE_WORLD_URL=workerOrigin
 process.env.VITE_WORLD_REGION='frontier'
+process.env.VITE_OPEN_TEST_CASTLES='true'
 delete process.env.VITE_LOCAL_SEATS
 await build({build:{outDir:join(output,'static')}})
 writeFileSync(join(output,'config.json'),JSON.stringify({

@@ -6,6 +6,7 @@ import { collect } from './collection.ts'
 import { digest, execute } from './store.ts'
 import type { Command, Query } from './store.ts'
 import type { Board } from '../src/world/protocol.ts'
+import { demoSeat, testSeat } from '../src/world/testAccess.ts'
 
 interface Env {
   ROOMS:DurableObjectNamespace<MapRoom>
@@ -17,6 +18,7 @@ interface Env {
   REGION:string
   APP_ORIGIN:string
   CHANNELS:string
+  OPEN_TEST_CASTLES?:string
   // Injected by Miniflare only. There is no public database proxy.
   LOCAL_STORE?:Fetcher
 }
@@ -115,11 +117,14 @@ export class Coordinator extends DurableObject<Env> {
   }
   async fetch(req:Request) {
     const path=new URL(req.url).pathname
+    const access={
+      tokenHash:req.headers.get('X-Invite-Digest')??undefined,
+      demoSeat:this.env.OPEN_TEST_CASTLES==='true'?testSeat(req.headers.get('X-Test-Seat')):undefined,
+    }
     if(path==='/season'){
-      const tokenHash=req.headers.get('X-Invite-Digest')!
       const body=await parse(req,400000)
       if(!body)return Response.json({error:'Invalid command.'},{status:400})
-      const reply=await seasonal(this.env,{body,tokenHash})
+      const reply=await seasonal(this.env,{body,...access})
       if(reply.wake)await this.seasonWake(reply.wake)
       if(reply.update)this.ctx.waitUntil(this.deliver(reply.update))
       return Response.json(reply,{status:reply.status??200})
@@ -142,8 +147,7 @@ export class Coordinator extends DurableObject<Env> {
     const action=path.slice(1) as 'session'|'defend'|'start'|'finish'|'forfeit'|'found'|'move'
     const body=await parse(req,action==='finish'?MAX_BODY:1024)
     if (!body) return Response.json({error:'Invalid request.'},{status:400})
-    const tokenHash=req.headers.get('X-Invite-Digest')!
-    const result=await call(this.env,{action,body,tokenHash})
+    const result=await call(this.env,{action,body,...access})
     if (result.error) return Response.json({error:result.error},{status:result.status??400})
     const {seat,board,receipt,now}=result
     if (result.publish && board) {
@@ -259,10 +263,16 @@ export default {
       if (!(await (action==='season'?env.SEASON_WRITES:env.WRITES).limit({key:req.headers.get('CF-Connecting-IP')||'local'})).success) {
         return fail(429,'Too many requests. Wait a minute.')
       }
-      const token=req.headers.get('Authorization')?.match(/^Bearer ([\w-]{43})$/)?.[1]
-      if (!token) return fail(401,'Enter your castle invite.')
+      const auth=req.headers.get('Authorization')
+      const token=auth?.match(/^Bearer ([\w-]{43})$/)?.[1]
+      const seat=env.OPEN_TEST_CASTLES==='true'&&action!=='found'?demoSeat(auth):undefined
+      if (!token&&seat===undefined) return fail(401,'Choose a test castle or open a private link.')
+      // Rebuild the internal headers. A public selector never yields a private key.
+      const access=new Headers()
+      if(token)access.set('X-Invite-Digest',await digest(token))
+      else access.set('X-Test-Seat',String(seat))
       const response=await (action==='season'?seasonCoordinator(env):coordinator(env)).fetch('https://private/'+action,{
-        method:'POST',body:req.body,headers:{'X-Invite-Digest':await digest(token)},
+        method:'POST',body:req.body,headers:access,
       })
       return new Response(response.body,{status:response.status,headers:{...headers,'Content-Type':'application/json'}})
     } catch {

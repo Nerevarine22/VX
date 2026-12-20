@@ -7,7 +7,7 @@ import { seasonSchema } from './season-init.mjs'
 import { execute, seed } from './store.ts'
 import { keys, region, schema, token } from './init.mjs'
 
-export async function localWorld({persistent=false,port=8787,ui=4175,channels=4,season=false,hosted=false}={}) {
+export async function localWorld({persistent=false,port=8787,ui=4175,channels=4,season=false,hosted=false,openCastles=false}={}) {
   const origin='http://127.0.0.1:'+ui
   const invites=persistent?keys(season?'season-invites':'local-invites'):[token(),token()]
   const db=new PGlite(persistent?(season?'data/season-pg':'data/world-pg'):undefined)
@@ -29,7 +29,7 @@ export async function localWorld({persistent=false,port=8787,ui=4175,channels=4,
   const mf=new Miniflare(convertV4MiniflareOptions({
     modules:true,script:script.outputFiles[0].text,host:'127.0.0.1',port,compatibilityDate:'2026-03-01',
     compatibilityFlags:['nodejs_compat'],
-    bindings:{REGION:region,CHANNELS:String(channels),APP_ORIGIN:origin},
+    bindings:{REGION:region,CHANNELS:String(channels),APP_ORIGIN:origin,OPEN_TEST_CASTLES:String(openCastles)},
     durableObjects:{ROOMS:{className:'MapRoom',useSQLite:true},COORDINATORS:{className:'Coordinator',useSQLite:true}},
     ratelimits:{SEASON_WRITES:{namespace_id:'81529409',simple:{limit:180,period:60}},WRITES:{namespace_id:'81529301',simple:{limit:30,period:60}}},
     serviceBindings:{LOCAL_STORE:async req=>{
@@ -60,7 +60,8 @@ export async function localWorld({persistent=false,port=8787,ui=4175,channels=4,
   process.env.VITE_WORLD_URL=api
   // This local-only picker always uses disposable invites, never Neon credentials.
   const app=await createServer({server:{host:'127.0.0.1',port:ui,strictPort:true,hmr:persistent},
-    define:{'import.meta.env.VITE_LOCAL_SEATS':JSON.stringify(!hosted),'import.meta.env.VITE_TEST_SEASON':JSON.stringify(season&&!hosted)},
+    define:{'import.meta.env.VITE_LOCAL_SEATS':JSON.stringify(!hosted),'import.meta.env.VITE_TEST_SEASON':JSON.stringify(season&&!hosted),
+      'import.meta.env.VITE_OPEN_TEST_CASTLES':JSON.stringify(String(openCastles))},
     plugins:hosted?[]:[{name:'local-seats',configureServer(server){
       server.middlewares.use('/local-seat',(req,res)=>{
         const seat=req.url==='/?seat=0'?0:req.url==='/?seat=1'?1:null

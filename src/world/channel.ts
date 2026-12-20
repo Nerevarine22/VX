@@ -1,6 +1,8 @@
 import { rulesVersion, type Result } from './protocol.ts'
+import { authorization, demoSeat } from './testAccess.ts'
 
 const base=import.meta.env.VITE_WORLD_URL==='self' ? location.origin : import.meta.env.VITE_WORLD_URL
+export const publicSeats=import.meta.env.VITE_OPEN_TEST_CASTLES==='true'
 // A deployment can briefly serve two Worker versions. Never compare
 // revision numbers across independent maps, even after reconnecting.
 const expectedRegion=import.meta.env.VITE_WORLD_REGION||'frontier'
@@ -16,9 +18,15 @@ if (/^#invite=[\w-]{43}$/.test(location.hash)) {
   history.replaceState(null,'',location.pathname+location.search)
 }
 export const invited=()=>Boolean(token)
+export const demoPlaying=()=>demoSeat(token)!==undefined
 // Reuse the signed-in test seat in this tab without putting its invite in the URL.
 export function openRaidTest(){
   if(!token)return
+  const seat=demoSeat(token)
+  if(seat!==undefined){
+    location.assign('/?raids&raid=auto&seat='+seat)
+    return
+  }
   try{sessionStorage.setItem('vx.season.'+base,token)}
   catch{throw Error('Use the private raid link to open the test map.')}
   location.assign('/?raids&raid=auto')
@@ -65,7 +73,7 @@ export async function command(action:string,data:Record<string,unknown>={},crede
   let res:Response
   try {
     res=await fetch(new URL('/'+action,base),{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),
-      headers:{'Content-Type':'application/json',Authorization:'Bearer '+credential},
+      headers:{'Content-Type':'application/json',Authorization:authorization(credential)},
       body:JSON.stringify({...data,rules:rulesVersion})})
   } catch { throw Error('Server unavailable. Please reconnect and retry.') }
   const result=await res.json().catch(()=>null)
