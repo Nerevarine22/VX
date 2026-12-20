@@ -62,8 +62,7 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
   const mine=seat===null?'':`<div class="my-castle">
     <span>${icon('Crown',17)} ${creators[seat].home} · ${count(b.territory,seat)} hexes</span>
     <button data-action="relocate" ${locked&&(seat===locked.defender||seat===locked.attacker)?'disabled':''}>${icon('Move',16)} Move castle</button>
-    </div>${!import.meta.env.VITE_LOCAL_SEATS&&seat<2&&!active&&screen==='map'?
-      `<button class="realm-back" data-action="raid-test">${icon('Swords',17)} New raids · Test map</button>`:''}`
+    </div>`
   const title=screen==='nearby'?'Neighbors':screen==='log'?'Battle log':screen==='defense'?'My defense':localGuest?'Spectating':seat===null?'Shared world':'Castle raid'
   const header=`<div class="world-heading">${onPhone.matches&&screen==='map'&&!active?back:`<h2>${title}</h2>`}
     ${screen==='map'?`<div class="realm-actions">
@@ -138,7 +137,7 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
       `Shielded · ${left(b.shields[opponent],now)}`:reason || `${creators[opponent].home} · ${tier} garrison`
     return summary(selected??seat,status)+
       `<button class="${canRaid?'quick-action':'primary'}" data-action="nearby">Nearby <b>${count}</b></button>`+
-      (canRaid?`<button class="primary" data-action="confirm" aria-label="Review raid">${icon('Swords',18)} Raid</button>`:'')
+      (canRaid?`<button class="primary" data-action="confirm" aria-label="Review raid">Classic raid</button>`:'')
   }
   if(selected===null) return header+profile(b,seat)+mine+`<p>No neighboring castles yet. Select a castle on the map to inspect its defenses.</p>`
   const shield=b.shields[opponent]>now

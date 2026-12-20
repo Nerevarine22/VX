@@ -7,7 +7,7 @@ import { seasonSchema } from './season-init.mjs'
 import { execute, seed } from './store.ts'
 import { keys, region, schema, token } from './init.mjs'
 
-export async function localWorld({persistent=false,port=8787,ui=4175,channels=4,season=false}={}) {
+export async function localWorld({persistent=false,port=8787,ui=4175,channels=4,season=false,hosted=false}={}) {
   const origin='http://127.0.0.1:'+ui
   const invites=persistent?keys(season?'season-invites':'local-invites'):[token(),token()]
   const db=new PGlite(persistent?(season?'data/season-pg':'data/world-pg'):undefined)
@@ -60,8 +60,8 @@ export async function localWorld({persistent=false,port=8787,ui=4175,channels=4,
   process.env.VITE_WORLD_URL=api
   // This local-only picker always uses disposable invites, never Neon credentials.
   const app=await createServer({server:{host:'127.0.0.1',port:ui,strictPort:true,hmr:persistent},
-    define:{'import.meta.env.VITE_LOCAL_SEATS':'true','import.meta.env.VITE_TEST_SEASON':JSON.stringify(season)},
-    plugins:[{name:'local-seats',configureServer(server){
+    define:{'import.meta.env.VITE_LOCAL_SEATS':JSON.stringify(!hosted),'import.meta.env.VITE_TEST_SEASON':JSON.stringify(season&&!hosted)},
+    plugins:hosted?[]:[{name:'local-seats',configureServer(server){
       server.middlewares.use('/local-seat',(req,res)=>{
         const seat=req.url==='/?seat=0'?0:req.url==='/?seat=1'?1:null
         if (seat===null || req.method!=='POST' || req.headers.origin!==origin || req.headers.host!==new URL(origin).host) {

@@ -15,7 +15,7 @@ if(tokens.length!==2 || tokens.some(t=>!/^[\w-]{43}$/.test(t))) throw Error('Che
 let cards=''
 for(const seat of [0,1]){
   const c=creators[seat]
-  const link=origin+(raids?'/?raids':'/')+'#invite='+tokens[seat]
+  const link=origin+(raids?'/?raids&raid=auto':'/')+'#invite='+tokens[seat]
   const qr=await QRCode.toDataURL(link,{width:264,margin:4,errorCorrectionLevel:'M'})
   cards+=`<section style="--tone:${c.color}"><h2>${c.handle}</h2>
     <img width="222" height="222" src="${qr}" alt="Private invite QR for castle ${map[seat].home}">

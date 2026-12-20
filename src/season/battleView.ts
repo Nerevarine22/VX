@@ -107,7 +107,7 @@ function markup(s:Setup,practice=false,retry=false,compare=false) {
       </div>`:''}
     <div class="sb-confirm" role="dialog" aria-modal="true" aria-label="Leave battle" hidden>
       <div><h2>Leave battle?</h2>
-      <p>${practice?'Practice does not affect land, items or attempts.':s.pve?'You will forfeit this attempt.':'You will lose your staked land and today’s attempt.'} ${s.mode==='targets'||duel?'':'The battle continues while you decide.'}</p>
+      <p>${practice?'Practice does not affect land or items.':s.pve?'You will forfeit this attempt.':'You will lose your staked land.'} ${s.mode==='targets'||duel?'':'The battle continues while you decide.'}</p>
       <button class="sb-stay">Keep fighting</button><button class="sb-forfeit">${practice?'Leave':'Forfeit'}</button></div>
     </div>`
 }

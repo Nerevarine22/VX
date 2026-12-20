@@ -7,7 +7,7 @@ import {mountField} from './field.ts'
 import {mountCastle} from './castle.ts'
 import {secondsToUnit,unitTime} from './guidance.ts'
 import {day,label,home,rivalPanel,property,journal,result,practiceResult,wallet} from './view.ts'
-import {send,identity,signedIn,watch,local,now} from './network.ts'
+import {send,identity,signedIn,useInvite,watch,local,now} from './network.ts'
 import type {Session,Command,Offer,Purchase,Expedition,Report,Update} from './protocol.ts'
 import {raidSetup,trainingSetup,type Setup,type Frame} from './battle.ts'
 import './season.css'
@@ -75,11 +75,13 @@ function panel(reset=false){
   const brief=el('brief')
   const summary=mode==='rival'&&defender!==null?label(defender):mode==='plot'?cell:label(s.seat)
   brief.innerHTML=`<button data-do="toggle">${avatar(defender??s.seat)}<b>${summary}</b>${icon('ChevronDown',14)}</button>
-    ${mode==='home'?`<button data-do="castle">${icon('Castle',17)}Castle</button><button data-do="raidlist">${icon('Swords',17)}Raid</button>`:'<button data-do="toggle">Details</button><button data-do="back">Close</button>'}`
+    ${mode==='home'?`<button data-do="castle">${icon('Castle',17)}Castle</button><button data-do="quick-raid">${icon('Swords',17)}Raid</button>`:`<button data-do="toggle">${mode==='rival'?'Raid':'Details'}</button><button data-do="back">Close</button>`}`
   const expanded=!reset&&detail.querySelector('.ks-enemy[open]')
+  const scroll=reset?0:detail.querySelector('.ks-preview-scroll')?.scrollTop
   detail.innerHTML=mode==='home'?home(current,plots):mode==='rival'?rivalPanel(current,defender!,k,group,pins,offer,reason):
     mode==='plot'?property(current,cell!,price,reason):journal(current,mode)
   if(expanded)detail.querySelector('.ks-enemy')?.setAttribute('open','')
+  if(scroll)detail.querySelector('.ks-preview-scroll')?.scrollTo(0,scroll)
   if(reset)detail.scrollTop=0
 }
 function clear(){
@@ -96,9 +98,9 @@ function main(compact=true){
 function pickList(land:boolean){
   plots=land
   main(false)
-  if(matchMedia('(max-width:790px)').matches){
+  if(matchMedia('(max-width:790px), (max-height:600px)').matches){
     const choices=detail.querySelector<HTMLElement>('.ks-tabs')
-    if(choices)detail.scrollTop=choices.offsetTop-23
+    if(choices)detail.scrollTop+=choices.getBoundingClientRect().top-detail.getBoundingClientRect().top
   }
 }
 function closeCastle(){
@@ -240,6 +242,16 @@ function preview(seat:number){
   side.classList.remove('compact')
   void quote(true)
 }
+function openFront(target:string|null){
+  if(!target||running||showing)return
+  // A shortcut only opens a preview. Starting a fight always requires a tap.
+  const id=target==='auto'
+    ?castles.findIndex((_,i)=>!s.used.includes(i)&&stakes(s,s.seat,i,1))
+    :castles.findIndex(c=>c.home===target)
+  if(id<0||id===s.seat){pickList(false);return}
+  preview(id)
+  field.focus(target==='auto'?castles[s.seat].home:castles[id].home)
+}
 function pick(id:string){
   if(busy||!s||!types[id]||shell.hidden)return
   const owner=s.owners[id]
@@ -281,6 +293,7 @@ function leavePractice(){
   stop?.();stop=retryPractice=undefined
   running=''
   screen.hidden=fight.hidden=true
+  if(!s){raidLobby();return}
   shell.hidden=false
   const url=new URL(location.href)
   if(url.searchParams.has('drill')){
@@ -293,12 +306,12 @@ function leavePractice(){
 async function practice(d:number|keyof typeof drills){
   const {prepareBattle,playBattle}=await import('./battleView.ts')
   await prepareBattle()
-  const p=s.player
+  const p=s?.player
   const drill=typeof d==='number'?undefined:drills[d]
   const name=typeof d==='number'?label(d):drills[d].name
   const setup:Setup=typeof d==='number'?raidSetup('practice',{
-    hero:hero(p.active,p.learned),enemy:(offer?.defender===d?offer.defense:mockDefense(d,s.epoch)).enemy,
-    items:p.items,pve:false,seed:crypto.getRandomValues(new Uint32Array(1))[0]}):
+    hero:hero(p?.active,p?.learned),enemy:(offer?.defender===d?offer.defense:mockDefense(d,s?.epoch??epoch(Math.floor(now()/1000)))).enemy,
+    items:p?.items??[],pve:false,seed:crypto.getRandomValues(new Uint32Array(1))[0]}):
     trainingSetup(drills[d].mode,drills[d].quick)
   function retry(){
     if(busy)return
@@ -408,10 +421,14 @@ async function action(btn:HTMLElement){
   if(running==='practice' && !stop && !busy){
     if(a==='practice-exit')leavePractice()
     else if(a==='practice')retryPractice?.()
-    else if(isDrill(a))return work(()=>practice(a))
+    else if(local&&isDrill(a))return work(()=>practice(a))
     return
   }
   if(a==='seat')return work(()=>connect(n))
+  if(!s&&a==='guest-raid'&&!running)return work(async()=>{
+    btn.textContent='Preparing arena…'
+    try{await practice(1)}finally{btn.textContent='Start practice raid'}
+  })
   if((a==='continue'||a==='rematch')&&showing){
     try{sessionStorage.removeItem(reportKey())}catch{/* Optional result marker. */}
     const {cells,defender:opponent}=showing
@@ -444,6 +461,7 @@ async function action(btn:HTMLElement){
   }
   side.classList.remove('compact')
   if(a==='income')return openCastle('lands',n)
+  if(a==='quick-raid')return openFront('auto')
   if(a==='castle'||['hero','defense','alchemy','market','pve'].includes(a))return openCastle(a==='castle'?'':a)
   if(a==='raidlist'||a==='landlist')return pickList(a==='landlist')
   if(a==='rival'){preview(n);field.focus(castles[s.seat].home);return}
@@ -458,6 +476,8 @@ async function action(btn:HTMLElement){
   }
   if(a==='start'&&offer){
     const {own,target,defender,tag}=offer
+    btn.textContent='Preparing raid…'
+    btn.setAttribute('disabled','')
     return work(()=>begin({action:'start',own,target,defender,tag}))
   }
   if(a==='practice' && mode==='rival' && defender!==null && !s.run){
@@ -515,21 +535,53 @@ window.setInterval(()=>{
   if(epoch(Math.floor(now()/1000))!==s.epoch&&(s.ends===null||now()<s.ends*1000))scheduleSync()
 },5000)
 window.setInterval(()=>{if(s&&!document.hidden&&!running&&!showing&&!busy)scheduleSync()},60000)
+function raidLobby(message=''){
+  shell.hidden=true
+  overlay(`<div class="ks-raid-banner"><h1>Castle raid</h1></div>
+    <form id="ks-join">
+      <label for="ks-invite">Raid for territory</label>
+      <small>Scan your castle QR or paste your private invite below.</small>
+      <div><input id="ks-invite" type="password" required autocomplete="off" placeholder="Castle link or code">
+      <button class="ks-primary" type="submit">Join</button></div>
+      <p id="ks-reason" role="alert"></p>
+    </form>
+    <div class="ks-guest">
+      <b>${icon('Swords',17)} The Stag King</b>
+      <small>Guest battle · 120 seconds · No land or items at risk</small>
+      <button class="ks-primary" data-do="guest-raid">Start practice raid</button>
+    </div>
+    <a href="/?world">Classic world</a>`)
+  el('reason').textContent=message
+  el('join').onsubmit=e=>{
+    e.preventDefault()
+    if(busy||running)return
+    void work(async()=>{
+      const input=el('invite') as HTMLInputElement
+      useInvite(input.value)
+      input.value=''
+      el('reason').textContent='Opening castle…'
+      await connect()
+      openFront('auto')
+    }).catch(e=>raidLobby(warn(e)))
+  }
+}
 function startError(e:unknown){
+  if(!local&&!s)return raidLobby(warn(e))
   shell.hidden=true
   overlay('<h1>Raid playtest</h1><p id="ks-reason"></p>'+(local?'<button class="ks-primary" data-do="seat" data-n="0">Enter as '+label(0)+'</button>':'')+'<a href="/?world">Classic world</a>')
   el('reason').textContent=warn(e)
 }
 async function openSeason(){
+  const url=new URL(location.href)
+  const target=url.searchParams.get('raid')
   if(!local){
-    if(!signedIn())throw Error('Use your private test-castle link to join.')
-    return connect()
+    if(!signedIn())return raidLobby()
+    await connect()
+    return openFront(target)
   }
   // Local playtest links can select the same demo seats as the picker and
   // open a preview. A reload should follow the current seat and active run.
-  const url=new URL(location.href)
   const seat=url.searchParams.get('seat')
-  const target=url.searchParams.get('raid')
   const selected=seat==='0'||seat==='1'?Number(seat):undefined
   if(seat!==null || target!==null){
     url.searchParams.delete('seat')
@@ -539,10 +591,6 @@ async function openSeason(){
   await connect(selected??(signedIn()?undefined:0))
   const drill=url.searchParams.get('drill')
   if(isDrill(drill)&&!running&&!showing)return practice(drill)
-  if(!target || running || showing)return
-  const id=castles.findIndex(c=>c.home===target)
-  if(id<0 || id===s.seat)return
-  preview(id)
-  field.focus(target)
+  openFront(target)
 }
 void openSeason().catch(startError)

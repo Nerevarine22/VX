@@ -21,7 +21,7 @@ export function openRaidTest(){
   if(!token)return
   try{sessionStorage.setItem('vx.season.'+base,token)}
   catch{throw Error('Use the private raid link to open the test map.')}
-  location.assign('/?raids')
+  location.assign('/?raids&raid=auto')
 }
 // Create the private key before sending a founding request so a timeout
 // can be retried with the same identity. Only the digest goes into storage

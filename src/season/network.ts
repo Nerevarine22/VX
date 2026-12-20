@@ -11,6 +11,12 @@ if(/^#invite=[\w-]{43}$/.test(location.hash)){
 export const local=!!import.meta.env.VITE_LOCAL_SEATS
 export const accelerated=!!import.meta.env.VITE_TEST_SEASON
 export const signedIn=()=>!!token
+// Only extract the invite. Never navigate or send a request to a pasted URL.
+export function useInvite(value:string){
+  const match=value.trim().match(/^(?:https:\/\/[^#\s]+#invite=)?([\w-]{43})$/)
+  if(!match)throw Error('Paste the private castle link or code.')
+  token=match[1]
+}
 export async function identity(seat:number){
   if(!local)throw Error('Open the private season link for your castle.')
   const response=await fetch('/local-seat?seat='+seat,{method:'POST'})

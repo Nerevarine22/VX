@@ -15,6 +15,10 @@ New test maps have no end date or progress reset. The daily economy uses UTC. Sa
 
 ## First round
 
+On the hosted classic map, select **Raid** in the header. A signed-in test castle opens the first available one-tile preview. Select the rival's name to change opponents. **Start raid** is the only confirmation that puts land at stake. **Classic raid** opens the older combat mode.
+
+In a fresh tab, open your private raid QR or paste your private castle link into **Raid for territory**. Invites stay in the current tab. **Start practice raid** works without an invite and runs the same Stag King fight with a starter hero, without writing to the shared map. The public shortcut is [Raid](https://vx-ruddy.vercel.app/?raids&raid=auto).
+
 * Your keep is E7. Click B7 or D4 to see the guard roster and both possible changes to production. Tap tiles to pin them into a connected stake. A castle is never eligible. The central gold mine D6 is a shared opportunity for the three neighbors.
 * The keep connects a two-tile front with a rear plain. Initially only ×1 and ×2 are available. To try ×3, settle F6 as the first player and C8 as the second. Each plain costs 30 gold and 5 wood as a first purchase. A stake of three costs 60 gold on entry.
 * During this playtest you can challenge the same castle immediately after each result. **Raid again** opens the next free one-tile preview. Confirm the new stakes before entering. If there is no longer an eligible border, **Practice rematch** starts a no-stakes fight instead. At most one outgoing encounter can use a hero. Different opponents can attack the same castle on disjoint tiles. Losing, leaving or timing out transfers the attacker's stake. Successful attacks transfer the defender's stake and award 10 Glory. An internal void returns the fee and items.

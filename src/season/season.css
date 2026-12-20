@@ -6,6 +6,24 @@
 #ks-fight{isolation:isolate}
 #ks-screen:not([hidden]){z-index:20;display:grid;place-items:center;background:#061014d6;padding:18px}
 .ks-paper{border:1px solid #a1906d;border-radius:8px;background:#192324;width:min(420px,100%);max-height:100%;overflow:auto;text-align:center;padding:32px;display:grid;gap:16px;justify-items:center}
+.ks-paper:has(#ks-join){padding:0 20px 18px;grid-template-columns:minmax(0,1fr)}
+.ks-raid-banner{width:calc(100% + 40px);min-height:108px;display:grid;align-items:end;padding:16px;
+ background:linear-gradient(transparent 12%,#061014db),url('../raid/art/march.webp') center 10%/cover}
+.ks-raid-banner h1{font-size:26px;text-shadow:0 1px 5px #000}
+#ks-join,.ks-guest{display:grid;gap:8px;text-align:left;width:100%}
+#ks-join label,.ks-guest b{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:650}
+#ks-join>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#ks-invite{font:inherit;font-size:16px;color:inherit;background:#0f191b;border:1px solid #506360;border-radius:6px;padding:8px 11px;min-width:0}
+#ks-reason:empty{display:none}
+#ks-reason{color:#ffc7a7;font-size:13px}
+.ks-guest{border-top:1px solid #455555;padding-top:16px}
+.ks-guest b svg{color:var(--sea)}
+@media(min-width:520px) and (max-height:500px) {
+ .ks-paper:has(#ks-join){width:min(660px,100%);grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;padding-bottom:10px}
+ .ks-raid-banner,.ks-paper:has(#ks-join)>a{grid-column:1 / -1}
+ .ks-raid-banner{min-height:64px;padding:10px}
+ .ks-guest{border:0;padding:0}
+}
 .ks-medal{padding:17px;border-radius:50%;border:1px solid #9c8a66;color:#f1d294;background:#282820}
 .ks-combat-stats{display:grid;grid-template-columns:1fr 1.35fr 1fr;align-items:start;width:100%;padding:12px 0;border-block:1px solid #425052;color:#ccd5cf;font-size:12px}
 .ks-combat-stats b{display:block;color:var(--sea);font-size:20px;margin-bottom:3px}
@@ -81,7 +99,7 @@
  #ks-bar{min-height:56px}
  #ks-detail{padding:16px 20px;gap:10px}
  .ks-preview-heading,.ks-outcomes{gap:10px}
- .ks-stakes button{flex-direction:row;gap:7px}
+ .ks-stakes button{gap:0;padding:5px}
 }
 @media(max-width:990px) and (min-width:791px){#ks-bar #ks-day small{display:none}}
 @media(max-width:1090px){
@@ -176,7 +194,15 @@
 .ks-enemy summary svg:last-child {margin-left:auto}
 .ks-enemy[open] summary svg:last-child {transform:rotate(180deg)}
 .ks-enemy[open] small:last-child {padding-bottom:10px}
-.ks-raid-actions{display:grid;grid-template-columns:1.85fr 1fr;gap:7px}
+.ks-find-raid,#ks-brief [data-do="quick-raid"]:last-child{display:flex;align-items:center;gap:6px;background:var(--sea);color:#102526;border-radius:6px;padding:0 12px;min-height:42px;font-weight:700}
+.ks-find-raid{margin-left:auto}
+.ks-change-rival{display:flex;align-items:center;gap:12px;justify-self:start;min-height:40px}
+.ks-change-rival>svg{color:var(--sea)}
+/* Keep confirmation in the sheet, outside its scrolling list of details. */
+#ks-detail:has(.ks-preview-scroll){overflow:hidden}
+#ks-detail>.ks-preview-scroll{display:flex;flex-direction:column;gap:inherit;flex-shrink:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#526562 transparent}
+.ks-preview-scroll>*{flex-shrink:0}
+.ks-raid-actions{display:grid;grid-template-columns:1.85fr 1fr;gap:7px;padding-top:8px;border-top:1px solid #435254}
 .ks-practice{border-radius:6px;border:1px solid #586967;color:#f3eee0;font-size:13px;font-weight:650;min-height:45px}
 .ks-practice:hover {background:#253736}
 .ks-gear button {min-height:32px}
@@ -201,14 +227,26 @@
  #ks-detail .ks-estate {padding-block:10px}
  .ks-enemy summary {padding:7px 0}
  #ks-detail:has(.ks-preview-heading){gap:8px}
- .ks-raid-actions {position:sticky;bottom:-15px;background:#151e20;padding:6px 0;z-index:1}
+ #ks-detail:has(.ks-preview-scroll){padding-bottom:8px}
+ .ks-find-raid {display:none}
  .ks-raid-actions .ks-primary {font-size:14px}
  .ks-enemy {font-size:12px}
  .ks-gear button {min-height:29px}
- .ks-preview-heading .ks-person {padding-right:42px}
+ .ks-preview-heading .ks-change-rival {margin-right:42px}
  #ks-detail .ks-stakes button {font-size:13px;flex-wrap:wrap;gap:4px}
  #ks-shell .ks-stakes small {font-size:11px}
  #ks-detail .ks-neighbor>span {padding:6px}
+}
+@media (min-width:791px) and (max-height:600px){
+ #ks-detail:has(.ks-preview-scroll){padding:8px 14px;gap:6px}
+ .ks-preview-scroll .ks-preview-heading{display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between}
+ .ks-preview-heading h2 {display:none}
+ .ks-preview-heading .ks-person {--size:32px}
+ .ks-preview-scroll .ks-outcomes {grid-template-columns:1fr 1fr;gap:8px}
+ .ks-preview-scroll .ks-risk b {font-size:12px}
+ .ks-preview-scroll .ks-chip {padding:4px 6px}
+ .ks-preview-scroll .ks-stakes button {flex-direction:column;font-size:13px;padding:4px;gap:0}
+ .ks-preview-scroll .ks-enemy summary {font-size:12px;padding:6px 0}
 }
 @media (max-width:620px) {
  #ks-bar #ks-stores .ks-r:nth-child(n+4){display:none}

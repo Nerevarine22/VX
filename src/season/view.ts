@@ -52,7 +52,7 @@ export function home(s:Session,settle:boolean){
   const available=options.filter(o=>o.max).length
   const targets=options.map(({n,max})=>{
     const desc=castles[n].home+' · '+(n<2?'Player':'NPC')
-    const status=max?'Review': 'Practice'
+    const status=max?'Raid':'Practice'
     return `<button data-do="rival" data-n="${n}" class="ks-row ks-neighbor">${person(n,desc+' · '+(max?max+' tile'+(max>1?'s':'')+' max':'No stakes'))}<span>${icon(max?'Swords':'Gamepad2',16)}${status}</span>${icon('ChevronRight',15)}</button>`
   }).join('')||explain('Settle land that shares an edge with a rival to open a new front.')
   const recovery=s.player.order.length===0&&!s.daily.rescueUsed?rescueOptions(s,seat):[]
@@ -61,7 +61,7 @@ export function home(s:Session,settle:boolean){
     return `<button class="ks-row" data-do="land" data-cell="${id}"><b>${id} · ${name(id)}</b><span>${costs?resources(costs):'Daily limit'}</span>${icon('ChevronRight',15)}</button>`
   }).join('')
   const wins=E.pveDailyWins-s.daily.pveWins
-  return `<div class="ks-line">${person(seat,s.player.order.length+' lands · '+s.player.glory+' Glory')}<button class="ks-icon" data-do="locate" aria-label="Find my castle">${icon('Crosshair')}</button></div>
+  return `<div class="ks-line">${person(seat,s.player.order.length+' lands · '+s.player.glory+' Glory')}<button class="ks-find-raid" data-do="quick-raid">${icon('Swords',16)} Raid</button><button class="ks-icon" data-do="locate" aria-label="Find my castle">${icon('Crosshair')}</button></div>
     <button class="ks-estate" data-do="castle"><span>${icon('Castle',20)} My castle</span><small>Income, upgrades & potions</small>${icon('ChevronRight',18)}</button>
     <div class="ks-quick ks-tools"><button data-do="hero">${icon('Swords')}Hero</button><button data-do="market">${icon('ArrowRightLeft')}Market</button><button data-do="defense">${icon('ShieldCheck')}Defense</button></div>
     ${s.player.order.length===0?explain('Your castle still produces resources. '+(s.daily.rescueUsed?'Return available next day.':'Return costs '+fmt(E.rescueCost)+'.'))+recovery.map(id=>primary('return-'+id,'Return to '+id)).join(''):''}
@@ -128,7 +128,8 @@ function addLoot(s:Session,q:Purchase){return sub(s.player.wallet,q.cost).map((x
 const tiles=(side:string,group:string[],pinned:string[])=>group.map(id=>`<button data-do="pin" data-cell="${id}" aria-pressed="${pinned.includes(id)}" class="ks-chip ${side}">${id} · ${name(id)}</button>`).join('')
 export function rivalPanel(s:Session,d:number,k:number,group:Parcel|null,pins:Parcel,offer:Offer|null,message:string){
   const known=s.used.includes(d)
-  let html=`<div class="ks-preview-heading">${title('Raid preview')}${person(d,castles[d].home+' · '+(d<2?'Player':'NPC')+' · Mock X')}</div>`
+  let html=`<div class="ks-preview-heading">${title('Raid preview')}<button class="ks-change-rival" data-do="raidlist" aria-label="Change rival">
+    ${person(d,castles[d].home+' · '+(d<2?'Player':'NPC')+' · Mock X')}${icon('ChevronDown',16)}</button></div>`
   if(known||!group){
     const e=mockDefense(d,s.epoch).enemy
     html+=`<div class="ks-boss"><b>${icon('Crown',16)} Stag King</b><span>${e.hp} HP · ${e.guards} guards</span>
@@ -164,10 +165,11 @@ export function rivalPanel(s:Session,d:number,k:number,group:Parcel|null,pins:Pa
     ${explain('Beat the king and all guards in '+R.seconds+'s for land and +'+R.gloryPerWin+' Glory. Lose or leave and you give up your stake.')}
     <div class="ks-line ks-gear"><small>Potions · ${s.player.items.join(', ')||'None packed'}</small><button class="ks-link" data-do="alchemy">Edit gear →</button></div>`
   const fee=R.feesGold[k-1],short=fee-s.player.wallet[0]
-  return html+(short>0?`<button class="ks-link" data-do="income" data-n="0">Need ${short} more gold · Find gold →</button>`:'')+
-    `<div class="ks-raid-actions">${primary('start',offer?'Start raid · '+(fee?fee+' gold':'Free'):message?'Raid unavailable':'Checking land…',!!offer&&short<=0&&!ended(s))}
-    <button class="ks-practice" data-do="practice" ${offer||message?'':'disabled'}>Practice<small>No risk</small></button></div>
-    ${explain('Tap border tiles to select them. Both sides need the same number of connected tiles. '+(s.limitOncePerRivalPerDay===false?'Raid the same castle again immediately while you share a border.':'One land raid per rival per day.'))}`
+  return `<div class="ks-preview-scroll">${html}
+    ${short>0?`<button class="ks-link" data-do="income" data-n="0">Need ${short} more gold · Find gold →</button>`:''}
+    ${explain('Tap border tiles to select them. Both sides need the same number of connected tiles. '+(s.limitOncePerRivalPerDay===false?'Raid the same castle again immediately while you share a border.':'One land raid per rival per day.'))}</div>
+    <div class="ks-raid-actions">${primary('start',offer?'Start raid · '+(fee?fee+' gold':'Free'):message?'Raid unavailable':'Checking land…',!!offer&&short<=0&&!ended(s))}
+    <button class="ks-practice" data-do="practice" ${offer||message?'':'disabled'}>Practice<small>No risk</small></button></div>`
 }
 export function practiceResult(d:string,heading:string,stats?:BattleStats){
   if(d==='King’s Duel'&&stats)return duelResult(heading,stats)
@@ -176,8 +178,8 @@ export function practiceResult(d:string,heading:string,stats?:BattleStats){
     ${explain('No land or items spent.')}
     ${primary('practice','Fight again')}
     ${d==='Full fight'||d==='Quick combat'?`<button class="ks-link" data-do="${d==='Full fight'?'quick':'full'}">Compare · ${d==='Full fight'?'Quick combat':'Standard combat'}</button>`:''}
-    <div class="ks-quick"><button data-do="parry">Parry</button><button data-do="charge">Charge</button><button data-do="full">Full fight</button></div>
-    <button class="ks-link" data-do="practice-exit">Return to map</button>`
+    ${local?'<div class="ks-quick"><button data-do="parry">Parry</button><button data-do="charge">Charge</button><button data-do="full">Full fight</button></div>':''}
+    <button class="ks-link" data-do="practice-exit">Back to raids</button>`
 }
 export function result(s:Session,r:Report){
   const pve=r.defender<0,win=r.outcome==='win'

@@ -50,7 +50,10 @@ function header() {
     <div id="inspector" hidden></div>
     <div class="player-stats"><span id="sync" role="status" class="${connected?'online':''}">${label()}</span>
       ${seat===null?'':`<button class="world-user" data-action="leave" title="Leave this castle" aria-label="Leave castle">${avatar(seat)}<span>${creators[seat].handle}</span></button>
-        <button class="defend-home" data-action="defense">${icon('ShieldCheck',17)} My defense</button>`}
+        <button class="defend-home" data-action="defense" aria-label="My defense">${icon('ShieldCheck',17)} <span>My defense</span></button>`}
+      ${seat!==null&&seat<2
+        ?`<button class="to-raids" data-action="raid-test">${icon('Swords',17)} Raid</button>`
+        :`<a class="to-raids" href="/?raids&raid=auto">${icon('Swords',17)} Raid</a>`}
       <a class="to-practice" href="/?practice" title="Practice" aria-label="Practice">${icon('Gamepad2',20)} <span>Practice</span></a>
     </div>`
 }
@@ -289,7 +292,7 @@ async function act(action:string,button:HTMLButtonElement) {
   if (action==='retry') return resolve('finish')
   if (action==='forfeit' && confirm('Forfeit this raid and lose 3 border tiles?')) return resolve('forfeit')
   if (fight || !board) return
-  if (action==='raid-test' && seat!==null && seat<2 && !board.active) return openRaidTest()
+  if (action==='raid-test' && seat!==null && seat<2) return openRaidTest()
   if (action==='details' || action==='invite') {
     details=true
     expand()
