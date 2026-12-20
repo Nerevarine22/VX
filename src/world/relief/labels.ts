@@ -7,7 +7,7 @@ import { castleHover } from '../../castleHover.ts'
 
 type LabelBox={x:number;y:number;w:number;h:number}
 const overlaps=(a:LabelBox,b:LabelBox)=>Math.abs(a.x-b.x)<a.w+b.w+4 && Math.abs(a.y-b.y)<a.h+b.h+3
-type Marker={el:HTMLElement;x:number;z:number;height:number}
+type Marker={el:HTMLElement;x:number;z:number;height:number;round?:boolean}
 // Browsers normalize transform strings, so comparing style.transform to
 // the authored text misses even when the rounded position didn't change.
 const positions=new WeakMap<HTMLElement,{x:number;y:number}>()
@@ -20,9 +20,9 @@ const move=(el:HTMLElement,x:number,y:number)=>{
   el.style.transform=`translate3d(${x}px,${y}px,0) translate(-50%,-50%)`
 }
 
-export function labels(invalidate:()=>void){
+export function labels(invalidate:()=>void,signal?:AbortSignal,elevation=ground){
   const banners=region('#banners')
-  const refreshHover=castleHover(region('#board'),banners)
+  const refreshHover=castleHover(region('#board'),banners,signal)
   const claims=region('#claims')
   const compass=region('#compass')
   // The sidebar makes the board narrower than the CSS media-query viewport.
@@ -39,6 +39,7 @@ export function labels(invalidate:()=>void){
     invalidate()
   })
   for(const el of [region('#board'),region('#map-tools'),region('#legend'),compass])resize.observe(el)
+  signal?.addEventListener('abort',()=>resize.disconnect(),{once:true})
   let pins:Marker[]=[]
   let primary:number[]=[]
   let order:number[]=[]
@@ -55,10 +56,11 @@ export function labels(invalidate:()=>void){
     return {button,portrait:false,banner:button.querySelector('.banner') as HTMLElement,badge:button.querySelector('.castle-target') as HTMLElement}
   }
   const castles=realms.map((_,i)=>create(i))
-  let site:string|undefined
-  function update(territory:Territory,totals:number[],marks:Map<string,RaidMark>,major:number[],seat:number|null,available:Set<number>,siteId?:string,captured:string[]=[]){
+  let site:string|undefined,resources=false
+  function update(territory:Territory,totals:number[],marks:Map<string,RaidMark>,major:number[],seat:number|null,available:Set<number>,siteId?:string,captured:string[]=[],plots?:Map<string,HTMLElement>,practice?:Set<number>){
     lastView=undefined
     site=siteId
+    resources=!!plots
     while(castles.length<realms.length)castles.push(create(castles.length))
     while(castles.length>realms.length)castles.pop()!.button.remove()
     primary=major
@@ -69,11 +71,11 @@ export function labels(invalidate:()=>void){
       button.classList.toggle('close-keeps',crowded(id))
       button.classList.toggle('major',major.includes(id))
       button.classList.toggle('minor',!major.includes(id))
-      const state=id===seat?'Your capital':available.has(id)?'Available to raid':'View castle'
+      const state=id===seat?'Your capital':available.has(id)?'Available to raid':practice?.has(id)?'Practice raid':'View castle'
       const desc=`${handle}, ${totals[id]} hexes · ${home} · ${state}`
       button.setAttribute('aria-label',desc)
       banner.querySelector('b')!.textContent=String(totals[id])
-      badge.innerHTML=id===seat ? icon('Crown',14) : available.has(id)?icon('Swords',14):''
+      badge.innerHTML=id===seat ? icon('Crown',14) : available.has(id)?icon('Swords',14):practice?.has(id)?icon('Gamepad2',14):''
     })
     claims.replaceChildren()
     if(site){
@@ -82,16 +84,17 @@ export function labels(invalidate:()=>void){
       el.className='claim site-flag'
       el.innerHTML=icon('Castle',20)+'<b>'+site+'</b>'
       claims.append(el)
-      pins=[{el,x,z,height:ground(x,z)}]
+      pins=[{el,x,z,height:elevation(x,z)}]
       return
     }
     pins=Array.from(marks,([id,mark])=>{
       const el=document.createElement('span')
       el.className='claim '+mark
+      if(plots)el.dataset.plot=id
       el.innerHTML=`${icon(raidMarks[mark].icon,20)}<b>${id}</b>`
       claims.append(el)
       const cell=byId[id],x=cell.x/PITCH,z=cell.y/PITCH
-      return {el,x,z,height:ground(x,z)}
+      return {el,x,z,height:elevation(x,z)}
     })
     for(const id of captured){
       const owner=territory[id]
@@ -102,7 +105,12 @@ export function labels(invalidate:()=>void){
       el.innerHTML=icon('Flag',15)
       claims.append(el)
       const x=byId[id].x/PITCH,z=byId[id].y/PITCH
-      pins.push({el,x,z,height:ground(x,z)})
+      pins.push({el,x,z,height:elevation(x,z)})
+    }
+    if(plots)for(const [id,el] of plots){
+      const x=byId[id].x/PITCH,z=byId[id].y/PITCH
+      claims.append(el)
+      pins.push({el,x,z,height:elevation(x,z),round:true})
     }
   }
 
@@ -122,8 +130,21 @@ export function labels(invalidate:()=>void){
     banners.classList.toggle('compact',tight)
     banners.classList.toggle('show-targets',tight && scale>=38)
     const occupied=obstacles.slice()
-    if(!hide)for(const {el,x,z,height} of pins){
+    if(!hide)for(const {el,x,z,height,round} of pins){
       const p=screen(x,z,height)
+      // Resource pins stay on the hex center, even as it passes a control
+      // or leaves the viewport. Only raid stakes can slide to stay readable.
+      if(round){
+        const radius=tight?11:14
+        const box={x:p.x,y:p.y,w:radius,h:radius}
+        const outside=p.x<radius||p.x>w-radius||p.y<radius||p.y>h-radius||obstacles.some(r=>overlaps(r,box))
+        if(el.hidden!==outside)el.hidden=outside
+        if(!outside){
+          occupied.push(box)
+          move(el,p.x,p.y)
+        }
+        continue
+      }
       const hw=tight?15:23,hh=tight?15:22
       const box={x:clamp(p.x,hw+1,w-hw-1),y:clamp(p.y,hh+1,h-hh-1),w:hw,h:hh}
       // When a control covers a stake, slide it just far enough to clear
@@ -176,6 +197,7 @@ export function labels(invalidate:()=>void){
         const down=p.y+keep*.787+hh, up=p.y-keep*(Math.sin(v.tilt)*1.89+.163)-hh
         const offsets=main?[0,-hw*.51,hw*.51]:[0]
         const levels=main?[down,up,down+18,up-18,down+36]:[down,up]
+        if(resources) levels.push(down+scale*.42,up-scale*.42,down+scale*.66,up-scale*.66)
         outer:for(const y of levels)for(const dx of offsets){
           const x=clamp(p.x+dx,hw+6,w-hw-6)
           const rect={x,y,w:hw,h:hh}

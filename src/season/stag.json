@@ -1,0 +1,35 @@
+{
+  "version": "stag-1.2",
+  "mode": "practice",
+  "seed": 42,
+  "stepMs": 10,
+  "limitMs": 120000,
+  "arenaRadius": 9,
+  "hero": {
+    "maxHp": 100, "maxStamina": 100, "regenPerSec": 10,
+    "damage": 10, "armor": 0, "critChance": 0.05, "critMultiplier": 2,
+    "speed": 1, "move": 1, "walkMps": 5.2, "sprintMps": 6.75, "radius": 0.45,
+    "spellDamage": 0, "items": ["health"]
+  },
+  "boss": {
+    "maxHp": 300, "armor": 0.1, "damage": 12, "radius": 0.8,
+    "walkMps": 2.6, "minPatternIntervalMs": 2500, "phase2At": 0.5
+  },
+  "guard": {
+    "maxHp": 25, "damage": 5, "armor": 0, "radius": 0.45,
+    "minAttackIntervalMs": 3000,
+    "roles": ["shield", "sword", "spear", "bow"]
+  },
+  "combat": {
+    "inputBufferMs": 120, "lightCost": 10, "heavyCost": 25,
+    "heavyMultiplier": 2.2, "lightCycleMs": 1000, "heavyCycleMs": 1650,
+    "rollCost": 20, "rollMs": 500, "invulnerableMs": 350,
+    "perfectRollMs": 180, "perfectRefund": 10, "perfectBonus": 0.3,
+    "perfectBonusMs": 2000, "blockCost": 15, "blockReduction": 0.8,
+    "parryMs": 180, "parryGain": 15, "parryRearmMs": 450,
+    "openingMs": 1200, "counterContactMs": 180,
+    "sprintPerSec": 10,
+    "spellCost": 40, "spellCastMs": 600, "spellCooldownMs": 12000,
+    "itemCooldownMs": 5000
+  }
+}

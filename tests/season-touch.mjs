@@ -1,0 +1,63 @@
+import {drive,observeArena} from './season-driver.mjs'
+import {localWorld} from '../world-server/local.mjs'
+import {chromium} from 'playwright'
+import assert from 'node:assert/strict'
+import {existsSync,mkdirSync} from 'node:fs'
+mkdirSync('test-results/season-flow',{recursive:true})
+const app=await localWorld({season:true,port:8799,ui:4196,channels:2})
+const browser=await chromium.launch({channel:existsSync(chromium.executablePath())?undefined:'chrome',args:['--enable-unsafe-swiftshader']})
+try{
+  const page=await browser.newPage({hasTouch:true,isMobile:true,viewport:{width:390,height:844}})
+  await observeArena(page)
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('response',r=>{if(r.status()>=400)errors.push(String(r.status()))})
+  await page.goto(app.origin+'/?season')
+  await page.waitForSelector('#ks-day i.live')
+  await page.waitForTimeout(500)
+  const tap=async selector=>page.locator(selector).first().tap({timeout:9000})
+  await tap('#ks-brief [data-do=castle]')
+  await tap('[data-tab=alchemy]')
+  await tap('[data-craft=health]')
+  await page.waitForTimeout(500)
+  await tap('[data-pack=health]')
+  await page.waitForTimeout(600)
+  await tap('[data-tab=pve]')
+  await tap('[data-pve]')
+  const attack=page.locator('[data-stick=cast]')
+  await attack.waitFor({timeout:12000})
+  await page.screenshot({path:'test-results/season-flow/mobile-fight.png'})
+  await drive(page,true)
+  await page.waitForSelector('[data-do=continue]',{timeout:28000})
+  console.log(await page.locator('#ks-screen').innerText())
+  assert.match(await page.locator('#ks-screen').innerText(),/Victory/)
+  await tap('[data-do=continue]')
+  await page.waitForSelector('#ks-brief')
+  assert.match(await page.locator('#ks-detail').textContent(),/2 Glory/)
+  // Start a real territory raid with touch. Hold the shield until it turns
+  // into a guard only if requested; here a short tap must preserve the cut.
+  await tap('[data-castle=B7]')
+  await page.waitForSelector('[data-do=start]:enabled')
+  await tap('[data-do=start]')
+  await page.waitForSelector('.sb-raid .sb-bash',{timeout:14000})
+  await tap('[data-stick=cast]')
+  await page.waitForTimeout(140)
+  await tap('[data-skill=block]')
+  await page.waitForFunction(()=>document.querySelector('.sb-feedback')?.innerText.includes('Bash'),null,{timeout:1500})
+  await tap('[data-stick=cast]')
+  await page.screenshot({path:'test-results/season-flow/mobile-raid.png'})
+  await drive(page,true)
+  await page.waitForSelector('[data-do=continue]',{timeout:28000})
+  const receipt=await page.locator('#ks-screen').innerText()
+  console.log(receipt)
+  assert.match(receipt,/Victory/)
+  assert.match(receipt,/Shield bashes/)
+  await tap('[data-do=continue]')
+  await page.waitForSelector('#ks-brief')
+  assert.match(await page.locator('#ks-detail').textContent(),/12 Glory/)
+  assert.deepEqual(errors,[])
+  console.log('PASS integrated mobile combat, inventory, training reward, territory and shield bash')
+}finally{
+ await browser.close()
+ await app.close()
+}

@@ -16,7 +16,7 @@ import { assign, dayNumber, lineup, type Card } from '../defense/lineup.ts'
 import { exitRaid, play, showReceipt } from '../raid/session.ts'
 import { asGame, neighbors, rival, type Board, type Change, type Result, type Seat } from './protocol.ts'
 import { record, replay, type Frame } from './replay.ts'
-import { command, invited, personalKey, privateLink, reserveKey, savePersonal, setInvite, watch } from './channel.ts'
+import { command, invited, openRaidTest, personalKey, privateLink, reserveKey, savePersonal, setInvite, watch } from './channel.ts'
 import { panel, type Screen } from './view.ts'
 
 document.body.classList.add('shared')
@@ -289,6 +289,7 @@ async function act(action:string,button:HTMLButtonElement) {
   if (action==='retry') return resolve('finish')
   if (action==='forfeit' && confirm('Forfeit this raid and lose 3 border tiles?')) return resolve('forfeit')
   if (fight || !board) return
+  if (action==='raid-test' && seat!==null && seat<2 && !board.active) return openRaidTest()
   if (action==='details' || action==='invite') {
     details=true
     expand()

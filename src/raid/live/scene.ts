@@ -30,7 +30,7 @@ export async function open(canvas:HTMLCanvasElement,compact:boolean,signal:Abort
   const parallax=new Matrix4()
   let tilt=0,last=initial.seconds
   const light=lights()
-  const squad=company(light.uniforms,compact)
+  const squad=company(light.uniforms,compact,!!initial.blade)
   const telegraphs=new Scene()
   const spells=magic(light.uniforms)
   const marks=markings(telegraphs,light.uniforms)
@@ -45,7 +45,7 @@ export async function open(canvas:HTMLCanvasElement,compact:boolean,signal:Abort
     marks.dispose()
     squad.dispose()
     spells.dispose()
-    for(const texture of soils)texture.dispose()
+    for(const texture of soils)texture?.dispose()
     renderer.dispose()
     if(!gl!.isContextLost())renderer.forceContextLoss()
   }
@@ -53,6 +53,7 @@ export async function open(canvas:HTMLCanvasElement,compact:boolean,signal:Abort
   try{
     const loader=new TextureLoader()
     await Promise.all([clearing,pass,crown].map(async(url,i)=>{
+      if(initial.blade && i!==initial.room)return
       const tex=await loader.loadAsync(url)
       if(closed)tex.dispose()
       else soils[i]=tex

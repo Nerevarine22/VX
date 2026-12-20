@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { Client } from '@neondatabase/serverless'
+import { executeSeason,type SeasonCommand } from './season.ts'
+import type { Reply,Update } from '../src/season/protocol.ts'
 import { collect } from './collection.ts'
 import { digest, execute } from './store.ts'
 import type { Command, Query } from './store.ts'
@@ -8,6 +10,7 @@ import type { Board } from '../src/world/protocol.ts'
 interface Env {
   ROOMS:DurableObjectNamespace<MapRoom>
   COORDINATORS:DurableObjectNamespace<Coordinator>
+  SEASON_WRITES:RateLimit
   WRITES:RateLimit
   DATABASE_URL:string
   TWITTERAPI_IO_KEY?:string
@@ -67,7 +70,42 @@ const coordinator=(env:Env)=>env.COORDINATORS.get(env.COORDINATORS.idFromName(en
 // One coordinator per independent border. Leave the socket shards free to
 // deliver updates while this object authenticates and re-simulates combat.
 // The SQL transaction, not the lifetime of this object, enforces ownership.
+const seasonRoom=(env:Env,i:number)=>env.ROOMS.get(env.ROOMS.idFromName(env.REGION+':season:'+i))
+const seasonCoordinator=(env:Env)=>env.COORDINATORS.get(env.COORDINATORS.idFromName(env.REGION+':season'))
+async function seasonal(env:Env,op:Omit<SeasonCommand,'region'>):Promise<Reply>{
+  const cmd={...op,region:env.REGION}
+  if(env.LOCAL_STORE){
+    const res=await env.LOCAL_STORE.fetch('http://local/season',{method:'POST',body:JSON.stringify(cmd)})
+    if(!res.ok)throw Error('Season unavailable')
+    return res.json()
+  }
+  return connected(env,db=>executeSeason(db,cmd))
+}
 export class Coordinator extends DurableObject<Env> {
+  private async seasonWake(wake:number){
+    await this.ctx.blockConcurrencyWhile(async()=>{
+      const alarm=await this.ctx.storage.getAlarm()
+      if(!alarm||alarm>wake)await this.ctx.storage.setAlarm(Math.max(Date.now()+100,wake))
+    })
+  }
+  private async deliver(packet:Update){
+    try{
+      const body=JSON.stringify(packet)
+      await Promise.all(Array.from({length:channels(this.env)},async(_,i)=>{
+        const res=await seasonRoom(this.env,i).fetch('https://room/patch',{method:'POST',body})
+        if(!res.ok)throw Error('Season event pending')
+      }))
+      await seasonal(this.env,{system:'sent',body:{revision:packet.revision}})
+    }catch{await this.seasonWake(Date.now()+3000)}
+  }
+  private async seasonAlarm(){
+    const {wake,update}=await seasonal(this.env,{system:'sweep'})
+    if(wake)await this.seasonWake(wake)
+    if(update){
+      await this.deliver(update)
+      await this.seasonWake(Date.now()+1000)
+    }
+  }
   private async send(board:Board) {
     try { await publish(this.env,board) }
     catch {
@@ -77,6 +115,19 @@ export class Coordinator extends DurableObject<Env> {
   }
   async fetch(req:Request) {
     const path=new URL(req.url).pathname
+    if(path==='/season'){
+      const tokenHash=req.headers.get('X-Invite-Digest')!
+      const body=await parse(req,400000)
+      if(!body)return Response.json({error:'Invalid command.'},{status:400})
+      const reply=await seasonal(this.env,{body,tokenHash})
+      if(reply.wake)await this.seasonWake(reply.wake)
+      if(reply.update)this.ctx.waitUntil(this.deliver(reply.update))
+      return Response.json(reply,{status:reply.status??200})
+    }
+    if(path==='/season-maintenance'){
+      await this.seasonAlarm()
+      return new Response(null,{status:204})
+    }
     if (path==='/daily' && this.env.TWITTERAPI_IO_KEY) {
       const key=this.env.TWITTERAPI_IO_KEY
       try {
@@ -102,6 +153,7 @@ export class Coordinator extends DurableObject<Env> {
     return Response.json({seat,board,receipt,now})
   }
   async alarm() {
+    if(this.ctx.id.equals(this.env.COORDINATORS.idFromName(this.env.REGION+':season')))return this.seasonAlarm()
     const {board,publish:pending}=await call(this.env,{action:'maintenance'})
     if (!board) throw Error('Missing region')
     if (board.active) await this.ctx.storage.setAlarm(board.active.expires)
@@ -128,6 +180,20 @@ export class MapRoom extends DurableObject<Env> {
     }
   }
   async fetch(req:Request) {
+    const path=new URL(req.url).pathname
+    if(path==='/patch'){
+      const packet=await req.text()
+      for(const ws of this.ctx.getWebSockets()){
+        try{ws.send(packet)}catch{ws.close(1011,'Reconnect')}
+      }
+      return new Response(null,{status:204})
+    }
+    if(path==='/season-watch'){
+      const pair=new WebSocketPair()
+      this.ctx.acceptWebSocket(pair[1])
+      pair[1].send('ready')
+      return new Response(null,{status:101,webSocket:pair[0]})
+    }
     if (req.method==='POST') {
       const board=await req.json<Board>()
       this.update(board)
@@ -179,19 +245,23 @@ export default {
     const fail=(status:number,error:string)=>Response.json({error},{status,headers})
     if (req.method==='OPTIONS') return new Response(null,{status:204,headers})
     try {
+      if(path==='/season-watch'&&req.method==='GET'&&req.headers.get('Upgrade')?.toLowerCase()==='websocket'){
+        const index=crypto.getRandomValues(new Uint32Array(1))[0]%channels(env)
+        return seasonRoom(env,index).fetch('https://room/season-watch',{headers:{Upgrade:'websocket'}})
+      }
       if (path==='/watch' && req.method==='GET' && req.headers.get('Upgrade')?.toLowerCase()==='websocket') {
         const index=crypto.getRandomValues(new Uint32Array(1))[0]%channels(env)
         return room(env,index).fetch('https://room/watch',{headers:{Upgrade:'websocket'}})
       }
-      const routes=['session','defend','start','finish','forfeit','found','move'] as const
+      const routes=['season','session','defend','start','finish','forfeit','found','move'] as const
       const action=routes.find(a=>path==='/'+a)
       if (!action || req.method!=='POST') return fail(404,'Not found.')
-      if (!(await env.WRITES.limit({key:req.headers.get('CF-Connecting-IP')||'local'})).success) {
+      if (!(await (action==='season'?env.SEASON_WRITES:env.WRITES).limit({key:req.headers.get('CF-Connecting-IP')||'local'})).success) {
         return fail(429,'Too many requests. Wait a minute.')
       }
       const token=req.headers.get('Authorization')?.match(/^Bearer ([\w-]{43})$/)?.[1]
       if (!token) return fail(401,'Enter your castle invite.')
-      const response=await coordinator(env).fetch('https://private/'+action,{
+      const response=await (action==='season'?seasonCoordinator(env):coordinator(env)).fetch('https://private/'+action,{
         method:'POST',body:req.body,headers:{'X-Invite-Digest':await digest(token)},
       })
       return new Response(response.body,{status:response.status,headers:{...headers,'Content-Type':'application/json'}})
@@ -201,6 +271,7 @@ export default {
   },
   async scheduled(event:ScheduledController,env:Env) {
     event.noRetry()
+    await seasonCoordinator(env).fetch('https://private/season-maintenance').catch(()=>console.warn('Season maintenance delayed'))
     const task=new Date(event.scheduledTime).getUTCHours()===17?'daily':'maintenance'
     const response=await coordinator(env).fetch('https://private/'+task)
     if (!response.ok) throw Error('Maintenance unavailable')

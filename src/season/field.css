@@ -1,0 +1,71 @@
+.season-field #board { position:absolute; inset:0; isolation:isolate; container-type:inline-size }
+.season-field #world.relief #claims [data-plot] { pointer-events:auto; cursor:pointer; touch-action:none }
+.season-field #world.relief #claims .claim { z-index:1 }
+.season-field #world.relief .capital .castle-target:not(:empty) {
+  top:-10%; left:50%; right:auto; transform:translateX(-50%);
+  box-shadow:0 1px 3px #0915199c;
+}
+.season-field #world .plot-pin {
+  --ink:#f3e4bc; --ring:var(--owner,#d7c5a1); --radius:26px;
+  /* The camera already animates the transform on every frame. */
+  transition: border-color .16s;
+  position:absolute; top:0; left:0; display:grid; place-items:center;
+  width:var(--radius); height:var(--radius); border:1px solid var(--ring);
+  background:#182322ed; border-radius:50%; color:var(--ink);
+  box-shadow:0 1px 2px #0009,0 0 0 1px #141f22a3;
+}
+.season-field #world .plot-pin.owned {
+  border-width:1.5px;
+  background:color-mix(in srgb,var(--owner) 15%,#0d181d);
+}
+.season-field #world .plot-pin[data-kind=forest] { --ink:#a2e9b0 }
+.season-field #world .plot-pin[data-kind=mountain] { --ink:#e6edff }
+.season-field #world .plot-pin[data-kind=mine] { --ink:#ffce63 }
+.season-field #world .plot-pin[data-kind=herb] { --ink:#cbeb8e }
+.season-field #world .plot-pin[data-kind=shrine] { --ink:#cfb8ff }
+.season-field #world .plot-pin[data-kind=ruin] { --ink:#ffc1a5 }
+.season-field #world .plot-pin[data-kind=water] { --ink:#85dbed }
+.season-field #world .plot-pin:not(.owned,.selected)::after {
+  content:'+'; position:absolute; top:-4px; right:-5px;
+  color:#182221; background:#f5e0b7; border:1px solid #302815;
+  border-radius:50%; width:12px; height:12px; font:700 13px/11px Arial,sans-serif;
+}
+.season-field #world .plot-pin.locked { --ink:#fff5e3; --ring:#e79a68; background:#422e25 }
+.season-field #world .claim.locked::after {
+  content:'•'; position:absolute; right:-3px; top:-5px;
+  border-radius:100%; color:#ffc47c; background:#312118; line-height:10px;
+}
+.season-field #world .plot-pin:is(:hover,.selected), .season-field #world.relief .claim:hover {
+  border-color:#fff9d5; box-shadow:0 0 0 2px #18211bad,0 0 0 4px #fff0b2,0 1px 8px #141513;
+}
+.season-field #world .small .plot-pin { --radius:21px }
+.season-field #world .small .plot-pin svg { width:13px;height:13px }
+.season-field #world .small .plot-pin:not(.owned,.selected)::after {
+  font-size:11px; width:10px; height:10px; line-height:9px;
+}
+.season-field .plot-info:not([hidden]) {
+  position:absolute; pointer-events:none; z-index:2; top:20px; left:50%;
+  transform:translateX(-50%); padding:9px 14px; border-radius:6px;
+  background:#10191bf2; border:1px solid var(--owner); box-shadow:0 1px 9px #121a1855;
+  color:var(--text); font-weight:570; font-size:13px; text-align:center;
+}
+.season-field #legend { white-space:nowrap }
+.season-field #map-tools { pointer-events:auto }
+.season-field #world.clean #banners { opacity:1 }
+.season-field #world.clean #claims { visibility:hidden }
+.season-field #board[data-renderer=canvas] #compass {pointer-events:auto}
+.season-field #board[data-renderer=canvas] #compass button {display:block;width:100%}
+.season-field #board[data-renderer=canvas] [data-camera=tools] {display:none}
+.season-field #board[data-renderer=canvas] #map-tools [aria-pressed=true] {color:var(--sea)}
+@container (max-width:720px) {
+  .season-field #legend { display:none }
+  .season-field .plot-info:not([hidden]) { top:auto; bottom:10px; left:10px; max-width:calc(100% - 224px); transform:none; font-size:11px; padding:6px 9px }
+  .season-field #board[data-renderer=canvas] #map-tools {flex-direction:row;flex-wrap:wrap;justify-content:end;max-width:240px}
+  .season-field #board[data-renderer=canvas] #map-tools > div {flex-direction:row}
+  .season-field #board[data-renderer=canvas] [data-camera=tools],
+  .season-field #board[data-renderer=canvas] [data-camera=grid] {display:grid}
+  .season-field #board[data-renderer=canvas] #map-tools:not(.more) :is([data-camera=motion],[data-camera=grid],.turn-camera,[data-camera=tilt]) {display:none}
+}
+@container (max-width:420px) {
+  .season-field .plot-info:not([hidden]) {display:none}
+}

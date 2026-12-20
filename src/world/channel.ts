@@ -16,6 +16,13 @@ if (/^#invite=[\w-]{43}$/.test(location.hash)) {
   history.replaceState(null,'',location.pathname+location.search)
 }
 export const invited=()=>Boolean(token)
+// Reuse the signed-in test seat in this tab without putting its invite in the URL.
+export function openRaidTest(){
+  if(!token)return
+  try{sessionStorage.setItem('vx.season.'+base,token)}
+  catch{throw Error('Use the private raid link to open the test map.')}
+  location.assign('/?raids')
+}
 // Create the private key before sending a founding request so a timeout
 // can be retried with the same identity. Only the digest goes into storage
 // on the server. Local demo invites stay session-only.
@@ -47,7 +54,10 @@ export function setInvite(value:string) {
   token=value
   try {
     if (value) sessionStorage.setItem(key,value)
-    else sessionStorage.removeItem(key)
+    else {
+      sessionStorage.removeItem(key)
+      sessionStorage.removeItem('vx.season.'+base)
+    }
   } catch { /* See above. */ }
 }
 

@@ -259,7 +259,7 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
     invalidate()
   }
 
-  controls(world,{size,view:()=>target,set,home:reset,inspect,
+  controls(world,{size,view:()=>target,set,home:reset,inspect:p=>inspect(p),
     all:()=>view.scale<=fit(size,view.tilt,view.yaw)+.02?reset():set(overview(size),290),
     motion:()=>{
       enabled=!enabled

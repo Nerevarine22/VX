@@ -30,7 +30,32 @@ export function touchAim(s:Combat,stick:Point): Point {
 }
 
 type Control = 'move' | 'cast' | 'dodge'
-export function bindTouch(root:HTMLElement,signal:AbortSignal,act:(control:Control)=>void) {
+type CastGesture = {drag:(direction:Point)=>void, cancel:()=>void}
+
+// The gamepad uses Pointer Events. Cancel the separate native touch defaults
+// on the pad so two thumbs cannot become a page pinch or a double-tap zoom.
+// Leave click-driven controls (start, pause, potions, etc.) and the map alone.
+function bindCombatGestures(root:HTMLElement,signal:AbortSignal){
+  const options={capture:true,passive:false,signal}
+  const prevent=(e:Event)=>{if(e.cancelable)e.preventDefault()}
+  const controls='[data-stick], [data-skill], #touch-controls, canvas'
+  const onPad=(e:Event)=>{
+    if(e.target instanceof Element&&e.target.closest(controls))prevent(e)
+  }
+  for(const type of ['touchstart','touchend','dblclick']){
+    root.addEventListener(type,onPad,options)
+  }
+  root.addEventListener('touchmove',e=>{
+    if(e.touches.length>1)prevent(e)
+  },options)
+  // WebKit can report a two-finger gesture independently of touch events.
+  for(const type of ['gesturestart','gesturechange','gestureend']){
+    root.addEventListener(type,prevent,options)
+  }
+}
+
+export function bindTouch(root:HTMLElement,signal:AbortSignal,act:(control:Control)=>void,gesture?:CastGesture) {
+  bindCombatGestures(root,signal)
   const pad={
     move:{x:0,y:0}, cast:{x:0,y:0}, firing:false, tap:false,
     reset() {
@@ -40,13 +65,15 @@ export function bindTouch(root:HTMLElement,signal:AbortSignal,act:(control:Contr
   }
   const releases:(()=>void)[]=[]
   for (const name of ['move','cast'] as const) {
-    const el=root.querySelector<HTMLElement>('#'+name+'-stick')!
-    const thumb=el.querySelector<HTMLElement>('.thumb')!
+    const el=root.querySelector<HTMLElement>('#'+name+'-stick, [data-stick="'+name+'"]')!
+    const thumb=el.querySelector<HTMLElement>('.thumb, .sb-thumb')!
     let id:number|null=null, x=0,y=0, travel=0
     function update(e:PointerEvent) {
       if (e.pointerId!==id) return
       const v=stickVector(e.clientX-x,e.clientY-y,travel,travel*(name==='move' ? .19 : .4))
       pad[name]=v
+      // Report the drag before pointerup can clear firing between two ticks.
+      if(name==='cast' && e.type==='pointermove' && (v.x||v.y))gesture?.drag(v)
       thumb.style.transform='translate('+v.x*travel+'px,'+v.y*travel+'px)'
     }
     function release(e?:PointerEvent) {
@@ -57,7 +84,10 @@ export function bindTouch(root:HTMLElement,signal:AbortSignal,act:(control:Contr
       if (name==='move') pad.move={x:0,y:0}
       else {
         pad.firing=false
-        if (e?.type!=='pointerup') pad.tap=false
+        if (e?.type!=='pointerup') {
+          pad.tap=false
+          gesture?.cancel()
+        }
       }
       el.classList.remove('engaged')
       thumb.style.transform=''
@@ -83,7 +113,7 @@ export function bindTouch(root:HTMLElement,signal:AbortSignal,act:(control:Contr
     el.addEventListener('pointercancel',release,{signal})
     el.addEventListener('lostpointercapture',release,{signal})
   }
-  const dodge=root.querySelector<HTMLButtonElement>('#dodge')!
+  const dodge=root.querySelector<HTMLButtonElement>('#dodge, [data-skill="dodge"]')!
   dodge.addEventListener('pointerdown',e=>{
     if (e.button!==0) return
     e.preventDefault()

@@ -3,7 +3,7 @@ import { roster } from './world/roster.ts'
 
 // One screen-space label for the whole board, independent of the map's
 // zoom, ordinary nameplate visibility and portrait level of detail.
-export function castleHover(board:HTMLElement, banners:HTMLElement) {
+export function castleHover(board:HTMLElement, banners:HTMLElement, signal?:AbortSignal) {
   const tip=document.createElement('div')
   tip.id='castle-hover'
   tip.hidden=true
@@ -72,7 +72,8 @@ export function castleHover(board:HTMLElement, banners:HTMLElement) {
   })
   banners.addEventListener('focusout',dismiss)
   board.addEventListener('pointerdown',dismiss)
-  window.addEventListener('blur',dismiss)
-  window.addEventListener('keydown',e=>{if(e.key==='Escape')dismiss()})
+  window.addEventListener('blur',dismiss,{signal})
+  window.addEventListener('keydown',e=>{if(e.key==='Escape')dismiss()},{signal})
+  signal?.addEventListener('abort',dismiss,{once:true})
   return refresh
 }

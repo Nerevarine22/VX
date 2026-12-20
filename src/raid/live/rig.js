@@ -41,19 +41,49 @@ function crest(parent,paint,z,y) {
   jewel(parent,gold,0,y+.102,z+.01,.056,.084,.043)
 }
 
-function weapon(hand,kind) {
+function weapon(hand,kind,blade=false) {
+  if(kind==='spear'){
+    drum(hand,hide,0,.7,0,.047,.045,3.26)
+    for(const y of [-.89,-.12,.19,1.78,2.22]) drum(hand,gold,0,y,0,.066,.063,.087)
+    jewel(hand,silver,0,2.48,0,.147,.435,.089)
+    jewel(hand,edge,0,2.49,.056,.056,.38,.075)
+    jewel(hand,brass,0,-.98,0,.072,.171,.072)
+    for(const s of [-1,1]){
+      shaft(hand,gold,[0,2.15,0],[s*.168,2.41,0],.067,0)
+      shaft(hand,red,[0,2.08,0],[s*.143,1.74,.115],.075,.019)
+    }
+    return
+  }
+  if(kind==='greatsword'){
+    drum(hand,ruby,0,-.06,0,.065,.063,.601)
+    for(const y of [-.327,-.22,.096,.203])drum(hand,gold,0,y,0,.083,.083,.048)
+    jewel(hand,gold,0,-.402,0,.106,.143,.098)
+    box(hand,iron,0,.91,0,.259,1.38,.089)
+    for(const side of [-1,1]){
+      box(hand,silver,side*.124,.922,0,.064,1.37,.102)
+      shaft(hand,edge,[side*.132,1.57,0],[0,1.94,0],.059,0)
+      shaft(hand,gold,[0,.183,0],[side*.327,.24,0],.087,.059)
+      shaft(hand,edge,[side*.327,.24,0],[side*.412,.387,0],.06,0)
+      jewel(hand,'!#ff811a',0,.947,.055*side,.042,.69,.012)
+      jewel(hand,gold,0,.282,.09*side,.17,.228,.062)
+      jewel(hand,'!#ff4b1b',0,.282,.146*side,.082,.131,.036)
+    }
+    drum(hand,silver,0,1.755,0,0,.152,.374,4)
+    return
+  }
   if(kind==='archer') {
     // Swept recurve with ivory tips and a taut, pale string.
     hand.rotation.order='YXZ'
+    const string=blade?part(hand):hand
     for(const s of [-1,1]) {
       shaft(hand,brass,[0,0,0],[0,s*.36,-.102],.064,.052)
       shaft(hand,gold,[0,s*.36,-.102],[0,s*.68,-.377],.057,.036)
       shaft(hand,edge,[0,s*.68,-.377],[0,s*.789,-.341],.044,.017)
-      shaft(hand,edge,[0,s*.68,-.377],[0,0,-.49],.016)
+      shaft(string,edge,[0,s*.68,-.377],[0,0,-.49],.016)
     }
-    shaft(hand,hide,[0,0,-.43],[0,0,.47],.018)
-    jewel(hand,silver,0,0,.53,.048,.036,.13)
-    return
+    shaft(string,hide,[0,0,-.43],[0,0,.47],.018)
+    jewel(string,silver,0,0,.53,.048,.036,.13)
+    return string
   }
   if(kind==='hero') {
     drum(hand,brass,0,.13,0,.046,.032,1.51)
@@ -117,12 +147,12 @@ function cloak(body,kind,color,trim) {
   return {mantle,flap}
 }
 
-export function assemble(scene,kind,live=false) {
+export function assemble(scene,kind,live=false,blade=false,gear) {
   const hero=kind==='hero', big=kind==='king', archer=kind==='archer'
-  const cloth=hero?sea:big?ruby:red,trim=hero?surf:gold,metal=big?dark:hero?edge:silver
+  const cloth=hero?sea:big?ruby:gear==='spear'?'#83294c':red,trim=hero?surf:gold,metal=big?dark:hero?edge:silver
   const root=part(scene),body=part(root),head=part(body,0,.878,.026)
   const hips=part(root)
-  const width=big?1.27:archer?.89:1
+  const width=big?1.27:archer?.89:gear==='shield'?1.12:1
   body.scale.x=width
   drum(body,dark,0,.17,0,.268,.315,.35)
   drum(body,archer?hide:metal,0,.384,0,.365,.264,.39)
@@ -205,12 +235,21 @@ export function assemble(scene,kind,live=false) {
         const a=j*PI/3
         oval(head,gold,.354*sin(a),.132,.354*cos(a),.03,.029,.03)
       }
-      oval(head,red,0,.517,-.155,.114,.147,.344).rotation.x=.33
-      oval(head,'#fa612c',0,.571,-.166,.084,.112,.302).rotation.x=.33
-      oval(head,ruby,0,.398,-.32,.094,.207,.088).rotation.x=.5
+      if(gear==='spear'){
+        shaft(head,gold,[0,.352,0],[0,.738,0],.151,0)
+        for(const s of [-1,1]) shaft(head,gold,[s*.265,.122,0],[s*.478,.417,0],.099,0)
+      } else if(gear==='shield'){
+        drum(head,brass,0,.2,0,.305,.455,.111)
+        drum(head,iron,0,.326,0,.11,.32,.19)
+      } else {
+        oval(head,red,0,.517,-.155,.114,.147,.344).rotation.x=.33
+        oval(head,'#fa612c',0,.571,-.166,.084,.112,.302).rotation.x=.33
+        oval(head,ruby,0,.398,-.32,.094,.207,.088).rotation.x=.5
+      }
     }
   }
   const limbs=[]
+  let string
   for(const s of [-1,1]) {
     const leg=part(hips,s*.153*width,0,0),knee=part(leg,0,-.354),boot=part(knee,0,-.327)
     drum(leg,dark,0,-.203,0,.14,.093,.378)
@@ -230,10 +269,35 @@ export function assemble(scene,kind,live=false) {
     jewel(arm,hero?'!#0dfaba':big?'!#ff521f':brass,0,.014,.217,.06,.083,.038)
     if(big)for(let i=-1;i<=1;i++)shaft(arm,gold,[0,.144,i*.12],[s*.121,.399-.063*abs(i),i*.179],.092,0)
     const grip=part(hand)
-    if(s===-1)weapon(grip,kind)
-    if(s===1&&kind==='guard') {
+    if(s===-1) {
+      if(hero&&blade) {
+        weapon(grip,'guard')
+        grip.scale.set(1.16,1.15,1)
+        box(grip,'!#43ffe2',0,.63,.033,.052,.722,.014)
+        jewel(grip,'!#43ffe2',0,.217,.038,.085,.091,.051)
+      } else if(big&&blade)weapon(grip,'greatsword')
+      else if(gear==='spear')weapon(grip,'spear')
+      else {
+        string=weapon(grip,kind,blade)
+        if(gear==='sword')grip.scale.set(1.15,1.47,1.1)
+        if(gear==='bow')grip.scale.set(1,1.28,1)
+      }
+    }
+    if(s===1&&gear==='shield'){
+      // Broad, tapered pavise, with a raised boss and an ivory rim.
+      for(const [w,h,z,c] of [[.476,.65,.16,brass],[.439,.61,.207,gold],[.395,.558,.25,ruby]]) {
+        box(grip,c,0,.122,z,w*2,h*1.56,.092)
+        jewel(grip,c,0,-.308,z,w*1.11,h*.633,.104)
+      }
+      box(grip,brass,0,.003,.33,.063,1.21,.054)
+      box(grip,brass,0,.132,.33,.839,.063,.054)
+      jewel(grip,gold,0,.112,.37,.24,.324,.097)
+      jewel(grip,iron,0,.112,.393,.177,.234,.103)
+      jewel(grip,'!#ff8438',0,.112,.456,.075,.124,.067)
+      for(const side of [-1,1])for(const y of [-.251,.517])oval(grip,edge,side*.327,y,.32,.043,.043,.031)
+    }else if(s===1&&((kind==='guard'&&!gear)||(hero&&blade))) {
       grip.rotation.set(.9,.46,0)
-      for(const [r,c,z] of [[.357,brass,.124],[.32,red,.164],[.135,iron,.196],[.077,gold,.226]])
+      for(const [r,c,z] of [[.357,brass,.124],[.32,hero?sea:red,.164],[.135,iron,.196],[.077,gold,.226]])
         drum(grip,c,0,0,z,r,r,.061,12).rotation.x=PI/2
       for(let i=0;i<8;i++)oval(grip,gold,.246*cos(i*PI/4),.246*sin(i*PI/4),.2,.027,.027,.03)
     }
@@ -254,5 +318,5 @@ export function assemble(scene,kind,live=false) {
     }
     limbs.push({s,leg,knee,boot,arm,elbow,grip})
   }
-  return {root,body,head,hips,mantle,flap,limbs}
+  return {root,body,head,hips,mantle,flap,limbs,string}
 }

@@ -16,6 +16,7 @@
   },
   "migrations": [{"tag":"v1","new_sqlite_classes":["MapRoom","Coordinator"]}],
   "ratelimits": [
+    {"name":"SEASON_WRITES","namespace_id":"81529409","simple":{"limit":180,"period":60}},
     {"name":"WRITES","namespace_id":"81529301","simple":{"limit":30,"period":60}}
   ],
   "triggers": {"crons":["17 * * * *"]}

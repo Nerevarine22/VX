@@ -1,0 +1,227 @@
+.ct-shell {
+  --gold:#f3cf86; --ink:#f5f0e5; --dull:#b2c1c0; --edge:#3b4b4b; --aqua:#83e2cb;
+  --gutter:clamp(18px,3.2vw,36px);
+  width:100%; height:100%; position:relative; isolation:isolate;
+  display:grid; place-items:center; padding:clamp(10px,3dvh,36px);
+  background:#071013bc; color:var(--ink); text-align:left;
+  font:450 14px/1.45 Inter,system-ui,sans-serif; font-variant-numeric:tabular-nums;
+}
+.ct-frame {
+  display:flex; flex-direction:column; position:relative; min-height:0;
+  width:min(100%,1030px); height:min(100%,840px);
+  background:#141d1f; border:1px solid #657068; border-radius:14px;
+  overflow:hidden; box-shadow:0 24px 105px #050909ad;
+}
+.ct-frame[aria-busy] { cursor:wait }
+.ct-frame[aria-busy] button { pointer-events:none }
+.ct-shell button, .ct-flow, .ct-amount, .ct-head, .ct-head span, .ct-row,
+.ct-unit, .ct-step, .ct-heading, .ct-pair, .ct-banner, .ct-bag>span {
+  display:flex; align-items:center; gap:8px;
+}
+.ct-shell button {
+  min-height:42px; font-size:13px; font-weight:620; line-height:1.25; border-radius:7px;
+  justify-content:center; color:var(--ink); background:#202d30; border:1px solid #455654;
+  padding:5px 12px;
+}
+.ct-shell button:disabled { color:#99a5a5; border-color:#334244; background:#182225 }
+.ct-shell button:enabled:hover { color:var(--aqua); border-color:var(--aqua); background:#203936 }
+.ct-shell button:focus-visible { outline-offset:-3px }
+.ct-head {
+  flex:none; gap:14px; min-height:clamp(68px,10dvh,98px); padding:10px var(--gutter);
+  border-bottom:1px solid #7b755a;
+  background:linear-gradient(90deg,#101718 20%,#101819c4 32%,#10181822 65%,#0d1516cf),
+    url('../raid/art/march.webp') right 4% / 80% auto no-repeat,#121b1d;
+}
+.ct-head h2 { font:650 clamp(23px,3vw,31px)/1.3 var(--title,Cinzel,serif); letter-spacing:.02em }
+.ct-head span { margin-left:auto; color:var(--gold); font-weight:660; background:#101919e8; padding:8px 13px; border:1px solid #bca27366; border-radius:6px }
+.ct-head button { width:42px; border-radius:50%; background:#111c1fdf }
+.ct-unit { flex:none }
+.ct-u0 { color:#f4d188 }
+.ct-u1 { color:#e1b687 }
+.ct-u2 { color:#afcedd }
+.ct-u3 { color:#e1cc8d }
+.ct-u4 { color:#9cd5aa }
+.ct-u5 { color:#c8b6fa }
+.ct-wallet {
+  display:grid; grid-template-columns:repeat(6,1fr); padding:16px 0; flex:none; background:#182326;
+  border-bottom:1px solid var(--edge);
+}
+.ct-wallet>div {
+  display:grid; grid-template-columns:auto auto; justify-content:center; align-items:center;
+  gap:1px 9px; color:var(--dull); font-size:12px;
+}
+.ct-wallet>div+div { border-left:1px solid var(--edge) }
+.ct-wallet strong { font-size:20px; color:var(--ink); letter-spacing:-.025em }
+.ct-wallet small { font-size:12px; color:var(--aqua); text-align:right }
+.ct-tabs { display:grid; grid-template-columns:repeat(6,1fr); flex:none; background:#10191b; border-bottom:1px solid var(--edge) }
+.ct-tabs button {
+  min-height:54px; background:none; border-radius:0; border:0;
+  font-size:14px; color:#c5ceca; padding:0 3px; position:relative;
+}
+.ct-tabs button[aria-pressed=true] { color:var(--aqua); background:#17302f; box-shadow:inset 0 -3px 0 #78d1bd }
+.ct-body {
+  overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; flex:auto;
+  padding:clamp(18px,3dvh,30px) var(--gutter) 34px; scrollbar-color:#506460 #192426;
+}
+.ct-body p {
+  font-size:13px; color:var(--dull); line-height:1.55; margin-top:7px; overflow-wrap:anywhere;
+}
+.ct-body h3 { font:650 18px/1.3 Inter,system-ui,sans-serif; color:var(--ink); letter-spacing:-.018em }
+.ct-body h4 { margin:22px 0 8px; font-size:14px; font-weight:640 }
+.ct-heading,.ct-pair { justify-content:space-between }
+.ct-heading>span { color:var(--aqua); font-weight:580; font-size:13px; text-align:right }
+.ct-pair { border-bottom:1px solid var(--edge); padding:11px 0; color:var(--dull); font-size:13px }
+.ct-pair b { color:var(--ink); text-align:right }
+.ct-split,.ct-columns { display:grid; grid-template-columns:minmax(0,1.75fr) minmax(250px,1fr); align-items:start; gap:clamp(22px,4vw,52px) }
+.ct-side { background:#1b282a; padding:21px; border:1px solid var(--edge); border-radius:9px; overflow:hidden }
+.ct-banner {
+  min-height:clamp(78px,12dvh,125px); margin:-22px -22px 18px;
+  align-items:flex-end; padding:18px 21px; font:650 20px/1.2 var(--title,Cinzel,serif);
+  color:#fff4d7; text-shadow:0 1px 6px #000; border-bottom:1px solid #665938;
+  background:linear-gradient(#10181822,#101919ed),url('/frontier.webp') center 20% / cover;
+}
+.ct-banner.ct-defense { background:linear-gradient(#10181822,#101919ed),url('/defenses.webp') 0 14% / 201% auto }
+.ct-banner.ct-arena {
+  margin:0 0 21px; background:linear-gradient(#1117150a,#0c1414e8),url('../raid/art/march.webp') center 23% / cover;
+  min-height:clamp(116px,18dvh,168px); border-radius:8px; border:1px solid #667263;
+}
+.ct-body .ct-main {
+  font-size:15px; width:100%; min-height:48px; margin-top:18px;
+  background:var(--aqua); color:#0b2824; border-color:#a4eadb;
+}
+.ct-body .ct-main:enabled:hover { color:#0b2824; background:#a3efdc }
+.ct-body .ct-link { color:var(--aqua); padding:0; background:none; border:none; min-height:44px }
+.ct-link+.ct-heading { margin-top:14px }
+.ct-flow { flex-wrap:wrap; gap:7px 13px; margin:5px 0 10px }
+.ct-amount { gap:4px; font-weight:600; font-size:13px }
+.ct-amount.ct-short { color:#ff9e87 }
+.ct-list { margin-top:13px; border-block:1px solid var(--edge) }
+.ct-row { min-height:67px; padding:9px 0; gap:14px }
+.ct-row+.ct-row { border-top:1px solid #303f40 }
+.ct-grow { flex:1; min-width:0 }
+.ct-grow b { display:block; font-size:14px; line-height:1.3; font-weight:620 }
+.ct-row small,.ct-grow small { display:block; margin-top:4px; font-weight:450; font-size:12px; color:var(--dull); line-height:1.35 }
+.ct-step { gap:4px }
+.ct-step button { width:40px; min-height:40px; padding:0 }
+.ct-step button:disabled { opacity:.52 }
+.ct-rank { font-size:13px; width:19px; color:var(--dull) }
+.ct-land-art,.ct-glyph { color:var(--gold) }
+.ct-land-art { background:#1e3330; border-radius:7px; color:#a1d2a8; padding:9px }
+.ct-land strong { margin-right:8px }
+.ct-body details { font-size:13px; margin-top:12px; color:var(--dull) }
+.ct-body summary { padding:12px 0; color:var(--aqua); font-weight:580; cursor:pointer }
+.ct-columns { grid-template-columns:repeat(2,minmax(0,1fr)); gap:34px }
+.ct-group { margin-top:16px }
+.ct-group .ct-heading h3 { font-size:16px; color:#f7daaa }
+.ct-group .ct-list { margin-top:7px }
+.ct-pips { display:flex; gap:4px; margin:11px 0 }
+.ct-pips i { flex:1; height:5px; border-radius:1px; background:#344546 }
+.ct-pips .ct-on { background:var(--aqua) }
+.ct-skill { gap:10px; padding:6px 0; min-height:60px }
+.ct-shell .ct-buy { flex-direction:column; padding:5px 9px; min-width:108px; gap:3px; font-size:13px; background:#203b37; color:var(--aqua); border-color:#3f7166 }
+.ct-buy>span { display:flex; gap:8px; color:var(--ink) }
+.ct-buy .ct-amount { font-size:12px; font-weight:540 }
+.ct-buy .ct-unit svg { width:13px; height:13px }
+.ct-buy:disabled>span { color:var(--dull) }
+.ct-bag-side { grid-column:2; grid-row:1 }
+.ct-bag { display:flex; flex-wrap:wrap; gap:6px; margin:13px 0 }
+.ct-bag button,.ct-bag>span { font-size:13px; color:var(--aqua); padding:5px 10px; min-height:40px; border-radius:6px; border:1px solid #4f6c66 }
+.ct-bag .ct-empty { color:var(--dull); border:1px dashed #566464 }
+.ct-trade button { width:106px; gap:6px }
+.ct-trade button:enabled { color:var(--aqua) }
+.ct-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:16px }
+.ct-body .ct-metric { justify-content:start; text-align:left; padding:12px; min-height:68px; gap:11px }
+.ct-body .ct-metric[aria-pressed=true] { color:var(--aqua); border-color:#6cc4b1; background:#1b3532 }
+.ct-metric:disabled .ct-grow small { color:#9aabaa }
+.ct-error:not(:empty) { padding:12px var(--gutter); color:#ffb59c; background:#412622; font-size:13px }
+@media(min-width:761px) and (max-height:900px) {
+  .ct-head { min-height:66px }
+  .ct-wallet { padding-block:10px }
+  .ct-tabs button { min-height:47px }
+  .ct-body { padding-block:18px }
+}
+@media(max-width:950px) {
+  .ct-shell { --gutter:19px; padding:12px }
+  .ct-split { grid-template-columns:minmax(0,1.7fr) minmax(228px,1fr); gap:20px }
+  .ct-columns { gap:22px }
+  .ct-row { gap:8px }
+  .ct-body .ct-metric { gap:6px; padding:8px }
+  .ct-body .ct-metric>svg:first-child,.ct-skill .ct-glyph { display:none }
+  .ct-body .ct-buy { min-width:88px; padding-inline:7px }
+  .ct-buy>span { gap:6px }
+  .ct-step button { width:36px }
+  .ct-trade button { width:auto }
+}
+@media(max-width:760px), (max-height:550px) {
+  .ct-shell { padding:0; --gutter:16px }
+  .ct-frame { border:none; border-radius:0; height:100%; width:100% }
+  .ct-head { min-height:60px; padding:calc(9px + env(safe-area-inset-top)) var(--gutter) 9px; gap:10px }
+  .ct-head button { width:39px; min-height:39px }
+  .ct-head span { font-size:12px; padding:6px 8px; gap:5px }
+  .ct-wallet { padding:10px 0 }
+  .ct-wallet>div { grid-template-columns:auto; justify-items:center; font-size:11px; gap:0 }
+  .ct-wallet .ct-unit svg { width:16px; height:16px }
+  .ct-wallet strong { font-size:16px }
+  .ct-wallet small { font-size:10px }
+  .ct-tabs button { font-size:11px; flex-direction:column; min-height:55px; gap:4px }
+  .ct-body { padding-top:18px; padding-bottom:max(26px,env(safe-area-inset-bottom)) }
+  .ct-body h3 { font-size:17px }
+  .ct-heading>span { font-size:12px }
+  .ct-split,.ct-columns { grid-template-columns:minmax(0,1fr); gap:18px }
+  .ct-columns { gap:0 }
+  .ct-side { padding:16px }
+  .ct-side .ct-banner { min-height:72px; margin:-17px -17px 15px; padding:13px 16px }
+  .ct-bag-side { grid-column:1; grid-row:1; padding-block:12px }
+  .ct-bag-side .ct-link { margin-bottom:-8px }
+  .ct-bag { margin:8px 0 }
+  .ct-body .ct-metric>svg:first-child,.ct-skill .ct-glyph { display:block }
+  .ct-body .ct-buy { min-width:100px }
+  .ct-step button { width:40px; min-height:42px }
+  .ct-row { min-height:63px }
+  .ct-land-art { padding:6px }
+  .ct-trade button,.ct-potion .ct-pack { padding-inline:9px }
+  .ct-banner.ct-arena { min-height:88px; margin-bottom:16px }
+}
+@media(max-width:480px) {
+  .ct-body .ct-metric>svg:first-child,.ct-skill .ct-glyph,.ct-potion .ct-glyph { display:none }
+  .ct-metric .ct-grow small { font-size:11px }
+  .ct-body .ct-metric { min-height:77px }
+  .ct-grow b { font-size:13px }
+  .ct-row small { font-size:11.5px }
+  .ct-land strong { margin-right:1px }
+  .ct-buy .ct-amount { gap:2px }
+  .ct-skill .ct-buy { min-width:110px }
+  .ct-potion .ct-buy { min-width:78px }
+  .ct-wallet strong { font-size:clamp(13px,4vw,16px) }
+}
+@media(max-width:380px) {
+  .ct-shell { --gutter:12px }
+  .ct-tabs button,.ct-wallet>div { font-size:10px }
+  .ct-head { gap:7px }
+  .ct-head h2 { font-size:20px }
+  .ct-heading h3 { font-size:16px }
+  .ct-step { gap:3px }
+  .ct-step button { width:35px }
+  .ct-skill .ct-buy { min-width:93px; padding-inline:5px }
+  .ct-buy>span { gap:4px }
+  .ct-trade button { padding:5px 6px; gap:4px; font-size:12px }
+  .ct-trade>.ct-unit,.ct-land-art { display:none }
+  .ct-metrics { grid-template-columns:1fr }
+  .ct-body .ct-metric { min-height:58px }
+  .ct-body .ct-metric>svg:first-child { display:block }
+}
+@media(max-height:550px) {
+  .ct-head { min-height:48px; padding-block:4px }
+  .ct-head h2 { font-size:20px }
+  .ct-wallet { padding:5px 0 }
+  .ct-wallet>div { grid-template-columns:auto auto; column-gap:5px }
+  .ct-wallet>div>span:nth-child(2),.ct-wallet small { display:none }
+  .ct-tabs button { flex-direction:row; min-height:39px }
+  .ct-body { padding-block:11px max(18px,env(safe-area-inset-bottom)) }
+}
+@media (min-width:551px) and (max-width:760px) and (max-height:550px) {
+  .ct-split { grid-template-columns:minmax(0,1.58fr) minmax(205px,1fr); gap:14px }
+  .ct-bag-side { grid-column:2 }
+  .ct-metrics { grid-template-columns:1fr }
+  .ct-skill .ct-glyph,.ct-potion .ct-glyph { display:none }
+}

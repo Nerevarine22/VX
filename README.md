@@ -2,6 +2,10 @@
 
 A Vite and TypeScript territory game that runs locally or on Vercel. Castle Defense can use saved X post counters for two demo profiles. Account ownership is unverified. The follower brackets, base garrison and 24-hour duel are all fictional. Combat runs locally and never contacts X.
 
+## Economy playtest
+
+Use Node 24 and run `npm ci` followed by `npm run season:local`. Visit [the raid playtest](http://127.0.0.1:4188/?raids) to play the new strategy loop. Select a neighboring castle to preview a raid, a plus sign to buy territory, or **My castle** to train, craft and set defenses. The menu at the top right changes the local test seat or advances time. The [raid playtest guide](SEASON.md) covers rules, verification, storage, and deployment boundaries. The test uses mock metrics and has no dependency on a hosted database.
+
 ## Shared world
 
 Open [Timeline Tactics](https://vx-ruddy.vercel.app/) to watch the shared frontier. **World** reveals all 48 castles and **Nearby** lists the current borders and eligible raids. The 46 fictional defenders use seeded stats and never consume X requests. Use a private castle link to play E6 or J6. [Practice](https://vx-ruddy.vercel.app/?practice) has unlimited local raids and the demo duel. See [World setup and operations](WORLD.md) for access, deployment and local testing.

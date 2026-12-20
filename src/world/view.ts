@@ -62,7 +62,8 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
   const mine=seat===null?'':`<div class="my-castle">
     <span>${icon('Crown',17)} ${creators[seat].home} · ${count(b.territory,seat)} hexes</span>
     <button data-action="relocate" ${locked&&(seat===locked.defender||seat===locked.attacker)?'disabled':''}>${icon('Move',16)} Move castle</button>
-    </div>`
+    </div>${!import.meta.env.VITE_LOCAL_SEATS&&seat<2&&!active&&screen==='map'?
+      `<button class="realm-back" data-action="raid-test">${icon('Swords',17)} New raids · Test map</button>`:''}`
   const title=screen==='nearby'?'Neighbors':screen==='log'?'Battle log':screen==='defense'?'My defense':localGuest?'Spectating':seat===null?'Shared world':'Castle raid'
   const header=`<div class="world-heading">${onPhone.matches&&screen==='map'&&!active?back:`<h2>${title}</h2>`}
     ${screen==='map'?`<div class="realm-actions">

@@ -1,7 +1,7 @@
 import { Bone, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshPhongMaterial, MeshBasicMaterial, Scene,
   ShaderMaterial, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3, WebGLRenderTarget,
   type Camera, type WebGLRenderer } from 'three'
-import type { Combat, Point } from '../combat.ts'
+import type { BladePose, Combat, Point } from '../combat.ts'
 import type { Role } from '../poses.ts'
 import { assemble } from './rig.js'
 import { animate, motion } from './motion.ts'
@@ -9,9 +9,9 @@ import { heading, sharedLight, zOf, type Lighting } from './light.ts'
 
 // Convert the articulated model into one skin. Armor follows its own joint
 // rigidly. Skin vertices are expressed in the undeformed rig's bind space.
-function buildRig(kind:Role,existing?:BufferGeometry) {
+function buildRig(kind:Role,existing?:BufferGeometry,blade=false,gear?:BladePose['gear']) {
   const scene=new Group()
-  const rig=assemble(scene,kind,true)
+  const rig=assemble(scene,kind,true,blade,gear)
   const bones:Bone[]=[]
   const parts:Mesh<BufferGeometry, MeshPhongMaterial|MeshBasicMaterial>[]=[]
   rig.root.traverse(node=>{
@@ -30,7 +30,8 @@ function buildRig(kind:Role,existing?:BufferGeometry) {
       const material=part.material
       const tint=material.color.clone().convertLinearToSRGB()
       const bone=bones.indexOf(part.parent as Bone)
-      const sheen=material instanceof MeshBasicMaterial?2:material.shininess>10?1:0
+      const antler=blade&&kind==='king'&&part.parent?.parent===rig.head
+      const sheen=antler?3:material instanceof MeshBasicMaterial?2:material.shininess>10?1:0
       for(let i=0;i<a.count;i++){
         v.fromBufferAttribute(a,i).applyMatrix4(part.matrixWorld)
         xyz.push(v.x,v.y,v.z)
@@ -63,9 +64,16 @@ const skin=/* glsl */`
 const character=/* glsl */`
   varying vec3 world;
   varying vec4 paint;
-  uniform float flash,evade,team,fade;
+  uniform float flash,evade,team,fade,fury,tell;
+  uniform bool opponent;
+  uniform vec4 hero;
   void main(){
     vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+    // Let the turquoise hood show through the front rank in a tight melee.
+    if(opponent && world.z>hero.z+8.){
+      vec2 p=vec2(world.x-hero.x,.8*(world.z-hero.z)-.6*world.y+54.);
+      if(length(p/vec2(30.,51.))<1. && mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),3.)!=0.)discard;
+    }
     vec3 eye=vec3(0.,.8,.6);
     vec3 ray=normalize(vec3(-.78,1.,.28));
     float metal=step(.5,paint.a);
@@ -81,7 +89,9 @@ const character=/* glsl */`
     color+=glint*mix(.044,.47,metal)*sunHue+(metal*.22+.14)*pow(cool,5.)*gold;
     vec3 tint=mix(vec3(1.,.56,.24),vec3(.29,1.,.94),team);
     color+=rim*(.23+metal*.19)*tint;
-    if(paint.a>1.5)color=paint.rgb*1.16;
+    if(paint.a>2.5)color=mix(color,vec3(1.35,.39,.1)+.62*paint.rgb,fury);
+    else if(paint.a>1.5)color=paint.rgb*1.16;
+    color+=vec3(1.,.31,.036)*tell*(.124+.99*rim);
     color+=(castLight(world)*.26+fireLight(world)*.57)*(.39+paint.rgb);
     color=mix(color,vec3(.22,1.,.92),evade*(.23+.56*rim));
     color=mix(color,vec3(1.,.95,.81),flash);
@@ -95,11 +105,11 @@ const character=/* glsl */`
   }
 `
 
-function actor(kind:Role,uniforms:Lighting,geometry?:BufferGeometry) {
-  const {rig,skeleton,geo}=buildRig(kind,geometry)
-  const state={fade:{value:0},flash:{value:0},evade:{value:0},team:{value:Number(kind==='hero')}}
+function actor(kind:Role,uniforms:Lighting,geometry?:BufferGeometry,blade=false,gear?:BladePose['gear']) {
+  const {rig,skeleton,geo}=buildRig(kind,geometry,blade,gear)
+  const state={fade:{value:0},flash:{value:0},evade:{value:0},team:{value:Number(kind==='hero')},fury:{value:0},tell:{value:0}}
   const material=new ShaderMaterial({
-    uniforms:{...uniforms,...state},side:DoubleSide,
+    uniforms:{...uniforms,...state,opponent:{value:blade&&kind!=='hero'}},side:DoubleSide,
     vertexShader:skin+`
       attribute vec4 dye;
       varying vec4 paint;
@@ -115,15 +125,16 @@ function actor(kind:Role,uniforms:Lighting,geometry?:BufferGeometry) {
   mesh.add(rig.root)
   mesh.bind(skeleton)
   mesh.frustumCulled=false
-  return {kind,mesh,state,rig,owner:null as Point|null,motion:motion({x:0,y:0},0)}
+  return {kind,gear,mesh,state,rig,owner:null as Point|null,motion:motion({x:0,y:0},0),holdUntil:0}
 }
 
 const scale={hero:56,guard:48,archer:49,king:74}
 
-export function company(uniforms:Lighting,compact:boolean) {
+export function company(uniforms:Lighting,compact:boolean,blade=false) {
   const actors=new Scene()
   const pool:ReturnType<typeof actor>[]=[]
-  const shapes=new Map<Role,BufferGeometry>()
+  const shapes=new Map<string,BufferGeometry>()
+  const anchor=new Vector3()
   const depth=new ShaderMaterial({
     side:DoubleSide,
     vertexShader:skin+`
@@ -138,33 +149,66 @@ export function company(uniforms:Lighting,compact:boolean) {
   uniforms.shade.value=mask.texture
   const crystal=new Vector3()
   const trails:{x:number;z:number;stride:number;heading:number}[]=[]
-  function allocate(kind:Role) {
-    const a=actor(kind,uniforms,shapes.get(kind))
-    shapes.set(kind,a.mesh.geometry)
+  function allocate(kind:Role,gear?:BladePose['gear']) {
+    const key=gear??kind
+    const a=actor(kind,uniforms,shapes.get(key),blade,gear)
+    shapes.set(key,a.mesh.geometry)
     actors.add(a.mesh)
     pool.push(a)
     return a
   }
   function update(s:Combat,reduced:boolean) {
-    for(const a of pool)a.mesh.visible=false
+    for(const a of pool){
+      a.mesh.visible=false
+      // Transfer the warmed-up rigs to the live cast on the first frame.
+      if(blade&&a.owner&&a.owner!==s.player&&!s.enemies.some(e=>e===a.owner)
+        &&!s.fx.some(f=>f.kind==='death'&&f.x===a.owner!.x&&f.y===a.owner!.y))a.owner=null
+    }
     let running=0
-    const place=(p:Point,role:Role,direction:number,hit:number,wind:number,release:number,dash:number,growth:number)=>{
+    const place=(p:Point,role:Role,direction:number,hit:number,wind:number,release:number,dash:number,growth:number,pose?:BladePose)=>{
       let a=pool.find(it=>it.owner===p)
-      const angle=heading(direction)
+      const angle=blade?direction:heading(direction)
       if(!a){
-        a=pool.find(it=>it.kind===role&&!it.owner)??allocate(role)
+        a=pool.find(it=>it.kind===role&&it.gear===pose?.gear&&!it.owner)??allocate(role,pose?.gear)
         a.owner=p
         a.motion=motion(p,angle)
+        a.holdUntil=0
       }
-      const k=scale[role]*growth
+      const k=scale[role]*growth*(pose?.duel&&pose.gear==='shield'?.96:
+        pose?.quick?(role==='hero'?.93:role==='king'?.85:.84):blade?.9:1)
       a.mesh.visible=true
       a.mesh.rotation.y=0
-      a.mesh.position.set(p.x-768,0,zOf(p.y+(role==='king'?27:14)))
+      a.mesh.position.set(p.x-768,0,zOf(p.y+(blade?0:role==='king'?27:14)))
       a.mesh.scale.set(k,k*1.55,k)
       a.state.fade.value=0
-      a.state.flash.value=reduced?0:Math.min(.87,hit*7.4)
+      a.state.fury.value=Number(!!pose?.fury)
+      a.state.tell.value=pose?.gear&&pose.wind>0?.45+.55*pose.wind:0
+      a.state.flash.value=reduced?0:Math.min(pose?.duel?.52:.87,hit*7.4)
       a.state.evade.value=!reduced&&role==='hero'&&s.invulnerable>0?1:0
-      animate(a.rig,a.motion,role,p,angle,s.seconds,wind,release,dash,hit,reduced)
+      // Sample the first impact pose once. Hold only that skeleton, leaving
+      // the warning mesh, root motion and all non-participants independent.
+      const hold=pose?.holdUntil??0
+      if(!hold||hold!==a.holdUntil)
+        animate(a.rig,a.motion,role,p,angle,s.seconds,wind,release,dash,hit,reduced,pose)
+      a.holdUntil=hold
+      if(pose?.tip&&(pose.glint||pose.quick&&role==='hero')){
+        anchor.set(0,role==='king'?(pose.duel?1.88:1.62):role==='hero'?1.095:.94,0)
+        a.rig.limbs[0].grip.localToWorld(anchor)
+        pose.tip.x=768+anchor.x
+        pose.tip.y=512+anchor.z*.8-anchor.y*.6
+        if(pose.palm&&pose.chain){
+          anchor.set(0,.22,0)
+          a.rig.limbs[0].grip.localToWorld(anchor)
+          pose.palm.x=768+anchor.x
+          pose.palm.y=512+anchor.z*.8-anchor.y*.6
+        }
+      }
+      if(pose?.crown){
+        anchor.set(0,.1,.16)
+        a.rig.head.localToWorld(anchor)
+        pose.crown.x=768+anchor.x
+        pose.crown.y=512+anchor.z*.8-anchor.y*.6
+      }
       if(a.motion.mix>.25&&!reduced){
         const trail=trails[running]??={x:0,z:0,stride:0,heading:0}
         trail.x=a.mesh.position.x
@@ -178,11 +222,12 @@ export function company(uniforms:Lighting,compact:boolean) {
         a.rig.limbs[0].grip.localToWorld(crystal)
       }
     }
-    place(s.player,'hero',s.dashTime?s.dashAngle:s.face,s.flash,0,s.cast/.55,s.dashTime,1)
+    place(s.player,'hero',s.dashTime?s.dashAngle:s.face,s.flash,s.blade?.wind??0,s.cast/.55,s.dashTime,1,s.blade)
     for(const e of s.enemies){
       const tell=e.windup[0]
       const growth=e.spawned&&!reduced?Math.min(1,.32+4.8*(s.roomTime-e.spawned)):1
-      place(e,e.kind,e.direction,e.flash,tell?1-tell.left/tell.duration:0,e.recoil/.28,0,growth)
+      const elite=blade && e.bonus==='Momentum'
+      place(e,e.kind,e.direction,e.flash,e.pose?.wind??(tell?1-tell.left/tell.duration:0),e.recoil/.28,0,growth*(elite?1.15:1),e.pose)
     }
     trails.length=running
     for(const a of pool){

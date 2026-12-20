@@ -42,7 +42,7 @@ export function heraldry() {
       neighbors.forEach((other,k)=>{if(territory[other]!==owner)border|=1<<k})
       pixels[i*4+3]=border|(captured.has(id)?64:0)
       const turn=won.indexOf(id)
-      pixels[(i+count)*4+3]=turn>=0 ? 5+turn : marks.get(id)==='risk'?4:marks.has(id)?3:major.includes(owner)?2:1
+      pixels[(i+count)*4+3]=turn>=0 ? 5+turn%3 : marks.get(id)==='risk'?4:marks.has(id)?3:major.includes(owner)?2:1
     })
     texture.needsUpdate=true
   }

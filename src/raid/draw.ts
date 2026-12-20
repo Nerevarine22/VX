@@ -110,8 +110,33 @@ function warning(c: Pen, a: Warning, burst = false) {
   const f = 1-a.left/a.duration
   c.save()
   c.translate(a.x,a.y)
+  if(a.floor)c.scale(1,.8)
   c.rotate(a.angle)
-  if (a.shape === 'ray') {
+  if(a.floor&&a.shape==='ray'){
+    const h=a.half,r=a.radius,bow=a.floor==='bow',spear=a.floor==='spear'
+    const lane=(inset:number)=>{
+      c.beginPath()
+      c.roundRect(spear?inset:inset-h,inset-h,r+(spear?0:2*h)-inset*2,2*(h-inset),spear?0:h-inset)
+    }
+    lane(0)
+    c.fillStyle=bow?'#a1241829':'#b7151282'
+    c.fill()
+    c.strokeStyle=a.locked?'#fff4bb':'#ff8639'
+    if(bow)c.setLineDash([14,11])
+    c.lineWidth=4
+    c.stroke()
+    if(a.locked&&!bow){lane(7); c.lineWidth=2; c.stroke()}
+    c.beginPath()
+    c.strokeStyle='#fff5c8'
+    if(bow){c.moveTo(0,0);c.lineTo(r,0)}
+    else for(let x=0;x<r;x+=73){
+      const head=x+(f*90)%73
+      if(head>r)break
+      c.moveTo(head-h*.39,-h*.55);c.lineTo(head,0);c.lineTo(head-h*.39,h*.55)
+    }
+    c.lineWidth=4
+    c.stroke()
+  } else if (a.shape === 'ray') {
     c.fillStyle = '#b3181363'
     c.fillRect(0,-13,a.radius,26)
     c.fillStyle = '#bc321f'
@@ -140,7 +165,7 @@ function warning(c: Pen, a: Warning, burst = false) {
     c.strokeStyle=signal?'#471f63':'#952419'
     c.stroke()
     c.lineWidth = 3.5
-    c.strokeStyle = signal ? '#f5b3ff' : '#ff9560'
+    c.strokeStyle = a.locked?'#fff5c8':signal ? '#f5b3ff' : '#ff9560'
     c.stroke()
     c.save()
     c.clip()
@@ -397,7 +422,7 @@ export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean, reticl
   }
   c.save()
   c.beginPath()
-  if (s.room === 2) c.ellipse(768,538,495,422,0,0,TAU)
+  if (s.room === 2) c.ellipse(768,538,s.blade?450:495,s.blade?360:422,0,0,TAU)
   else if (s.room === 0) c.rect(249,181,1038,669)
   else {
     c.moveTo(518,166); c.lineTo(1018,166); c.lineTo(1296,938); c.lineTo(240,938)
@@ -424,7 +449,8 @@ export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean, reticl
   c.restore()
   if(!live)drawSprites(c,s,reduced,t)
   if(reticle!=='idle') {
-    c.save(); c.translate(s.player.x,s.player.y-13); c.rotate(s.face)
+    c.save(); c.translate(s.player.x,s.player.y-13)
+    c.rotate(s.blade?Math.atan2(.8*Math.sin(s.face),Math.cos(s.face)):s.face)
     c.translate(41*Math.max(0,-Math.sin(s.face))**3,0)
     c.fillStyle = teal; c.beginPath(); c.moveTo(78,0); c.lineTo(62,-7); c.lineTo(65,0); c.lineTo(62,7); c.closePath()
     c.strokeStyle='#122f31'; c.lineWidth=3; c.stroke(); c.fill()
@@ -484,7 +510,7 @@ function drawSprites(c:Pen,s:Combat,reduced:boolean,t:number){
     }})),
     {y:s.player.y,paint() {
       if (s.invulnerable>0 && !s.flash && !reduced) c.globalAlpha=.67
-      figure(c,s.player,'hero',s.dashTime?s.dashAngle:s.face,s.stride,s.flash,0,s.cast/.55,s.dashTime,t,reduced)
+      figure(c,s.player,'hero',s.dashTime?s.dashAngle:s.face,s.stride,s.flash,s.blade?.wind??0,s.cast/.55,s.dashTime,t,reduced)
       c.globalAlpha=1
     }},
   ]

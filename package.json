@@ -8,6 +8,11 @@
   },
   "scripts": {
     "art:raid": "node tools/raid-art/bake.mjs",
+    "season:local": "node world-server/local.mjs --season",
+    "duel:phone": "node tools/duel-phone.mjs",
+    "season:init": "node world-server/season-init.mjs",
+    "test:season": "node tests/season-browser.mjs",
+    "test:season-load": "node tests/season-load.mjs",
     "world:local": "node world-server/local.mjs",
     "world:build": "tsc --noEmit && tsc -p world-server/tsconfig.json && node world-server/build.mjs",
     "world:init": "node world-server/init.mjs",

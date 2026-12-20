@@ -1,0 +1,74 @@
+{
+  "version": "0.1.0",
+  "seasonDays": 28,
+  "epochSeconds": 86400,
+  "dayStartUtcHour": 0,
+  "raid": {
+    "maxStake": 3, "feesGold": [0, 25, 60], "seconds": 120,
+    "settlementGraceSeconds": 15, "gloryPerWin": 10, "gloryPerDefense": 0
+  },
+  "economy": {
+    "units": ["gold","wood","iron","food","herbs","crystal"],
+    "start": [100,30,10,20,10,0],
+    "castlePerDay": [100,20,10,20,5,0],
+    "bands": [[5,100],[10,75],[20,40],[30,20],[40,10]],
+    "starter": ["forest","mountain","plain"],
+    "neutralMultipliersPct": [100,150],
+    "rescueCost": [25,5,0,0,0,0],
+    "plots": {
+      "forest":   {"daily":[0,20,0,0,0,0],"cost":[40,10,0,0,0,0]},
+      "mountain": {"daily":[0,0,10,0,0,0],"cost":[65,15,0,0,0,0]},
+      "plain":    {"daily":[0,0,0,20,0,0],"cost":[30,5,0,0,0,0]},
+      "herb":     {"daily":[0,0,0,0,5,0],"cost":[50,10,0,0,0,0]},
+      "mine":     {"daily":[50,0,0,0,0,0],"cost":[100,20,0,0,0,0]},
+      "shrine":   {"daily":[0,0,0,0,0,2],"cost":[125,30,0,0,0,0]},
+      "ruin":     {"daily":[0,0,0,0,0,0],"cost":[70,15,0,0,0,0]}
+    },
+    "ruinFirstClaim": [0,0,0,0,0,3],
+    "pveDailyWins": 2,
+    "pveReward": [25,0,0,0,5,1],
+    "pveGlory": 2,
+    "marketMaxTrades": 2,
+    "buyGold": 75,
+    "sellGold": 25,
+    "packSizes": [0,20,10,20,5,1]
+  },
+  "defense": {
+    "slots": 3,
+    "caps": {"views":40000,"likes":400,"replies":100,"reposts":64,"quotes":16,"smartFollowers":25,"engagementRate":0.04},
+    "base": {"hp":240,"guards":2,"guardHp":25,"eliteHp":50,"damage":12,"swingSeconds":2.5,"guardDamage":5,"guardSeconds":3,"eliteDamage":8,"eliteSeconds":3,"spellSeconds":12},
+    "bonus": {"hp":120,"armor":0.2,"guards":4,"elites":2,"damage":6,"speed":0.25,"spell":16},
+    "minimumViewsForER": 500,
+    "maxStaleEpochs": 1
+  },
+  "hero": {
+    "maxActivePoints": 16,
+    "skills": {
+      "damage":   {"building":"forge", "values":[10,12,15,19,25], "costs":[[50,0,10,0,0,0],[150,0,30,0,0,0],[400,0,80,0,0,0],[1000,0,200,0,0,0]]},
+      "armor":    {"building":"forge", "values":[0,0.07,0.14,0.22,0.30], "costs":[[50,10,5,0,0,0],[150,25,15,0,0,0],[400,60,40,0,0,0],[1000,150,100,0,0,0]]},
+      "crit":     {"building":"forge", "values":[0.05,0.09,0.14,0.19,0.25], "costs":[[50,10,5,0,0,0],[150,30,15,0,0,0],[400,80,40,0,0,0],[1000,200,100,0,0,0]]},
+      "hp":       {"building":"training", "values":[100,120,145,170,200], "costs":[[50,0,0,20,0,0],[150,0,0,50,0,0],[400,0,0,120,0,0],[1000,0,0,300,0,0]]},
+      "stamina":  {"building":"training", "values":[100,115,130,150,180], "costs":[[50,0,0,20,0,0],[150,0,0,50,0,0],[400,0,0,120,0,0],[1000,0,0,300,0,0]]},
+      "regen":    {"building":"training", "values":[10,12,14,17,20], "costs":[[50,10,0,10,0,0],[150,30,0,25,0,0],[400,80,0,60,0,0],[1000,200,0,150,0,0]]},
+      "move":     {"building":"training", "values":[1,1.05,1.10,1.17,1.25], "costs":[[50,10,0,10,0,0],[150,30,0,25,0,0],[400,80,0,60,0,0],[1000,200,0,150,0,0]]},
+      "speed":    {"building":"training", "values":[1,1.08,1.17,1.28,1.40], "costs":[[50,10,5,0,0,0],[150,30,15,0,0,0],[400,80,40,0,0,0],[1000,200,100,0,0,0]]},
+      "capacity": {"building":"alchemy", "values":[1,2,3,4], "costs":[[75,20,0,0,5,0],[200,50,0,0,10,0],[500,100,0,0,20,0]]},
+      "spell":    {"building":"tower", "values":[0,25,40,55,75], "costs":[[100,0,0,0,0,3],[200,0,0,0,0,6],[400,0,0,0,0,12],[800,0,0,0,0,24]]}
+    }
+  },
+  "combat": {
+    "critMultiplier":2, "lightCost":10, "lightSeconds":1, "heavyCost":25,
+    "heavyMultiplier":2.2, "heavySeconds":1.65, "dodgeCost":20, "dodgeSeconds":0.5,
+    "dodgeInvulnerable":0.35, "blockCost":15, "blockReduction":0.8, "sprintPerSecond":8,
+    "sprintSpeed":1.5, "spellCost":40, "spellCooldown":12, "spellCastSeconds":0.6,
+    "potionCooldown":5, "pveHpFactor":0.6, "pveDamageFactor":0.6
+  },
+  "potions": {
+    "health":  {"cost":[0,0,0,0,5,0],"effect":"heal","value":40,"seconds":0},
+    "energy":  {"cost":[0,0,0,0,5,0],"effect":"restoreStamina","value":60,"seconds":0},
+    "rage":    {"cost":[0,0,0,0,10,0],"effect":"attackBonus","value":0.25,"seconds":15},
+    "shield":  {"cost":[0,0,0,0,10,0],"effect":"damageReduction","value":0.30,"seconds":15},
+    "poison":  {"cost":[0,0,0,0,15,0],"effect":"poisonPerSecond","value":2,"seconds":20},
+    "phoenix": {"cost":[50,0,0,0,30,0],"effect":"reviveHpFraction","value":0.30,"seconds":0}
+  }
+}

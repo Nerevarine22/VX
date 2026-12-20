@@ -11,11 +11,12 @@ type Controls={
   all:()=>void
   grid:()=>void
   motion:()=>void
-  inspect:(point?:Contact)=>void
-  select:(point:Contact,castle?:number)=>void
+  preciseTaps?:boolean
+  inspect:(point?:Contact,tile?:string)=>void
+  select:(point:Contact,castle?:number,tile?:string)=>void
 }
 
-export function controls(world:HTMLElement,ui:Controls){
+export function controls(world:HTMLElement,ui:Controls,signal?:AbortSignal){
   const {size}=ui
   const board=region('#board')
   let origin:DOMRect|undefined
@@ -57,7 +58,7 @@ export function controls(world:HTMLElement,ui:Controls){
   options(false)
   document.addEventListener('pointerdown',e=>{
     if (tools.classList.contains('more')&&!tools.contains(e.target as Node))options(false)
-  })
+  },{signal})
   tools.onclick=e=>{
     const el=(e.target as Element).closest('button')
     switch (el?.dataset.camera){
@@ -73,11 +74,11 @@ export function controls(world:HTMLElement,ui:Controls){
     }
   }
   window.addEventListener('keydown',e=>{
-    if(region('main').inert || e.ctrlKey||e.metaKey||e.altKey||e.repeat || (e.target as Element)?.closest('input,select,textarea'))return
+    if(board.closest('[hidden],[inert]') || e.ctrlKey||e.metaKey||e.altKey||e.repeat || (e.target as Element)?.closest('input,select,textarea'))return
     if(e.code==='KeyQ' || e.code==='KeyE')turn((e.code==='KeyQ'?-1:1)*Math.PI/4)
-  })
+  },{signal})
   const contacts=new Map<number,Contact>()
-  let dragged=false,orbit=false,start:Contact,gestureStarted=false
+  let dragged=false,orbit=false,start:Contact,gestureStarted=false,terrainTap=false
   const pair=()=>{
     const [a,b]=contacts.values()
     if(!b)return {...a,distance:0,angle:0}
@@ -91,6 +92,10 @@ export function controls(world:HTMLElement,ui:Controls){
       origin=board.getBoundingClientRect()
       orbit=e.button!==0||e.shiftKey
       start=point(e)
+      // A touch browser can snap the synthetic click to a nearby button,
+      // even across a hex edge. Save an actual terrain hit before it moves.
+      terrainTap=!!ui.preciseTaps && e.pointerType==='touch' &&
+        document.elementFromPoint(e.clientX,e.clientY)===world.firstElementChild
       dragged=orbit
       gestureStarted=true
     } else dragged=true
@@ -99,7 +104,10 @@ export function controls(world:HTMLElement,ui:Controls){
   })
   world.addEventListener('pointermove',e=>{
     if(!contacts.has(e.pointerId)){
-      if(!contacts.size && e.pointerType==='mouse')ui.inspect(e.target===world.firstElementChild?point(e):undefined)
+      if(!contacts.size && e.pointerType==='mouse'){
+        const tile=(e.target as Element).closest<HTMLElement>('[data-plot]')?.dataset.plot
+        ui.inspect(tile||e.target===world.firstElementChild?point(e):undefined,tile)
+      }
       return
     }
     const p=point(e)
@@ -120,10 +128,10 @@ export function controls(world:HTMLElement,ui:Controls){
     if(!contacts.delete(e.pointerId))return
     if(!contacts.size){origin=undefined;board.classList.remove('dragging')}
   }
-  window.addEventListener('pointerup',release)
-  window.addEventListener('pointercancel',release)
-  window.addEventListener('blur',()=>{origin=undefined;contacts.clear();board.classList.remove('dragging')})
-  window.addEventListener('resize',()=>{origin=undefined})
+  window.addEventListener('pointerup',release,{signal})
+  window.addEventListener('pointercancel',release,{signal})
+  window.addEventListener('blur',()=>{origin=undefined;contacts.clear();board.classList.remove('dragging')},{signal})
+  window.addEventListener('resize',()=>{origin=undefined},{signal})
   world.addEventListener('pointerleave',()=>ui.inspect())
   world.addEventListener('wheel',e=>{
     e.preventDefault()
@@ -135,8 +143,11 @@ export function controls(world:HTMLElement,ui:Controls){
   },{passive:false})
   world.addEventListener('click',e=>{
     if(dragged && gestureStarted && e.detail)return
+    const raw=gestureStarted && terrainTap && e.detail
     gestureStarted=false
-    const id=(e.target as Element).closest<HTMLElement>('[data-castle]')?.dataset.owner
-    ui.select(point(e),id===undefined?undefined:Number(id))
+    if(raw)return ui.select(start)
+    const target=e.target as Element
+    const id=target.closest<HTMLElement>('[data-castle]')?.dataset.owner
+    ui.select(point(e),id===undefined?undefined:Number(id),target.closest<HTMLElement>('[data-plot]')?.dataset.plot)
   })
 }

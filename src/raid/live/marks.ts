@@ -29,11 +29,17 @@ export function markings(scene:Scene,uniforms:Lighting) {
         radius=frame.z;
         q=position.xy*(radius+9.);
         if(info.x==1.) q=vec2((position.x+1.)*.5*radius,position.y*16.);
+        if(info.x>=12.){
+          float cap=info.y+5.;
+          q=vec2(position.x*(radius*.5+cap)+radius*.5,position.y*cap);
+        }
         vec2 ground=q;
-        if(info.x>=3.) ground.y*=.62;
+        if(info.x>=3. && info.x<10.) ground.y*=.62;
         float c=cos(frame.w),s=sin(frame.w);
-        p=frame.xy+mat2(c,s,-s,c)*ground;
-        gl_Position=projectionMatrix*viewMatrix*vec4(p.x-768.,2.,(p.y-512.)/.8,1.);
+        ground=mat2(c,s,-s,c)*ground;
+        if(info.x>=10.)ground.y*=.8;
+        p=frame.xy+ground;
+        gl_Position=projectionMatrix*viewMatrix*vec4(p.x-768.,info.x>=10.?.3:2.,(p.y-512.)/.8,1.);
       }`,
     fragmentShader:`
       uniform float room,time;
@@ -50,7 +56,7 @@ export function markings(scene:Scene,uniforms:Lighting) {
         float a=atan(q.y,q.x);
         float aa=abs(a);
         float rim=d-radius;
-        if(k>=3.){
+        if(k>=3. && k<10.){
           if(k==3.){
             float shade=max(0.,1.-d/radius);
             gl_FragColor=vec4(.025,.041,.074,.84*sqrt(shade));
@@ -73,6 +79,30 @@ export function markings(scene:Scene,uniforms:Lighting) {
         if(room>.5&&room<1.5&&(x>250.+.36*(p.y-166.)||p.y<166.||p.y>938.))discard;
         if(room>1.5 && length((p-vec2(768.,538.))/vec2(495.,422.))>1.)discard;
         vec3 orange=vec3(1.,.42,.129);
+        if(k>=10. && length((p-vec2(768.,538.))/vec2(450.,360.))>1.)discard;
+        if(k>=12.){
+          // Signed distance in the attacker's basis. Spears use a box,
+          // rams and arrows sweep a circle out to the wall.
+          float r=mark.y;
+          float limit=k==13.?max(abs(q.y)-r,max(-q.x,q.x-radius)):
+            length(vec2(q.x-clamp(q.x,0.,radius),q.y))-r;
+          if(limit>2.)discard;
+          bool locked=mark.w>.5;
+          float edge=stroke(limit,2.);
+          float inlay=stroke(limit+7.,1.25);
+          float stripe=stroke(mod(q.x-90.*f+abs(q.y)*.72,73.)-33.,2.7)*step(abs(q.y),r*.55);
+          float load=stroke(q.x-radius*f,2.);
+          float spark=max(max(stripe,load),inlay*float(locked));
+          vec3 tone=mix(vec3(.73,.063,.012),locked?ivory:orange,edge);
+          if(k==14.){
+            float dash=step(mod(q.x,25.),14.);
+            spark=stroke(q.y,1.87)*dash;
+            edge*=.43*dash;
+          }
+          float opacity=k==14.?.15:locked?.69:.45;
+          gl_FragColor=vec4(mix(tone,ivory,spark),max(opacity,max(edge,spark)));
+          return;
+        }
         if(k==1.){
           float trail=stroke(q.y,1.87);
           float arrow=stroke(mod(q.x-101.*f,101.)+abs(q.y)-30.,1.25)*step(abs(q.y),8.);
@@ -82,7 +112,7 @@ export function markings(scene:Scene,uniforms:Lighting) {
           return;
         }
         bool signal=mark.w<0.;
-        float side=k==0.?d*(aa-mark.y):-1000.;
+        float side=k==0.||k==10.?d*(aa-mark.y):-1000.;
         if(max(rim,side)>3.)discard;
         vec3 hot=signal?vec3(.945,.56,1.):vec3(1.,.579,.289);
         vec3 dark=signal?vec3(.37,.089,.536):vec3(.631,.076,.017);
@@ -96,7 +126,7 @@ export function markings(scene:Scene,uniforms:Lighting) {
         float core=step(d,radius*f);
         vec3 tint=mix(dark,hot,.22*core+.11*stripes+.24*pow(max(0.,d/radius),9.));
         tint=mix(tint,dark,step(-3.,limit));
-        tint=mix(tint,hot,border);
+        tint=mix(tint,k>=10.&&mark.w>.5?ivory:hot,border);
         float spark=max(max(jewel,load),inner);
         tint=mix(tint,signal?vec3(1.,.845,1.):ivory,spark);
         float alpha=max(max(border,spark),mix(.412+.123*core+.11*stripes,.89,step(-3.,limit)));
@@ -117,6 +147,11 @@ export function markings(scene:Scene,uniforms:Lighting) {
     data.setXYZW(index++,kind,half,f,extra)
   }
   function tell(a:Warning,fade=0){
+    if(a.floor){
+      const kind=a.floor==='arc'?10:a.floor==='slam'?11:a.floor==='charge'?12:a.floor==='spear'?13:14
+      add(a.x,a.y,a.radius,a.angle,kind,a.half,Math.min(1,1-a.left/a.duration),Number(!!a.locked))
+      return
+    }
     add(a.x,a.y,a.radius,a.angle,a.shape==='sector'?0:a.shape==='ray'?1:2,a.half,
       Math.min(1,1-a.left/a.duration),(a.label==='Signal burst'?-1:1)*(1+fade))
   }
@@ -128,13 +163,15 @@ export function markings(scene:Scene,uniforms:Lighting) {
     if(s.phase==='exit')add(GATE.x,GATE.y,97,0,7)
     for(const e of s.enemies){
       const boss=e.kind==='king'
-      const y=e.y+(boss?21:10)
+      const y=e.y+(s.blade?0:boss?21:10)
       add(e.x,y,boss?74:41,0,3)
-      if(boss)add(e.x,y,66,0,5)
+      if(s.blade){
+        if(e.pose?.wind)add(e.x,y,boss?60:39,0,5)
+      }else if(boss)add(e.x,y,66,0,5)
       if(e.bonus)add(e.x,y,39,0,e.bonus==='Momentum'?6:e.bonus==='Reach'?7:8)
     }
-    add(s.player.x,s.player.y+10,49,0,3)
-    add(s.player.x,s.player.y+10,43,0,4)
+    add(s.player.x,s.player.y+(s.blade?0:10),49,0,3)
+    add(s.player.x,s.player.y+(s.blade?0:10),43,0,4)
     geo.instanceCount=index
     frame.needsUpdate=data.needsUpdate=true
   }

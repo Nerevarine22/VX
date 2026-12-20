@@ -16,9 +16,26 @@ type Shape = 'sector' | 'circle' | 'ray'
 export type Warning = Point & {
   shape: Shape; angle: number; half: number; radius: number
   duration: number; left: number; damage: number; label: string
+  // Sword arena warnings use world angles and lengths before projection.
+  floor?: 'arc' | 'slam' | 'charge' | 'spear' | 'bow'
+  locked?: boolean
+}
+export type BladePose={
+  gear?: 'king'|'shield'|'sword'|'spear'|'bow'
+  wind:number; block:boolean; heavy?:boolean; counter?:boolean
+  reverse?:boolean; slam?:boolean; charge?:boolean; roar?:boolean
+  broken?:boolean; open?:boolean; fury?:boolean; bounce?:number
+  holdUntil?:number; glint?:boolean; roll?:number
+  quick?:boolean; finisher?:boolean
+  duel?:boolean; flinch?:number; knockAngle?:number; buckle?:number; queued?:boolean; bash?:number
+  chain?:{beat:number,phase:number,weight:number}
+  palm?:Point
+  tip?:Point; crown?:Point
 }
 export type Enemy = Point & {
+  pose?: BladePose
   bonus?: Slot['card']
+  technique?: 'slam' | 'thrust'
   id: number; kind: EnemyKind; hp: number; max: number; delay: number
   direction: number; stride: number; flash: number; turns: number
   windup: Warning[]; recoil: number; spawned: number
@@ -26,6 +43,8 @@ export type Enemy = Point & {
 type Bolt = Point & { direction: number; hostile: boolean; damage: number; life: number }
 type Effect = Point & { kind: 'wound' | 'spark' | 'death' | 'dash' | 'blast' | 'block'; age: number; area?: Warning; amount?: number }
 export type Combat = Checkpoint & {
+  // Optional presentation for the single-arena sword fight.
+  blade?: BladePose
   tier: Tier; phase: 'fight' | 'exit' | 'victory' | 'defeat'
   player: Point; face: number; stride: number; dashTime: number; dashAngle: number; cooldown: number
   invulnerable: number; flash: number; cast: number; wave: number; intermission: number
@@ -195,7 +214,7 @@ function enemyStep(s: Combat, e: Enemy) {
 }
 
 export function warded(s: Combat) {
-  return s.room === 2 && s.enemies.some(e => e.kind !== 'king' && e.hp > 0)
+  return !s.blade && s.room === 2 && s.enemies.some(e => e.kind !== 'king' && e.hp > 0)
 }
 
 function hit(s: Combat, e: Enemy) {
