@@ -128,7 +128,9 @@ async function settle(tx:Query,board:Board,now:number,verified:ReturnType<typeof
   const defender=run.loadout!.defender
   const result=settleRaid({...asGame(board,attacker,defender),raid:{...run,checkpoint:final}},run.id,outcome,final)
   const receipt=result.raidLog[0]
-  if (receipt?.transferred.length!==3) throw Error('Invalid transfer')
+  const size=run.stakes.win.length
+  if (run.stakes.loss.length!==size || !(run.stag ? [0,1,3].includes(size) : size===3) ||
+      receipt?.transferred.length!==size) throw Error('Invalid transfer')
   const at=expired?expires:now
   const winner=outcome==='win'?attacker:defender, loser=outcome==='win'?defender:attacker
   const {rows}=await tx.query(`UPDATE world_raids SET ended=$3,receipt=$4::jsonb
@@ -267,7 +269,8 @@ export async function execute(db:Database,cmd:Command,now=Date.now()):Promise<Re
       if (other>=2 && !board.atlasVersion) return error('The frontier is being expanded. Try again shortly.')
       if (board.active) return error('A raid is already in progress.')
       if (board.shields[other]>now) return error('This castle is shielded.')
-      const run=startRaid(asGame(board,seat,other),now,castleSummary(board,other,now)).raid
+      const game={...asGame(board,seat,other),flexibleBorders:body.combat===battleVersion}
+      const run=startRaid(game,now,castleSummary(board,other,now)).raid
       if (!run) return error('No legal border tiles are available.')
       run.id=id as string
       // Existing clients and already reserved raids retain their original

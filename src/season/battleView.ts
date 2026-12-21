@@ -12,7 +12,7 @@ export { prepareBattle } from './battleScene.ts'
 type Handlers={
   setup:Setup
   practice?:boolean
-  gloryOnly?:boolean
+  noLand?:boolean
   retrying?:boolean
   retry?:()=>void
   compare?:()=>void
@@ -41,7 +41,7 @@ function commands(s:Setup){
   ['spell','Sparkles','E',C.spellCost],
 ] as const
 }
-function markup(s:Setup,practice=false,retry=false,compare=false,gloryOnly=false) {
+function markup(s:Setup,practice=false,retry=false,compare=false,noLand=false) {
   const C=combatFor(s),moves=commands(s)
   const duel=s.mode==='duel'
   return `
@@ -108,7 +108,7 @@ function markup(s:Setup,practice=false,retry=false,compare=false,gloryOnly=false
       </div>`:''}
     <div class="sb-confirm" role="dialog" aria-modal="true" aria-label="Leave battle" hidden>
       <div><h2>Leave battle?</h2>
-      <p>${practice?'Practice does not affect land or items.':s.pve?'You will forfeit this attempt.':gloryOnly?'You will lose the raid. No land is at stake.':'You will lose your staked land.'} ${s.mode==='targets'||duel?'':'The battle continues while you decide.'}</p>
+      <p>${practice?'Practice does not affect land or items.':s.pve?'You will forfeit this attempt.':noLand?'You will lose the raid. No land is at stake.':'You will lose your staked land.'} ${s.mode==='targets'||duel?'':'The battle continues while you decide.'}</p>
       <button class="sb-stay">Keep fighting</button><button class="sb-forfeit">${practice?'Leave':'Forfeit'}</button></div>
     </div>`
 }
@@ -329,7 +329,7 @@ export function playBattle(root:HTMLElement,opts:Handlers):()=>void {
   root.classList.toggle('sb-duel',duel)
   root.classList.toggle('sb-raid',isRaid(s.setup))
   root.classList.toggle('sb-waiting',waiting)
-  root.innerHTML=markup(opts.setup,opts.practice,!!retry,!!opts.compare,opts.gloryOnly)
+  root.innerHTML=markup(opts.setup,opts.practice,!!retry,!!opts.compare,opts.noLand)
   const touch=()=>root.classList.toggle('sb-touch',touchScreen.matches)
   touch()
   touchScreen.addEventListener('change',touch,{signal})

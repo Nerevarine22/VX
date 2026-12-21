@@ -1,5 +1,4 @@
-import { byId, initialCastles, protectedFor, type Castle } from '../map.ts'
-import { challenge } from '../duel.ts'
+import { byId, initialCastles, type Castle } from '../map.ts'
 import type { Board, Seat } from './protocol.ts'
 
 export type SitePlan = {
@@ -52,10 +51,7 @@ export function planSite(board:Board,seat:Seat|null,cell:string,now:number):Site
   const borders=cells.map(c=>({c,edges:exposure(c)}))
   const foundation=borders.slice(1).sort((a,b)=>a.edges-b.edges)[0]?.c
   const castle={home:cell,foundation}
-  const next=castles.slice()
-  next[id]=castle
-  const locks=protectedFor(next)
-  const targets=borders.filter(p=>p.edges&&!locks.has(p.c)).length<3?[]:
-    [...rivals].filter(rival=>!(board.shields[rival]>now)&&!challenge(territory,rival,id,locks).reason)
+  // All touching rivals are playable even if the only border cells are protected.
+  const targets=[...rivals].filter(rival=>!(board.shields[rival]>now))
   return {castle,from,cells,previous,loss:Math.max(0,previous.length-cells.length),targets}
 }

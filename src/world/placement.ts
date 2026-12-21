@@ -66,7 +66,7 @@ export function sitePanel(board:Board,seat:Seat|null,{plan,warning,error}:Placem
     moving?`Keep all ${area(size)}. Land outside the new border becomes neutral.`:
     `Start with ${area(size)} at ${home}.`:''
   const n=plan?.targets.length??0
-  const options=size<5?'Too small to raid. You need at least 5 hexes.':size<8&&n?'One defeat will leave too few hexes to raid.':n?`${n} nearby ${n===1?'castle':'castles'} to raid`:'No valid raid targets here'
+  const options=n?`${n} nearby ${n===1?'castle':'castles'} to raid`:'No neighboring castles to raid here'
   return header+`<div class="site-key"><span>Free</span><span>New land</span>${moving?'<span>Released</span>':''}</div>`+
     (plan?stats+`<div><p class="${loss?'loss-alert':'site-outcome'}">${outcome}</p>
       <p class="site-rivals">${icon('Swords',15)} ${options}</p></div>`:

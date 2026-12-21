@@ -218,10 +218,10 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:nu
   if (award) {
     const result = !award.transferred.length ? 'Borders unchanged' : award.loadout?.attacker ?
       creators[victor(award)].handle+' · +3 hexes' : award.outcome === 'win' ? 'Victory · +3 hexes' : 'Defeat · −3 hexes'
-    if (shared) notify(creators[victor(award)].handle+' captured '+award.transferred.join(' · '))
+    if (shared && award.transferred.length) notify(creators[victor(award)].handle+' captured '+award.transferred.join(' · '))
     else notify((award.loadout ? 'Practice · ' : '') + result)
   }
-  if (award && expanded && ids.length) focusOn(byId[ids[1]],false)
+  if (award && expanded && ids.length) focusOn(byId[ids[Math.floor(ids.length/2)]],false)
   else if (award || !cameraReady) centerMap(false)
   else updateCamera()
 }

@@ -37,7 +37,7 @@ function guards(id:CreatorId) {
 
 export function asGame(board:Board, seat:Seat, opponent:CreatorId=rival(seat)) {
   const schedules=!isNpc(opponent) ? board.schedules : {...board.schedules,[opponent]:guards(opponent)}
-  return {...newGame(),territory:board.territory,protectedCells:protectedFor(board.castles??initialCastles),schedules,worldSeat:seat,opponent}
+  return {...newGame(),territory:board.territory,protectedCells:protectedFor(board.castles??initialCastles),flexibleBorders:true,schedules,worldSeat:seat,opponent}
 }
 
 export function neighbors(board:Board,seat:Seat,now:number) {
@@ -52,7 +52,7 @@ export function neighbors(board:Board,seat:Seat,now:number) {
   }
   return [...adjacent].map(id=>{
     const shielded=board.shields[id]>now
-    const reason=shielded ? 'Shielded' : challenge(board.territory,id,seat,protectedCells).reason
-    return {id,reason}
-  }).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason) || a.id-b.id)
+    const info=challenge(board.territory,id,seat,protectedCells,true)
+    return {id,reason:shielded ? 'Shielded' : info.reason,tiles:info.stakes.win.length}
+  }).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason) || b.tiles-a.tiles || a.id-b.id)
 }

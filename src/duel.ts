@@ -1,4 +1,4 @@
-import { borderTrio, count, profileFor, frontier, seedMap, transfer } from './map.ts'
+import { borderTrio, count, profileFor, frontier, protectedTiles, seedMap, transfer } from './map.ts'
 import type { RaidFields } from './raid/state.ts'
 import type { CellId, CreatorId, Territory } from './map.ts'
 import { DAY, HOUR, MockEngagementProvider, scoreDuel } from './engagement.ts'
@@ -18,7 +18,7 @@ export function followerBand(n: number) {
 export type Side = 'win' | 'loss'
 export type Stakes = Record<Side, CellId[]>
 
-export function challenge(territory: Territory, opponent: CreatorId, attacker:CreatorId=0, protectedCells?:ReadonlySet<string>) {
+export function challenge(territory: Territory, opponent: CreatorId, attacker:CreatorId=0, protectedCells=protectedTiles, flexibleBorders=false) {
   const theirs = frontier(territory, opponent, attacker)
   const ours = frontier(territory, attacker, opponent)
   const preferred = (owner:CreatorId, other:CreatorId) =>
@@ -32,9 +32,21 @@ export function challenge(territory: Territory, opponent: CreatorId, attacker:Cr
   const sharedBorder = theirs.length > 0
   const reasons: string[] = []
   if (opponent === attacker) reasons.push('This is your own territory.')
-  if (!sameBracket) reasons.push('Different follower bracket.')
+  if (!sameBracket && !flexibleBorders) reasons.push('Different follower bracket.')
   if (!sharedBorder) reasons.push('No shared border.')
   if (!reasons.length && (stakes.win.length < 3 || stakes.loss.length < 3)) {
+    // Shared Stag King raids remain playable along narrow or protected borders.
+    // Keep the stakes symmetrical and prefer two cells that touch each other.
+    if (flexibleBorders) {
+      const free=theirs.filter(c=>!protectedCells.has(c.id))
+      const ids=new Set(free.map(c=>c.id))
+      const own=ours.filter(c=>!protectedCells.has(c.id))
+      const risk=own.find(c=>c.neighbors.some(n=>ids.has(n))) ?? own[0]
+      const target=risk?.neighbors.find(n=>ids.has(n)) ?? free[0]?.id
+      stakes.win=risk && target ? [target] : []
+      stakes.loss=risk && target ? [risk.id] : []
+      return {sameBracket,sharedBorder,stakes,reason:''}
+    }
     const whose = !stakes.win.length && !stakes.loss.length ? 'Neither side has' : !stakes.win.length ? 'The defender lacks' : 'You lack'
     reasons.push(whose + ' three linked, unprotected border hexes.')
   }

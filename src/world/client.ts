@@ -157,6 +157,7 @@ async function launch(prior:StagFrame[]=[]) {
     const remember=(frames:StagFrame[])=>{trace=frames;save()}
     stopStag=playBattle(arenaForStag(),{
       setup:run.stag.setup,initial:prior,defender:creators[run.opponent].handle,
+      noLand:!run.stakes.loss.length,
       elapsed:()=>(elapsed+performance.now()-at)/1000,
       checkpoint:remember,
       finish:frames=>{remember(frames);void resolve('finish')},
@@ -321,7 +322,7 @@ async function act(action:string,button:HTMLButtonElement) {
     return
   }
   if (action==='retry') return resolve('finish')
-  if (action==='forfeit' && confirm('Forfeit this raid and lose 3 border tiles?')) return resolve('forfeit')
+  if (action==='forfeit' && confirm('Forfeit this raid? You will lose any staked land.')) return resolve('forfeit')
   if (fight || !board) return
   if (action==='raid-test' && seat!==null && seat<2) return openRaidTest()
   if (action==='details' || action==='invite') {

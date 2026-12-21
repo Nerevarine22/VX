@@ -18,13 +18,13 @@ const profile=(b:Board,id:number,details='')=>`<div class="realm-id">${avatar(id
   <span><strong>${creators[id].handle}</strong><small>${creators[id].home} · ${bracket(id)}${isNpc(id)?' · NPC':''} ${details}</small></span>
   <b>${icon('Hexagon',16)} ${count(b.territory,id)}</b></div>`
 const back=`<button class="realm-back" data-action="map">${icon('MapIcon',16)} <span>Back<span class="back-label"> to border</span></span></button>`
-const warning='<p class="world-warning">Stag King · 120s. Defeat the king and guards to capture 3 tiles. Defeat, forfeit or timeout costs 3 tiles.</p>'
+const stakeSize=(n:number)=>n===1?'1 tile':n+' tiles'
 
 function slotsView(slots:Slot[],editable=false) {
   const enemy=garrison(slots)
   return `<div class="world-slots">${slots.map(({card,tile,tier,value},i)=>`<div class="${card}">
     <i class="mini-card"><img alt="" src="/defenses.webp" draggable="false"></i>
-    <div><strong>${tile} · Slot ${i+1}</strong>
+    <div><strong>${tile==='—'?'Support':tile} · Slot ${i+1}</strong>
     <p>${effect(card,enemy)}</p>
     ${editable?`<small>${value===null?'Unavailable':fmt(value)} ${labels[card]} · Tier ${tier}</small>`:''}</div>
     ${editable?`<select data-slot="${i}" aria-label="Slot ${i+1} defense">${cards.map(c=>`<option ${c===card?'selected':''}>${c}</option>`).join('')}</select>`:
@@ -72,8 +72,8 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
       ${seat!==null&&!active?`<button data-action="nearby">${icon('Castle',16)} Nearby <b>${nearby.filter(n=>!n.reason).length}</b></button>`:''}
       <button data-action="log" aria-label="Battle log">${icon('History',20)} Log</button></div>`:back}</div>`
   const log=b.recent.map(e=>`<div class="world-log">
-    <strong style="color:${creators[e.winner].color}">${creators[e.winner].handle}</strong> took ${e.cells.join(' · ')}
-    <p>from ${creators[e.loser].handle} · ${stamp(e.at)}${e.expired?' · Time expired':''}</p></div>`)
+    <strong style="color:${creators[e.winner].color}">${creators[e.winner].handle}</strong> ${e.cells.length?'took '+e.cells.join(' · '):'won · No land changed'}
+    <p>${e.cells.length?'from':'against'} ${creators[e.loser].handle} · ${stamp(e.at)}${e.expired?' · Time expired':''}</p></div>`)
   if (screen==='log') return header+(log.join('') || '<p>No territory has changed hands yet.</p>')
   if (screen==='nearby') {
     return header+mine+`<p>${nearby.length?'Pick a neighboring castle. Crossed swords mark the ones you can raid now.':'No neighbors yet. Move closer to another castle to raid it.'}</p>
@@ -132,7 +132,7 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
       <div class="world-status">Deadline in ${left(active.expires,now)}</div>
       ${slotsView(active.run.loadout!.slots)}
       ${mine?`${canResume?'<button class="primary" data-action="resume">Resume raid</button>':'<p>Return to the tab where you started the raid.</p>'}
-      <button class="realm-back" data-action="forfeit">Forfeit · Lose 3 tiles</button>`:'<p>The border will update when the raid ends.</p>'}`
+      <button class="realm-back" data-action="forfeit">Forfeit${active.run.stakes.loss.length?' · Lose '+stakeSize(active.run.stakes.loss.length):''}</button>`:'<p>The border will update when the raid ends.</p>'}`
   }
   if(compact) {
     const count=nearby.filter(n=>!n.reason).length
@@ -149,7 +149,11 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
   const confirm=screen==='confirm' && !shield && !reason
   const line=(side:'win'|'loss')=>`<div class="stake-line ${side==='win'?'capture':'risk'}" style="--tone:${creators[side==='win'?opponent:seat].color}">
     ${icon(side==='win'?'Flag':'Shield',16)}<strong>${side==='win'?'Capture':'At risk'}</strong><span class="coords">${coords(stakes[side])}</span></div>`
-  const tiles=`<div class="raid-stakes">${line('win')}${line('loss')}</div>`
+  const size=stakes.win.length
+  const tiles=size?`<div class="raid-stakes">${line('win')}${line('loss')}</div>`:
+    '<p class="world-status">Protected border · No land at stake on either side.</p>'
+  const warning=`<p class="world-warning">Stag King · 120s. Defeat the king and all guards.${size?
+    (size===1?' Narrow border.':'')+' Each side risks '+stakeSize(size)+'. Forfeit or timeout counts as defeat.':''}</p>`
   if(confirm && onPhone.matches) {
     return `<div class="review-scroll">
       <div class="world-heading"><div class="realm-id">${avatar(opponent)}

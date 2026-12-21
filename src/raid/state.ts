@@ -4,7 +4,7 @@ import type { Card, Loadout, Schedules } from '../defense/lineup.ts'
 import { fixture } from '../defense/metrics.ts'
 import type { Summary } from '../defense/metrics.ts'
 import type { Game, Side, Stakes } from '../duel.ts'
-import { count, legalTrio, transfer } from '../map.ts'
+import { byId, count, legalTrio, transfer } from '../map.ts'
 import type { CreatorId } from '../map.ts'
 import { defense } from './defense.ts'
 import type { Tier } from './defense.ts'
@@ -37,6 +37,7 @@ export interface Receipt extends Run {
 }
 export interface RaidFields {
   worldSeat?: CreatorId
+  flexibleBorders?: boolean
   protectedCells?: ReadonlySet<string>
   siegeHome?: boolean
   schedules?: Schedules
@@ -68,7 +69,7 @@ export function migrate(saved: Game): Game {
 }
 
 export function previewRaid(game: Game) {
-  const info = challenge(game.territory, game.opponent, game.worldSeat, game.protectedCells)
+  const info = challenge(game.territory, game.opponent, game.worldSeat, game.protectedCells, game.flexibleBorders)
   const defender = game.siegeHome ? 0 : game.opponent
   const attacker = game.siegeHome ? game.opponent : game.worldSeat ?? 0
   const stakes = game.siegeHome ? {win:info.stakes.loss,loss:info.stakes.win} : info.stakes
@@ -107,8 +108,7 @@ export function checkpoint(game: Game, id: string, next: Checkpoint): Game {
   return { ...game, raid: { ...game.raid, checkpoint: { ...next } } }
 }
 
-// Settle only the temporary practice board. The caller retains the original
-// board for the next attempt and never commits this result to the save.
+// The server commits this result for shared raids. Practice discards the copy.
 export function settleRaid(game: Game, id: string, outcome: Side, final: Checkpoint): Game {
   const { raid, raidLog, territory } = game
   if (!raid || raid.id !== id || raidLog.some(r => r.id === id)) return game
@@ -118,7 +118,10 @@ export function settleRaid(game: Game, id: string, outcome: Side, final: Checkpo
   const defender=raid.loadout?.defender ?? opponent
   const from = outcome === 'win' ? defender : attacker
   const to = outcome === 'win' ? attacker : defender
-  const next = transfer(territory,from,to,stakes[outcome],game.protectedCells)
+  const pick=stakes[outcome][0]
+  const single=raid.stag && game.protectedCells && stakes.win.length===1 && stakes.loss.length===1 &&
+    territory[pick]===from && !game.protectedCells.has(pick) && byId[pick]?.neighbors.some(n=>territory[n]===to)
+  const next = single ? {...territory,[pick]:to} : transfer(territory,from,to,stakes[outcome],game.protectedCells)
   const receipt: Receipt = {
     ...raid, checkpoint: { ...final }, outcome, before: count(territory,attacker), enemyBefore: count(territory,defender),
     transferred: next === territory ? [] : stakes[outcome],

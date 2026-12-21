@@ -386,6 +386,50 @@ test('Stag King after relocation reserves the selected new neighbor and verifies
   assert.equal(won.board.recent.length,1)
 })
 
+for(const [area,defender,expected] of [[6,30,1],[6,31,1],[2,31,0]]) test('moved Stag King castle at Z40 with '+area+' tiles can raid '+defender+' safely',async()=>{
+  const region='small-'+area+'-'+defender
+  const {send}=await setup(region)
+  const {board:b}=await send('session')
+  const locks=protectedFor(b.castles??initialCastles)
+  for(const c in b.territory){
+    if(b.territory[c]===0 && !locks.has(c) && count(b.territory,0)>area)delete b.territory[c]
+  }
+  await db.query('UPDATE world_regions SET board=$2::jsonb WHERE region=$1',[region,JSON.stringify(b)])
+  const plan=planSite(b,0,'Z40',at)
+  assert.ok(plan.targets.includes(defender))
+  const {board:moved}=await send('move',0,{revision:b.revision,id:crypto.randomUUID(),cell:'Z40'})
+  const target=neighbors(moved,0,at).find(n=>n.id===defender)
+  assert.equal(target.reason,'')
+  assert.equal(target.tiles,expected)
+  const id=crypto.randomUUID()
+  const body={revision:moved.revision,id,defender}
+  assert.equal((await send('start',0,body)).status,409,'old clients still require three tiles')
+  const {board}=await send('start',0,{...body,combat:battleVersion})
+  const {run}=board.active
+  assert.equal(run.stag.version,battleVersion)
+  const reserved=protectedFor(board.castles)
+  for(const [side,owner] of [['win',defender],['loss',0]]){
+    assert.equal(run.stakes[side].length,expected)
+    for(const tile of run.stakes[side]){
+      assert.equal(moved.territory[tile],owner)
+      assert.ok(!reserved.has(tile))
+    }
+  }
+  const lost=await send('forfeit',0,{id})
+  assert.deepEqual(lost.receipt.transferred,run.stakes.loss)
+  assert.deepEqual((await send('forfeit',0,{id})).receipt,lost.receipt)
+  assert.equal(count(lost.board.territory,0),area-expected)
+  for(const c of reserved)assert.equal(lost.board.territory[c],moved.territory[c])
+  assert.equal((await db.query('SELECT cell FROM world_transfers WHERE region=$1',[region])).rows.length,expected)
+})
+
+test('Stag King accepts adjacent rivals across brackets but rejects distant castles',async()=>{
+  const {send}=await setup('adjacent')
+  const body={revision:0,id:crypto.randomUUID(),combat:battleVersion}
+  assert.equal((await send('start',0,{...body,defender:47})).status,409)
+  assert.equal((await send('start',0,{...body,defender:4})).board.active.run.opponent,4)
+})
+
 test('smaller destination needs exact consent, even after another raid or defending',async()=>{
   const {send}=await setup('smaller')
   const request={id:crypto.randomUUID(),revision:0,cell:'AZ5'}

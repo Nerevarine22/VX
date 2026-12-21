@@ -408,7 +408,7 @@ async function launch(r:Expedition){
       el('retry').onclick=()=>submit(action,trace)
     })
   }
-  stop=playBattle(fight,{setup:r.setup,initial:r.trace,gloryOnly:r.defender>=0&&!r.own.length,elapsed:()=>(initialMs+performance.now()-at)/1000,
+  stop=playBattle(fight,{setup:r.setup,initial:r.trace,noLand:r.defender>=0&&!r.own.length,elapsed:()=>(initialMs+performance.now()-at)/1000,
     defender:label(r.defender),checkpoint:frames=>submit('checkpoint',frames),finish:frames=>submit('finish',frames),forfeit:()=>submit('forfeit')})
 }
 async function conclude(report:Report){

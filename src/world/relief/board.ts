@@ -251,7 +251,7 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
     if(marks.size)legend.push(`<span style="--tone:#ffcf70" class="at-stake">${icon('Hexagon',15)}At stake</span>`)
     region('#legend').innerHTML=placing?'<span>Bright hexes are free</span><span>Dark hexes are occupied</span>':legend.join('')
     if(award?.transferred.length){
-      const c=byId[award.transferred[1]]
+      const c=byId[award.transferred[Math.floor(award.transferred.length/2)]]
       captured=reduced.matches?-Infinity:performance.now()
       set({...home(size,onPhone.matches),x:c.x/PITCH,z:c.y/PITCH})
       flat.notify(realms[award.winner!].handle+' captured '+award.transferred.join(' · '))
