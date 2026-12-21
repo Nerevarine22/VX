@@ -138,6 +138,74 @@ try{
   await tap('.sb-forfeit')
   await p.waitForSelector('[data-do=rematch]')
   assert.equal(commands.filter(c=>c==='start').length,1)
+  if(openCastles){
+    await p.setViewportSize({width:390,height:844})
+    // Lose every plot and keep using real, server-backed raids on the same day.
+    for(let round=2;round<=4;round++){
+      await tap('[data-do=rematch]')
+      await ready()
+      await visible('[data-do=start]:enabled')
+      if(round===3){
+        assert.match(await p.innerText('.ks-preview-scroll'),/nearest available tile/)
+        await snap('rematch')
+      }
+      if(round===4){
+        assert.match(await p.innerText('.ks-preview-scroll'),/Glory only/)
+        await snap('glory')
+      }
+      await tap('[data-do=start]')
+      await p.waitForSelector('#ks-fight.sb-raid #sb-hp')
+      await tap('.sb-exit')
+      if(round===4)assert.match(await p.innerText('#ks-fight'),/No land is at stake/)
+      await tap('.sb-forfeit')
+      await p.waitForSelector('[data-do=rematch]')
+      assert.equal(commands.filter(c=>c==='start').length,round)
+    }
+    await tap('[data-do=continue]')
+    await ready()
+    await tap('#ks-brief [data-do=quick-raid]')
+    await visible('[data-do=switch-rival][data-n="2"]')
+    await tap('[data-do=switch-rival][data-n="2"]')
+    await visible('[data-do=start]:enabled')
+    assert.match(await p.innerText('.ks-preview-heading'),/kaelverse/)
+    await tap('#ks-day')
+    await visible('[data-do=reset-stats]')
+    await tap('[data-do=reset-stats]')
+    await visible('#ks-reset[open] [data-do=cancel-reset]')
+    assert.match(await p.innerText('#ks-reset'),/fabriziodegeno/)
+    await snap('reset')
+    await tap('[data-do=cancel-reset]')
+    assert(!commands.includes('resetStats'))
+    await tap('[data-do=reset-stats]')
+    await tap('#ks-reset[open] [data-do=confirm-reset]')
+    await ready()
+    await visible('#ks-brief [data-do=quick-raid]')
+    assert.equal(commands.filter(c=>c==='resetStats').length,1)
+    // Simulate a slow view on socket connect. It must not silently swallow
+    // a tap on an unchanged, server-quoted raid.
+    let views=0,release
+    const slow=new Promise(resolve=>{release=resolve})
+    await p.route(app.api+'/season',async route=>{
+      const req=route.request()
+      if(req.method()==='POST'&&req.postDataJSON().action==='view'&&++views===2)await slow
+      await route.continue()
+    })
+    await p.reload()
+    await p.waitForSelector('#ks-shell[aria-busy] #ks-day i.live')
+    await visible('#ks-brief [data-do=quick-raid]')
+    assert.equal(await p.locator('[data-do=rematch]:visible').count(),0)
+    await tap('#ks-brief [data-do=quick-raid]')
+    await visible('[data-do=start]:enabled')
+    await tap('[data-do=start]')
+    await p.waitForSelector('[data-do=start]:disabled')
+    release()
+    await p.waitForSelector('#ks-fight.sb-raid #sb-hp')
+    assert.equal(commands.filter(c=>c==='start').length,5)
+    await tap('.sb-exit')
+    await tap('.sb-forfeit')
+    await p.waitForSelector('[data-do=rematch]')
+    console.log('PASS repeated raids, no-land raid, neighbor picker, cancel, reset, reload and delayed sync')
+  }
   assert.deepEqual(errors,[])
   console.log('PASS',openCastles?'public test profiles':'private invites','guest fight, classic session, visible raid controls, server start and result')
 }finally{

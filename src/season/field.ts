@@ -8,7 +8,7 @@ import { controls } from '../world/relief/controls.ts'
 import { labels } from '../world/relief/labels.ts'
 import { adaptiveDetail } from '../world/relief/detail.ts'
 import { blend, bound, fit, overview, projection, type Size, type View, type Contact } from '../world/relief/camera.ts'
-import { canBuy, castles, neighbors, reserve, types, type Parcel, type Lands } from './land.ts'
+import { canBuy, castles, neighbors, raidNeighbors, reserve, types, type Parcel, type Lands } from './land.ts'
 import type { Session } from './protocol.ts'
 import '../board.css'
 import '../world/atlas.css'
@@ -28,18 +28,14 @@ const describe = (l:Lands,id:string)=>{
 type FieldState=Lands & Partial<Pick<Session,'used'|'run'>>
 function pinsFor(l:FieldState,seat:number,selected:string|null,marks:Map<string,RaidMark>) {
   const ids = new Set(Object.keys(l.owners))
-  const rivals = new Set<number>()
-  const practice = new Set<number>()
+  const practice = new Set(raidNeighbors(l,seat))
+  const rivals = new Set([...practice].filter(id=>!l.run&&!l.used?.includes(id)))
   // Resource badges show all owned plots and only immediately claimable
   // neutrals. The rest of the island remains inspectable at every zoom.
   for (const id of ids) {
     if (l.owners[id]!==seat || l.locks[id]) continue
     for (const n of neighbors(id)) {
       if (canBuy(l,seat,n,false)) ids.add(n)
-      const other = l.owners[n]
-      if (other!==undefined && other!==seat) practice.add(other)
-      if (other!==undefined && other!==seat && !l.locks[n] && !l.run && !l.used?.includes(other) &&
-          types[id]!=='castle' && types[n]!=='castle') rivals.add(other)
     }
   }
   if (selected && types[selected]) ids.add(selected)
@@ -58,10 +54,6 @@ function pinsFor(l:FieldState,seat:number,selected:string|null,marks:Map<string,
     if (owner!==undefined) el.style.setProperty('--owner',roster[owner].color)
     el.setAttribute('aria-label',describe(l,id))
     plots.set(id,el)
-  }
-  if (!practice.size){
-    const start=Math.floor(seat/3)*3
-    for(let i=start;i<start+3;i++)if(i!==seat)practice.add(i)
   }
   return {plots,rivals,practice}
 }

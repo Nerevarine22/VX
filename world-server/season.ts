@@ -1,7 +1,7 @@
 import {playerSeat,type Access,type Database,type Query} from './store.ts'
 import {cfg,accrue,newDay,newPlayer,add,sub,scale,hero,rate100,manage,reserve,refund,settlementCost,canPay,epoch,epochStart,zero} from '../src/season/economy.ts'
 import type {Player,Daily} from '../src/season/economy.ts'
-import {types,castles,initialOwners,validStakes,canBuy} from '../src/season/land.ts'
+import {types,castles,initialOwners,validRaidPlan,canBuy} from '../src/season/land.ts'
 import type {Lands,Parcel} from '../src/season/land.ts'
 import {defaultSlots,mockDefense,validateSlots,defenders} from '../src/season/metrics.ts'
 import type {Defense} from '../src/season/metrics.ts'
@@ -10,7 +10,7 @@ import type {Frame} from '../src/season/battle.ts'
 import {campaignVersion,seasonVersion,type Reply,type Expedition,type Command,type Change,type Outcome,type Report,type Update} from '../src/season/protocol.ts'
 
 export type SeasonCommand=Access & {body?:Command;system?:'sweep'|'sent'|'void'}
-type Lord={player:Player;day:number;daily:Daily;defense:Defense;next:string[]}
+type Lord={player:Player;day:number;daily:Daily;defense:Defense;next:string[];resetAt?:number}
 type Row={seat:number;state:Lord;version:number}
 type Clock={s:string;ms:number;sec:number;day:number;ends:number|null;starts:number}
 type RunRow={config:Expedition;trace:Frame[];result:Report|null;ticks:number}
@@ -31,6 +31,10 @@ const income=(order:string[])=>rate100(order.map(id=>types[id]))
 const shift=(a:number[],b:number[])=>scale(sub(a,b),.01)
 const joined=(prev:string[],cells:string[])=>prev.concat([...cells].sort())
 const without=(prev:string[],cells:string[])=>prev.filter(id=>!cells.includes(id))
+function starter(seat:number,order:string[],day:number,at:number):Lord {
+  return {player:newPlayer(order,order.map(id=>types[id]),at),day,daily:newDay(),
+    defense:profile(seat,day,defaultSlots),next:[...defaultSlots]}
+}
 
 // Season data is independent of world_regions.board. The two existing identities
 // can enter this closed playtest. Other seats have offline defense only.
@@ -44,9 +48,7 @@ export async function seedSeason(tx:Query,region:string,now:number,mode:'open'|'
   if(!created.rows.length)return
   const data=castles.map((_,seat)=>{
     const order=Object.keys(initialOwners).filter(id=>initialOwners[id]===seat && types[id]!=='castle').sort()
-    const state:Lord={player:newPlayer(order,order.map(id=>types[id]),sec(now)),day,daily:newDay(),
-      defense:profile(seat,day,defaultSlots),next:[...defaultSlots]}
-    return {seat,state}
+    return {seat,state:starter(seat,order,day,sec(now))}
   })
   await tx.query(`INSERT INTO s_player(season,seat,state)
     SELECT $1,seat,state FROM jsonb_to_recordset($2::jsonb) AS x(seat integer,state jsonb)`,[s,JSON.stringify(data)])
@@ -117,7 +119,7 @@ async function view(tx:Query,c:Clock,seat:number):Promise<Reply>{
   const {player,defense,daily,next}=me.state
   accrue(player,Math.max(c.sec,player.lastSec))
   const {rows:[active]}=await tx.query('SELECT config,trace FROM s_run WHERE season=$1 AND attacker=$2 AND ended IS NULL',[c.s,seat])
-  const {rows:[last]}=await tx.query('SELECT result FROM s_run WHERE season=$1 AND attacker=$2 AND ended IS NOT NULL ORDER BY ended DESC LIMIT 1',[c.s,seat])
+  const {rows:[last]}=await tx.query('SELECT result FROM s_run WHERE season=$1 AND attacker=$2 AND ended>$3 ORDER BY ended DESC LIMIT 1',[c.s,seat,me.state.resetAt??0])
   const {rows:history}=await tx.query('SELECT result FROM s_run WHERE season=$1 AND ended IS NOT NULL AND defender>=0 ORDER BY ended DESC LIMIT 30',[c.s])
   const {rows:ranks}=await tx.query(`SELECT seat,(state->'player'->>'glory')::int AS glory FROM s_player WHERE season=$1 ORDER BY glory DESC,seat`,[c.s])
   const captured=(await tx.query(`SELECT DISTINCT jsonb_array_elements_text(result->'cells') AS cell FROM s_run WHERE season=$1 AND ended IS NOT NULL`,[c.s])).rows.map(r=>r.cell)
@@ -151,6 +153,16 @@ async function commit(tx:Query,c:Clock,seat:number,b:Command,id:string):Promise<
   accrue(p,c.sec)
   if(!preview) requireRule(c.day===b.epoch&&me.version===b.version,stale)
   const base=[c.s,c.day,seat,me.version]
+  if(a==='resetStats'){
+    requireRule(c.ends===null&&b.confirmSeat===seat,'Confirm the active test castle.')
+    // Both raid start and reset take the player lock before checking for
+    // active battles. Never reset one side of a frozen encounter.
+    const active=await tx.query('SELECT 1 FROM s_run WHERE season=$1 AND ended IS NULL AND (attacker=$2 OR defender=$2) LIMIT 1',[c.s,seat])
+    requireRule(!active.rows.length,'Wait for the current battle at this castle to finish.')
+    me.state={...starter(seat,p.order,c.day,c.sec),resetAt:c.ms}
+    await save(tx,c,me,before,'resetStats',id)
+    return {done:true,update:await publish(tx,c,{cells:[],resetSeat:seat})}
+  }
   if(a==='inspect'||a==='buy'){
     const cell=ids([b.cell])[0],rescue=b.rescue===true
     const [tile]=await lockCells(tx,c.s,[cell])
@@ -175,12 +187,12 @@ async function commit(tx:Query,c:Clock,seat:number,b:Command,id:string):Promise<
   if(raid||pve){
     const group:Parcel=raid?{own:ids(b.own),target:ids(b.target)}:{own:[],target:[]}
     const cells=[...group.own,...group.target]
-    const fee=raid?R.feesGold[group.own.length-1]:0
+    const fee=raid&&group.own.length?R.feesGold[group.own.length-1]:0
     const defense=raid?get(defender).state.defense:x.defense
     if(raid){
       const tiles=await lockCells(tx,c.s,cells)
       requireRule(!tiles.some(t=>t.raid),'One of these tiles is already in battle.')
-      requireRule(validStakes(await land(tx,c.s),seat,defender,group),'Choose equal, connected lands on the same front.')
+      requireRule(validRaidPlan(await land(tx,c.s),seat,defender,group),'The raid targets changed. Choose a neighboring castle again.')
       requireRule(!(await used(tx,c,seat)).includes(defender),'Already challenged today. Try after the daily reset.')
       const tag=JSON.stringify([...base,defender,group,tiles.map(t=>t.version),defense.slots])
       if(preview)return {offer:{...group,fee,tag,defender,defense,
@@ -288,7 +300,7 @@ async function resolve(db:Database,c:Clock,seat:number,b:Command,system?:SeasonC
     }else if(pve){
       if(outcome==='win'){
         // PvE wins count against the day of entry, including over midnight.
-        const previous=await tx.query(`SELECT count(*)::int AS n FROM s_run WHERE season=$1 AND epoch=$2 AND attacker=$3 AND defender=-1 AND result->>'outcome'='win'`,[c.s,r.epoch,a])
+        const previous=await tx.query(`SELECT count(*)::int AS n FROM s_run WHERE season=$1 AND epoch=$2 AND attacker=$3 AND ended>$4 AND defender=-1 AND result->>'outcome'='win'`,[c.s,r.epoch,a,own.resetAt??0])
         if(previous.rows[0].n<E.pveDailyWins){
           if(own.day===r.epoch)own.daily.pveWins++
           reward=E.pveReward
@@ -296,6 +308,8 @@ async function resolve(db:Database,c:Clock,seat:number,b:Command,system?:SeasonC
           glory=E.pveGlory
         }
       }
+    }else if(!all.length){
+      if(outcome==='win')glory=R.gloryPerWin
     }else{
       const other=get(d),opp=other.state.player,start=opp.wallet.slice()
       accrue(opp,Math.max(opp.lastSec,c.sec))

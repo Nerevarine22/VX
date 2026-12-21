@@ -206,6 +206,19 @@
 .ks-find-raid{margin-left:auto}
 .ks-change-rival{display:flex;align-items:center;gap:12px;justify-self:start;min-height:40px}
 .ks-change-rival>svg{color:var(--sea)}
+.ks-opponents{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding:1px}
+.ks-opponents button,.ks-reset-stats{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;
+  border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:13px;font-weight:600}
+.ks-opponents button{--size:20px;flex:1;white-space:nowrap}
+.ks-opponents button[aria-pressed=true]{background:#1b3837;color:var(--sea);border-color:var(--sea)}
+.ks-reset-stats{color:#efbb9f}
+#ks-reset{margin:auto;width:min(380px,92vw);padding:22px;background:#192324;color:var(--text);
+  border:1px solid #987961;border-radius:9px;font:14px/1.5 Inter,system-ui,sans-serif}
+#ks-reset::backdrop{background:#061014d6}
+#ks-reset p{margin:14px 0;color:#c7d6d4}
+#ks-reset button{min-height:44px;color:var(--text)}
+#ks-reset [data-do=confirm-reset]{background:#793823;border-color:#cc8261}
+@media(max-width:370px){.ks-opponents button{font-size:12px;padding:5px}.ks-opponents .avatar{display:none}}
 /* Keep confirmation in the sheet, outside its scrolling list of details. */
 #ks-detail:has(.ks-preview-scroll){overflow:hidden}
 #ks-detail>.ks-preview-scroll{display:flex;flex-direction:column;gap:inherit;flex-shrink:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#526562 transparent}

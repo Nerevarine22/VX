@@ -26,7 +26,7 @@ export interface Report {
 export type Change=Pick<Report,'id'|'at'|'attacker'|'defender'|'outcome'|'cells'|'to'>
 export type Update={
   revision:number; season:string; lock?:string; cells:string[]; owner?:number
-  change?:Change; captured?:string[]; actor?:number
+  change?:Change; captured?:string[]; actor?:number; resetSeat?:number
 }
 export interface Session extends Lands {
   season:string; now:number; seat:number; starts:number; ends:number|null; epoch:number; revision:number

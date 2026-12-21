@@ -176,3 +176,53 @@ export function validStakes(l:Lands,a:number,b:number,p:Parcel):boolean {
   return Array.isArray(p?.own) && Array.isArray(p?.target) && p.own.length===p.target.length &&
     stakes(l,a,b,p.own.length,p)!==null
 }
+
+// Each starting site contains three neighboring keeps. They stay neighbors
+// as the border moves. Expansion can add rivals at any passable shared edge,
+// including an edge against a protected keep.
+export function raidNeighbors(l:Lands,a:number):number[]{
+  if(!Number.isInteger(a)||!castles[a])return []
+  const site=Math.floor(a/3)*3
+  const near=new Set([site,site+1,site+2])
+  for(const [id,owner] of Object.entries(l.owners)){
+    if(owner!==a)continue
+    for(const other of neighbors(id)){
+      const b=l.owners[other]
+      if(b!==undefined)near.add(b)
+    }
+  }
+  near.delete(a)
+  return [...near].sort((x,y)=>x-y)
+}
+
+// Keep the normal border picker for all regular stakes. When a conquest
+// breaks the front, allow exactly one deterministic free rematch stake.
+// A castle without any available plot can still fight for Glory alone.
+export function raidPlan(l:Lands,a:number,b:number,k=1,pins:Partial<Parcel>={}):Parcel|null {
+  if(!raidNeighbors(l,a).includes(b))return null
+  if(k!==1)return stakes(l,a,b,k,pins)
+  const border=stakes(l,a,b,1)
+  if(border)return pins.own?.length||pins.target?.length?stakes(l,a,b,1,pins):border
+  const ids=Object.keys(l.owners).sort()
+  function closest(owner:number,rival:number){
+    let best:string|undefined,dist=Infinity
+    for(const id of ids)if(eligible(l,owner,id)){
+      const d=distance(id,castles[rival].home)
+      if(d<dist){best=id;dist=d}
+    }
+    return best
+  }
+  const x=closest(a,b),y=closest(b,a)
+  const plan=x&&y?{own:[x],target:[y]}:{own:[],target:[]}
+  for(const side of ['own','target'] as const){
+    const selected=pins[side]
+    if(selected?.length&&(selected.length!==1||selected[0]!==plan[side][0]))return null
+  }
+  return plan
+}
+
+export function validRaidPlan(l:Lands,a:number,b:number,p:Parcel):boolean {
+  if(!Array.isArray(p?.own)||!Array.isArray(p.target)||p.own.length!==p.target.length)return false
+  const plan=raidPlan(l,a,b,p.own.length||1,p)
+  return !!plan&&plan.own.length===p.own.length
+}

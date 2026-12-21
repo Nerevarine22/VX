@@ -5,9 +5,48 @@ import { height, setLocations } from '../src/world/relief/land.ts'
 import { scenery } from '../src/world/relief/scenery.ts'
 import { cfg } from '../src/season/economy.ts'
 import { castles, types, initialOwners, neighbors, reserve, bridges, canBuy,
-  rescueOptions, stakes, validStakes, frontSettlements } from '../src/season/land.ts'
+  rescueOptions, stakes, validStakes, frontSettlements, raidNeighbors, raidPlan, validRaidPlan } from '../src/season/land.ts'
 
 const start = () => ({owners:{...initialOwners},locks:{}})
+
+test('each castle can raid both local rivals and new neighbors across passable edges',()=>{
+  const l=start()
+  for(const [a] of castles.entries()){
+    const near=raidNeighbors(l,a)
+    assert.equal(near.length,2)
+    for(const b of near){
+      assert.notEqual(a,b)
+      const p=raidPlan(l,a,b)
+      assert.deepEqual(p,stakes(l,a,b,1))
+      assert(validRaidPlan(l,a,b,p))
+    }
+  }
+  assert.equal(raidPlan(l,0,0),null)
+  assert.equal(raidPlan(l,0,3),null)
+  // An outside castle gains a border with the protected keep only.
+  for(const n of neighbors('E7'))delete l.owners[n]
+  l.owners.F7=3
+  assert(raidNeighbors(l,0).includes(3))
+  assert.deepEqual(raidPlan(l,0,3),{own:[],target:[]})
+  l.owners.F7=0
+  assert.equal(raidPlan(l,0,3),null)
+})
+
+test('fallback stakes are deterministic, symmetric, skip locks, and cannot be replaced with valuable inland tiles',()=>{
+  const l=start()
+  for(const id of ['C7','C6'])l.owners[id]=0
+  const p=raidPlan(l,0,1)
+  assert.deepEqual(p.target,['B8'])
+  assert.deepEqual(raidPlan(l,1,0),{target:p.own,own:p.target})
+  assert.equal(raidPlan(l,0,1,2),null)
+  assert(!validRaidPlan(l,0,1,{...p,own:['F7']}))
+  assert(!validRaidPlan(l,0,1,{...p,target:['B7']}))
+  l.locks[p.own[0]]='battle'
+  assert(!validRaidPlan(l,0,1,p))
+  assert.equal(raidPlan(l,0,1).own.length,1)
+  l.locks.B8='battle'
+  assert.deepEqual(raidPlan(l,0,1),{own:[],target:[]})
+})
 const owned = (l,a) => Object.keys(l.owners).filter(id=>l.owners[id]===a)
 const slots = castles.map((_,i)=>i)
 

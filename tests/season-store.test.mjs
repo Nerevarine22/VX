@@ -5,7 +5,8 @@ import { Pool } from 'pg'
 import { executeSeason, seedSeason } from '../world-server/season.ts'
 import { seasonSchema } from '../world-server/season-init.mjs'
 import { campaignVersion,seasonVersion as rules } from '../src/season/protocol.ts'
-import { stakes } from '../src/season/land.ts'
+import { stakes, raidPlan, types } from '../src/season/land.ts'
+import { newPlayer, newDay } from '../src/season/economy.ts'
 import { scriptedBattle } from './season-battle-script.mjs'
 import { buttons, countTicks, duelSteer, idle, verifyBattle } from '../src/season/battle.ts'
 
@@ -47,7 +48,7 @@ async function game(mode){
     return g.cmd(seat,{id:req(),action,epoch,version,...data})
   }
   g.raid=async(seat,defender,k=1)=>{
-    const v=await g.read(seat),p=stakes(v,seat,defender,k)
+    const v=await g.read(seat),p=raidPlan(v,seat,defender,k)
     assert(p)
     const q=await g.cmd(seat,{action:'quote',defender,...p})
     assert(q.offer,q.error)
@@ -60,6 +61,86 @@ async function game(mode){
   }
   return g
 }
+async function win(g,seat,run){
+  const trace=scriptedBattle(run.setup)
+  g.time+=countTicks(trace)*10
+  const end={action:'finish',raid:run.id,trace}
+  const {report}=await g.cmd(seat,end)
+  assert.equal(report.outcome,'win')
+  assert.deepEqual((await g.cmd(seat,end)).report,report)
+  return report
+}
+test('repeat raids survive both broken fronts, a castle-only neighbor and an empty stake',async()=>{
+  const g=await game()
+  for(const rival of [1,2]){
+    const {run}=await g.cmd(0,await g.raid(0,rival,2))
+    await win(g,0,run)
+  }
+  const v=await g.read(0)
+  for(const rival of [1,2]){
+    assert.equal(stakes(v,0,rival,1),null)
+    const p=await g.raid(0,rival)
+    assert.equal(p.own.length,1)
+    assert.equal(p.target.length,1)
+    assert([...p.own,...p.target].every(id=>types[id]!=='castle'))
+  }
+  const blank={action:'quote',own:[],target:[]}
+  assert.equal((await g.cmd(0,{...blank,defender:1})).status,409)
+  assert.equal((await g.cmd(0,{...blank,defender:3})).status,409)
+  assert.equal((await g.cmd(0,{...blank,defender:1,own:['E7'],target:['B7']})).status,409)
+  const first=await g.raid(0,1),reverse=await g.raid(1,0)
+  assert.deepEqual(reverse.target,first.own)
+  const {run}=await g.cmd(0,first)
+  for(const seat of [0,1])assert.equal((await g.act(seat,'resetStats',{confirmSeat:seat})).status,409)
+  await win(g,0,run)
+  const landless=await g.read(1)
+  assert.deepEqual(landless.player.order,[])
+  const {run:free}=await g.cmd(1,await g.raid(1,0))
+  assert.equal(free.fee,0)
+  assert.deepEqual([...free.own,...free.target],[])
+  assert.equal((await win(g,1,free)).glory,10)
+  const {run:repeat}=await g.cmd(1,await g.raid(1,0))
+  assert.equal((await g.cmd(1,{action:'forfeit',raid:repeat.id})).report.to,null)
+  const after=await g.read(1)
+  assert.deepEqual(after.owners,landless.owners)
+  assert.deepEqual(after.locks,{})
+  assert.equal(after.player.glory,10)
+})
+test('reset requires the selected test castle, keeps land and history, and applies only once',async()=>{
+  const g=await game()
+  const original=await g.read(0)
+  const {run}=await g.cmd(0,await g.raid(0,1))
+  await win(g,0,run)
+  assert((await g.act(0,'upgrade',{skill:'stamina'})).done)
+  assert((await g.act(0,'craft',{potion:'energy'})).done)
+  assert((await g.act(0,'defense',{slots:['replies','reposts','quotes']})).done)
+  for(let i=0;i<2;i++)await win(g,0,(await g.act(0,'pve')).run)
+  const before=await g.read(0),other=await g.read(1)
+  assert.equal(before.player.glory,14)
+  assert.equal(before.daily.pveWins,2)
+  assert.equal(before.player.order.length,4)
+  const cmd={action:'resetStats',id:req(),epoch:before.epoch,version:before.version,confirmSeat:0}
+  assert.equal((await g.cmd(0,{...cmd,id:req(),confirmSeat:1})).status,409)
+  assert.equal((await g.cmd(1,cmd)).status,409)
+  assert.equal((await g.cmd(0,{...cmd,id:req(),version:original.version})).status,409)
+  const reset=await g.cmd(0,cmd)
+  assert.equal(reset.update.resetSeat,0)
+  assert.deepEqual((await g.cmd(0,cmd)).update,reset.update)
+  const after=await g.read(0),order=before.player.order
+  assert.equal(after.revision,before.revision+1)
+  assert.equal(after.last,null)
+  assert.deepEqual(after.player,newPlayer(order,order.map(id=>types[id]),Math.floor(g.time/1000)))
+  assert.deepEqual(after.daily,newDay())
+  assert.deepEqual(after.nextSlots,original.nextSlots)
+  assert.deepEqual(after.owners,before.owners)
+  assert.deepEqual(after.recent,before.recent)
+  assert.deepEqual((await g.read(1)).player,other.player)
+  assert.equal((await win(g,0,(await g.act(0,'pve')).run)).glory,2)
+  await g.cmd(0,cmd)
+  assert.equal((await g.read(0)).player.glory,2)
+  const timed=await game('timed')
+  assert.equal((await timed.act(0,'resetStats',{confirmSeat:0})).status,409)
+})
 test('one mine, two competing buyers, a single charge and replay across midnight',async()=>{
   const g=await game()
   const claims=await Promise.all([g.claim(0,'D6'),g.claim(1,'D6')])

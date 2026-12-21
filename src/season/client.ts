@@ -2,7 +2,7 @@ import '../style.css'
 import {avatar,icon} from '../ui.ts'
 import {accrue,epoch,hero} from './economy.ts'
 import {mockDefense} from './metrics.ts'
-import {castles,types,reserve,canBuy,stakes,type Parcel} from './land.ts'
+import {castles,types,reserve,canBuy,raidPlan,raidNeighbors,stakes,type Parcel} from './land.ts'
 import {mountField} from './field.ts'
 import {mountCastle} from './castle.ts'
 import {secondsToUnit,unitTime} from './guidance.ts'
@@ -26,11 +26,20 @@ document.body.innerHTML=`<div id="ks-shell" hidden>
     <div id="ks-brief"></div><div id="ks-detail"></div>
   </div></div></div>
   <div id="ks-castle" hidden></div><div id="ks-fight" hidden></div>
+  <dialog id="ks-reset" aria-labelledby="ks-reset-title">
+    <h2 id="ks-reset-title">Reset stats?</h2>
+    <p id="ks-reset-label"></p>
+    <p>Restore starting resources, hero, potions, defense, Glory and daily allowances. Land and battle history stay unchanged.</p>
+    <div class="ks-quick"><button data-do="cancel-reset" autofocus>Cancel</button><button data-do="confirm-reset">Reset stats</button></div>
+  </dialog>
   <div id="ks-screen"><div class="ks-paper">Opening the frontier…</div></div>
   <div id="ks-toast" role="status" hidden></div>`
 const el=(id:string)=>document.getElementById('ks-'+id)!
 const entryTarget=new URLSearchParams(location.search).get('raid')
 const shell=el('shell'), detail=el('detail'), side=el('side'), castle=el('castle'), fight=el('fight'), screen=el('screen')
+const resetDialog=el('reset') as HTMLDialogElement
+let resetRequest:Command|undefined
+resetDialog.onclose=()=>{resetRequest=undefined}
 let field:ReturnType<typeof mountField>
 let s:Session
 let source=0, walletKey=''
@@ -39,6 +48,7 @@ let plots=false,defender:number|null=null,cell:string|null=null,k=1
 const blank=():Parcel=>({own:[],target:[]})
 let group:Parcel|null=null,pins=blank(),price:Purchase|null=null,offer:Offer|null=null
 let reason='',tab='',serial=0,busy=false,pendingRefresh=false,watching=false,online=false
+let refresh:Promise<void>|undefined
 let running='',stop:(()=>void)|undefined,showing:Report|undefined
 const warn=(e:unknown)=>e instanceof Error?e.message:String(e)
 let timer=0
@@ -139,23 +149,32 @@ function openCastle(next='',unit=0){
 async function sync(){
   const next=(await send({action:'view'})).session!
   if(s&&next.seat===s.seat&&(next.revision<s.revision||next.version<s.version))return
+  const refreshOffer=s&&(s.version!==next.version||s.epoch!==next.epoch||next.revision!==s.revision)
   s=next
   if(s.run&&!running&&!showing){
     running=s.run.id
     await launch(s.run)
   }else if(!running&&!showing){
     if(!castle.hidden)showCastle()
+    else if(mode==='rival'&&refreshOffer){pins=blank();k=1;void quote()}
     else {panel();draw()}
   }
 }
 function scheduleSync(){
   if(busy||running||showing){pendingRefresh=true;return}
-  void work(sync).catch(e=>toast(warn(e)))
+  const task=work(sync)
+  refresh=task
+  void task.catch(e=>toast(warn(e))).finally(()=>{if(refresh===task)refresh=undefined})
 }
 function patch(pkt:Update){
   if(!s||pkt.season!==s.season||pkt.revision<=s.revision)return
   if(running||busy||showing){pendingRefresh=true;return}
   if(pkt.revision!==s.revision+1){scheduleSync();return}
+  if(pkt.resetSeat!==undefined){
+    if(pkt.resetSeat===s.seat)toast('This castle’s stats were reset.')
+    scheduleSync()
+    return
+  }
   s.revision=pkt.revision
   for(const id of pkt.cells){
     if(pkt.owner!==undefined)s.owners[id]=pkt.owner
@@ -168,7 +187,7 @@ function patch(pkt:Update){
     s.recent.unshift(change)
     s.captured=[...new Set([...s.captured,...change.cells])]
     if(change.defender===s.seat||change.attacker===s.seat){
-      toast(change.to===null?'Raid cancelled':label(change.to)+' captured '+change.cells.join(' · '))
+      toast(change.to===null?(change.outcome==='void'?'Raid cancelled':'Raid complete · No land changed'):label(change.to)+' captured '+change.cells.join(' · '))
       scheduleSync()
     }
   }
@@ -199,7 +218,7 @@ function change(command:Command){
 async function quote(reset=false){
   const mark=++serial
   offer=null;reason=''
-  group=s.used.includes(defender!)?null:stakes(s,s.seat,defender!,k,pins)
+  group=s.used.includes(defender!)?null:raidPlan(s,s.seat,defender!,k,pins)
   panel(reset);draw()
   if(!group||s.used.includes(defender!))return
   try{
@@ -210,11 +229,15 @@ async function quote(reset=false){
   }
 }
 function pin(id:string){
+  if(!stakes(s,s.seat,defender!,1)){
+    toast(group?.own.length?'This raid uses the nearest available tiles.':'No land is at stake in this raid.')
+    return
+  }
   const name=s.owners[id]===s.seat?'own':'target'
   const old=pins[name]
   const next=old.includes(id)?old.filter(n=>n!==id):[...old,id].slice(-k)
   const candidate={...pins,[name]:next}
-  if(!stakes(s,s.seat,defender!,k,candidate)){
+  if(!raidPlan(s,s.seat,defender!,k,candidate)){
     toast('Choose connected lands touching the same border.')
     return
   }
@@ -247,8 +270,9 @@ function preview(seat:number){
 function openFront(target:string|null){
   if(!target||running||showing)return
   // A shortcut only opens a preview. Starting a fight always requires a tap.
+  const options=raidNeighbors(s,s.seat).filter(i=>!s.used.includes(i))
   const id=target==='auto'
-    ?castles.findIndex((_,i)=>!s.used.includes(i)&&stakes(s,s.seat,i,1))
+    ?options.find(i=>raidPlan(s,s.seat,i)?.own.length)??options[0]??-1
     :castles.findIndex(c=>c.home===target)
   if(id<0||id===s.seat){pickList(false);return}
   preview(id)
@@ -358,6 +382,7 @@ function unread(){
   try{return sessionStorage.getItem(reportKey())}catch{return null}
 }
 async function launch(r:Expedition){
+  resetDialog.close()
   try{sessionStorage.setItem(reportKey(),r.id)}catch{/* The session is still recoverable on the server. */}
   shell.hidden=castle.hidden=screen.hidden=true
   fight.hidden=false
@@ -383,7 +408,7 @@ async function launch(r:Expedition){
       el('retry').onclick=()=>submit(action,trace)
     })
   }
-  stop=playBattle(fight,{setup:r.setup,initial:r.trace,elapsed:()=>(initialMs+performance.now()-at)/1000,
+  stop=playBattle(fight,{setup:r.setup,initial:r.trace,gloryOnly:r.defender>=0&&!r.own.length,elapsed:()=>(initialMs+performance.now()-at)/1000,
     defender:label(r.defender),checkpoint:frames=>submit('checkpoint',frames),finish:frames=>submit('finish',frames),forfeit:()=>submit('forfeit')})
 }
 async function conclude(report:Report){
@@ -449,7 +474,7 @@ async function action(btn:HTMLElement){
         await work(sync)
         if(running||busy)return
       }
-      if(!stakes(s,s.seat,opponent,1))return work(()=>practice(opponent))
+      if(!raidPlan(s,s.seat,opponent))return work(()=>practice(opponent))
       // The last transfer changed the border. Always get a new one-tile
       // preview and wait for an explicit start before reserving land.
       preview(opponent)
@@ -459,7 +484,36 @@ async function action(btn:HTMLElement){
     scheduleSync()
     return
   }
-  if(!s||busy||running||showing)return
+  if(!s||running||showing)return
+  if(a==='cancel-reset'){resetDialog.close();return}
+  if(a==='confirm-reset'&&resetDialog.open&&resetRequest){
+    if(busy)return toast('Syncing the castle. Try again in a moment.')
+    const request=resetRequest
+    resetDialog.close()
+    return work(async()=>{
+      await send(request)
+      try{sessionStorage.removeItem(reportKey())}catch{/* Optional marker. */}
+      main()
+      await sync()
+      toast('Stats reset · Land kept')
+    })
+  }
+  // A socket reconnect can start a background view just as Start is tapped.
+  // Wait for it only while the player is looking at the same confirmed offer.
+  if(a==='start'&&busy&&refresh&&offer){
+    const selected=offer
+    btn.textContent='Checking raid…'
+    btn.setAttribute('disabled','')
+    await refresh
+    if(running||showing||document.hidden||offer!==selected||mode!=='rival')return
+  }
+  if(busy&&a!=='quick-raid')return toast('Syncing the castle. Try again in a moment.')
+  if(a==='reset-stats'&&s.ends===null){
+    resetRequest={action:'resetStats',epoch:s.epoch,version:s.version,id:crypto.randomUUID(),confirmSeat:s.seat}
+    el('reset-label').textContent='This affects everyone playing as '+label(s.seat)+'. It cannot be undone.'
+    resetDialog.showModal()
+    return
+  }
   if(local&&isDrill(a)&&!s.run)return work(()=>practice(a))
   if(a==='toggle'){side.classList.toggle('compact');return}
   if(a==='back'||a==='locate'){
@@ -472,7 +526,7 @@ async function action(btn:HTMLElement){
   if(a==='quick-raid')return openFront('auto')
   if(a==='castle'||['hero','defense','alchemy','market','pve'].includes(a))return openCastle(a==='castle'?'':a)
   if(a==='raidlist'||a==='landlist')return pickList(a==='landlist')
-  if(a==='rival'){preview(n);field.focus(castles[s.seat].home);return}
+  if(a==='rival'||a==='switch-rival'){preview(n);field.focus(castles[s.seat].home);return}
   if(a==='stake'){k=n;pins=blank();return quote()}
   if(a==='pin')return pin(id)
   if(a==='log'||a==='settings'||a==='rank'){clear();mode=a;panel(true);draw();return}
@@ -515,7 +569,7 @@ document.body.addEventListener('click',e=>{
   void action(button).catch(err=>{toast(warn(err));if(s&&!running){main();scheduleSync()}})
 })
 window.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!busy&&s&&!running&&!showing){
+  if(e.key==='Escape'&&!resetDialog.open&&!busy&&s&&!running&&!showing){
     if(!castle.hidden){
       castle.querySelector<HTMLButtonElement>('[data-close]')?.click()
       return
