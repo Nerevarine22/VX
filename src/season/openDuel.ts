@@ -1,10 +1,12 @@
 import { playBattle, prepareBattle } from './battleView.ts'
+import { guardCount, duelURL } from './lineup.ts'
 import { trainingSetup } from './battle.ts'
 import { duelResult } from './duelResult.ts'
 import './duelResult.css'
 
-// The browser, local build and LAN preview all launch exactly this fight.
+// Keep the selected guard count through a retry, without changing the map URL.
 export function openDuel(root:HTMLElement,leave?:()=>void){
+  let guards=guardCount(location.search)
   const events=new AbortController()
   const {signal}=events
   let stop:(()=>void)|undefined,loading=false
@@ -12,6 +14,7 @@ export function openDuel(root:HTMLElement,leave?:()=>void){
   function message(content:string){
     root.innerHTML=`<div id="ks-screen"><section class="ks-paper">${content}</section></div>`
     root.querySelector<HTMLButtonElement>('[data-do=practice]')?.addEventListener('click',()=>void start(true))
+    root.querySelector<HTMLButtonElement>('[data-do=lineup]')?.addEventListener('click',()=>void start(false))
     root.querySelector<HTMLButtonElement>('[data-do=practice-exit]')?.addEventListener('click',back)
   }
   async function start(retrying:boolean){
@@ -25,14 +28,19 @@ export function openDuel(root:HTMLElement,leave?:()=>void){
       if(signal.aborted)return
       const zero=performance.now()
       stop=playBattle(root,{
-        setup:trainingSetup('duel'),practice:true,retrying,initial:[],defender:'Stag King',
+        setup:trainingSetup('duel',guards),practice:true,retrying,initial:[],defender:'Stag King',
         retry:()=>void start(true),forfeit:back,
+        changeLineup:()=>void start(false),
+        selectGuards:count=>{
+          guards=count
+          if(leave)history.replaceState(history.state,'',location.pathname+duelURL(guards)+location.hash)
+        },
         elapsed:()=>(performance.now()-zero)/1000,checkpoint:()=>{},
         finish:(_,b)=>{
           stop?.()
           stop=undefined
           message(duelResult(b.outcome==='win'?'Victory':b.stats.timedOut?'Time expired':'Defeat',
-            b.stats,leave?'Return to map':'Back to start'))
+            b.stats,leave?'Return to map':'Back to start',guards))
         },
       })
     }catch{

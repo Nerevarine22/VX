@@ -17,7 +17,7 @@ Open the [map](http://127.0.0.1:4175/) or [King’s Duel](http://127.0.0.1:4175/
 
 Drag to pan, right-drag to rotate, and scroll or pinch to zoom. Select a castle to inspect it. The crossed swords and **King’s Duel** both open the same encounter. Leaving a duel restores your view of the map. The map is read-only and fights do not change holdings, inventory or campaign progress.
 
-Defeat the king within two minutes. His shield bearer can survive. Lure the king through the guard and dash aside when the charge locks. A wall impact leaves an opening for a counter.
+Defeat the king within two minutes. Surviving guards do not prevent victory. Choose a lineup before starting. Duel has one shield bearer. [Hard](http://127.0.0.1:4175/?raids&drill=duel&guards=3) adds a swordsman and a spearman. [Brutal](http://127.0.0.1:4175/?raids&drill=duel&guards=6) also brings an archer, a second shield bearer and a second swordsman. Retry keeps the lineup. Choose **Change opponents** in the pause menu or after a fight to start a new encounter. Lure the king through the guard and dash aside when the charge locks. A wall impact leaves an opening for a counter.
 
 | Action | Desktop | Stamina |
 | --- | --- | --- |

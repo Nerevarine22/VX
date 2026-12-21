@@ -7,6 +7,7 @@ import { battleScene } from './battleScene.ts'
 import { battleControls } from './battleInputs.ts'
 import { battleSound } from './battleSound.ts'
 import { chargeGuide } from './chargeGuide.ts'
+import { lineups, type GuardCount } from './lineup.ts'
 import { bashTarget, facesSwing, shieldBash, thrusting } from './duel.ts'
 import './battle.css'
 export { prepareBattle } from './battleScene.ts'
@@ -17,6 +18,8 @@ type Handlers={
   noLand?:boolean
   retrying?:boolean
   retry?:()=>void
+  selectGuards?:(count:GuardCount)=>void
+  changeLineup?:()=>void
   initial:Frame[]
   elapsed:()=>number
   defender:string
@@ -43,7 +46,7 @@ function commands(){
   ['spell','Sparkles','E',C.spellCost],
 ] as const
 }
-function markup(s:Setup,practice=false,retry=false,noLand=false) {
+function markup(s:Setup,practice=false,retry=false,noLand=false,choose=false) {
   const moves=commands()
   const duel=s.mode==='duel'
   return `
@@ -102,12 +105,18 @@ function markup(s:Setup,practice=false,retry=false,noLand=false) {
       ${settings.filter(([id])=>practice || id!=='tempo' && id!=='zones').map(([id,label])=>
         `<button data-option="${id}">${label}<b></b></button>`).join('')}
       ${graphicsMenu}
+      ${choose?'<button data-change-lineup>Change opponents</button>':''}
       ${practice && retry?`<button data-retry>Retry ${icon('RotateCcw',15)}<b>R</b></button>`:''}
     </div>
     ${duel?`<div class="sb-ready">
-        <div class="sb-crest">${icon('Swords',20)}</div>
+        ${choose?'':'<div class="sb-crest">'+icon('Swords',20)+'</div>'}
         <h1>King’s Duel</h1>
-        <p>Lure the king’s charge through the guard.<br>Tap ${touchScreen.matches?'the shield':'Q'} on green to bash, on gold to parry. Hold to block.</p>
+        <p>Line up the guards, then dash sideways.<br>Tap ${touchScreen.matches?'the shield':'Q'} on green to bash, on gold to parry. Hold to block.</p>
+        ${choose?`<div class="sb-lineups" role="group" aria-label="King’s guards">
+          ${lineups.map(({name,guards})=>`<button data-guards="${guards}" aria-pressed="${guards===s.enemy.guards}">
+            ${name}<small>${guards} ${guards===1?'guard':'guards'}</small>
+          </button>`).join('')}
+        </div>`:''}
         <button data-duel-start>Start duel ${icon('ChevronRight',17)}</button>
       </div>`:''}
     <div class="sb-confirm" role="dialog" aria-modal="true" aria-label="Leave battle" hidden>
@@ -337,7 +346,8 @@ export function playBattle(root:HTMLElement,opts:Handlers):()=>void {
   root.classList.toggle('sb-duel',duel)
   root.classList.toggle('sb-raid',isRaid(s.setup))
   root.classList.toggle('sb-waiting',waiting)
-  root.innerHTML=markup(opts.setup,opts.practice,!!retry,opts.noLand)
+  const choose=duel&&!!opts.practice&&!!opts.selectGuards&&!!opts.changeLineup
+  root.innerHTML=markup(opts.setup,opts.practice,!!retry,opts.noLand,choose)
   const touch=()=>root.classList.toggle('sb-touch',touchScreen.matches)
   touch()
   touchScreen.addEventListener('change',touch,{signal})
@@ -398,6 +408,23 @@ export function playBattle(root:HTMLElement,opts:Handlers):()=>void {
   }
   if(duel){
     if(waiting)controls.pause(true)
+    if(choose){
+      find('[data-change-lineup]').onclick=()=>{if(!done)opts.changeLineup?.()}
+      const buttons=root.querySelectorAll<HTMLButtonElement>('[data-guards]')
+      buttons.forEach((button,i)=>{
+        button.onclick=()=>{
+          const count=lineups[i].guards
+          if(!waiting||!panel.hidden||!options.hidden||count===s.setup.enemy.guards)return
+          // The hero and king are already bound to the HUD. Replace just
+          // the guard roster at tick zero, retaining the warm renderer.
+          s.setup.enemy.guards=count
+          s.foes.splice(1,s.foes.length-1,...createBattle(s.setup).foes.slice(1))
+          buttons.forEach(el=>el.setAttribute('aria-pressed',String(el===button)))
+          opts.selectGuards?.(count)
+          pausedPaint=-Infinity
+        }
+      })
+    }
     const start=()=>{
       if(!waiting||!panel.hidden||!options.hidden)return
       waiting=false
@@ -407,7 +434,8 @@ export function playBattle(root:HTMLElement,opts:Handlers):()=>void {
     }
     find('[data-duel-start]').onclick=start
     window.addEventListener('keydown',e=>{
-      if(waiting&&e.code==='Enter'&&panel.hidden&&options.hidden&&!e.repeat){
+      if(waiting&&e.code==='Enter'&&panel.hidden&&options.hidden&&!e.repeat&&
+          !(e.target instanceof Element&&e.target.closest('button'))){
         e.preventDefault()
         start()
       }

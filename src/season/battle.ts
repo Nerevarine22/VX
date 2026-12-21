@@ -1,3 +1,4 @@
+import type { GuardCount } from './lineup.ts'
 import { cfg } from './economy.ts'
 import { stag, hz, stepMs, maxTicks, buttons as B, duelSteer, technique as T, duelAttacks, isRaid, usesKingCombat, touchesBlade, toward, unit, dot, range, travel,
   type Battle, type Setup, type Drill, type Frame, type Point, type Role, type Foe, type Contact, type Attack } from './stag.ts'
@@ -29,15 +30,14 @@ const {combat:C,hero:H,boss:K,guard:G}=stag
 const {defense:{base:D},potions:P}=cfg
 const snapTime=(ms:number)=>Math.ceil(ms/stepMs)*stepMs
 const front=Math.cos(T.guardAngle*Math.PI/360)
-// Only King's Duel is playable. Isolated test scenes vary the actors, never
-// the controls, stamina, movement or attack timings.
-export function trainingSetup(scene:Drill='duel'):Setup {
+// Lineups only change opponents. Hero stats, movement and timings stay fixed.
+export function trainingSetup(scene:Drill='duel',guards:GuardCount=1):Setup {
   const mode=scene==='targets'||scene==='parry'||scene==='charge'?scene:'duel'
   return {mode,seed:stag.seed,pve:false,items:[],
     hero:{hp:H.maxHp,stamina:H.maxStamina,regen:H.regenPerSec,damage:H.damage,armor:H.armor,
       speed:H.speed,move:H.move,crit:H.critChance,spell:H.spellDamage,capacity:0},
     enemy:{hp:K.maxHp,armor:K.armor,damage:K.damage,swingSeconds:K.minPatternIntervalMs/1000,
-      guards:mode==='targets'?G.roles.length:mode==='parry'?0:1,elites:0,spellDamage:0}}
+      guards:mode==='targets'?G.roles.length:mode==='parry'?0:mode==='duel'?guards:1,elites:0,spellDamage:0}}
 }
 export function createBattle(setup:Setup):Battle {
   const {hero:h,enemy:e,pve,mode}=setup
@@ -51,7 +51,9 @@ export function createBattle(setup:Setup):Battle {
       ready:0,windup:null,openUntil:0,brokenUntil:0,poisonNext:0,poisonEnd:0})
   }
   add('king',0,mode==='targets'?0:drill?-.5:solo?-T.parryDistance/2:T.kingStart,e.hp,e.damage,e.swingSeconds*1000,e.armor)
-  const positions=mode==='targets'?T.targets:T.formation
+  // Keep the opening lane clear. The archer stands behind the melee line.
+  const positions=mode==='targets'?T.targets:mode==='duel'&&e.guards>1
+    ?[[0,1.1],[3.05,.35],[-3.05,.35],[2.48,-4.15],[-4.83,-2.63],[4.83,-1.93]]:T.formation
   for(let i=0;i<e.guards+e.elites;i++){
     const elite=i>=e.guards
     const [x,y]=usesKingCombat(setup)&&i===0?[0,1.1]:drill?[0,4]:positions[i%positions.length]

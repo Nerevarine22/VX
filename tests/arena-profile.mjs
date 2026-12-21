@@ -8,7 +8,9 @@ import assert from 'node:assert/strict'
 
 const label=process.argv[2]||'after',dir='test-results/arena/'+label
 mkdirSync(dir,{recursive:true})
-const frames=scriptedBattle(trainingSetup()).flatMap(([n,...f])=>Array(n).fill([1,...f]))
+const guardCount=Number(process.env.DUEL_GUARDS||1)
+assert.ok([1,3,6].includes(guardCount))
+const frames=scriptedBattle(trainingSetup('duel',guardCount)).flatMap(([n,...f])=>Array(n).fill([1,...f]))
 const server=await createServer({configFile:false,envDir:false,cacheDir:'test-results/profile-vite',logLevel:'error',
   server:{hmr:false,host:'127.0.0.1',port:5294,watch:null},optimizeDeps:{include:['three','lucide']},
   plugins:[{name:'arena-metrics',enforce:'pre',transform(code,file){
@@ -65,7 +67,7 @@ async function run(touch,preset){
       window.trace=stress?[]:frames
       const t0=performance.now()
       await prepareBattle()
-      window.stopBattle=playBattle(document.querySelector('#root'),{setup:trainingSetup(stress?'targets':'duel'),initial:[],practice:true,retrying:true,retry(){},defender:'Stag King',elapsed:()=>window.t,checkpoint(){},finish(){},forfeit(){}})
+      window.stopBattle=playBattle(document.querySelector('#root'),{setup:trainingSetup(stress?'targets':'duel',${guardCount}),initial:[],practice:true,retrying:true,retry(){},defender:'Stag King',elapsed:()=>window.t,checkpoint(){},finish(){},forfeit(){}})
       return performance.now()-t0
     }
     </script>`

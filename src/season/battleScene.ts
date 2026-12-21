@@ -137,8 +137,8 @@ function projection(b:Battle){
   const clip={beat:1,phase:0,weight:0}
   const s=visual()
   s.blade!.palm={x:0,y:0}
-  const cast=b.foes.map(f=>actor(f.id,f.role))
-  const tells=b.foes.map(():Warning=>({shape:'sector',angle:0,x:0,y:0,half:0,radius:0,left:0,duration:1,damage:0,label:''}))
+  const cast:Enemy[]=[]
+  const tells:Warning[]=[]
   const particles:Particle[]=[],free:Particle[]=[]
   const motes:Combat['fx']=[]
   let shake=0
@@ -201,7 +201,11 @@ function projection(b:Battle){
     s.flash=0
     s.enemies.length=0
     for(let i=0;i<b.foes.length;i++){
-      const f=b.foes[i],e=cast[i],p=e.pose!,z=f.windup
+      // Practice lineups share a prefix. Grow the cast on demand while
+      // previewing, without reopening the arena or rebuilding its textures.
+      const f=b.foes[i]
+      const e=cast[i]??=actor(f.id,f.role),p=e.pose!,z=f.windup
+      tells[i]??={shape:'sector',angle:0,x:0,y:0,half:0,radius:0,left:0,duration:1,damage:0,label:''}
       if(!f.hp){project(e,f);continue}
       project(e,f,f.prev,alpha)
       e.hp=f.hp
@@ -581,7 +585,7 @@ function overlay(c:Pen,b:Battle,s:Combat,cast:Enemy[],effects:Particle[],scale:n
       c.restore()
     }
   }
-  for(let i=0;i<cast.length;i++){
+  for(let i=0;i<b.foes.length;i++){
     const f=b.foes[i],e=cast[i],p=e.pose!,z=f.windup
     if(!f.hp)continue
     const king=f.role==='king'
@@ -695,7 +699,8 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
     for(const e of visual.enemies){
       const pose=e.pose!,z=b.foes[e.id].windup
       if(!z||t<z.lock||pose.wind<.76||!(z.shape==='sector'||pose.slam))continue
-      enemyEdges[e.id](c,z.start,t,pose.tip!,pose.palm!,'#ff964e',e.kind==='king')
+      const trail=enemyEdges[e.id]??=bladeRibbon()
+      trail(c,z.start,t,pose.tip!,pose.palm!,'#ff964e',e.kind==='king')
     }
   }
   const resource=cached??load()

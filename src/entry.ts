@@ -1,9 +1,10 @@
+import {duelURL, guardCount} from './season/lineup.ts'
 import './style.css'
 import './frontier.css'
 import { icon, region } from './ui.ts'
 
 const header=region('#masthead'),main=region('main'),battle=region('#battle')
-const duelURL='?raids&drill=duel'
+
 let dispose:(()=>void)|undefined
 let navigation=0
 header.innerHTML=`<button class="brand" aria-label="Center map"><img src="/crest.svg" alt=""><h1>Timeline Tactics</h1></button>
@@ -24,7 +25,7 @@ async function route(){
   dispose?.()
   dispose=undefined
   const fighting=new URLSearchParams(location.search).has('drill')
-  const path=location.pathname+(fighting?duelURL:'')
+  const path=location.pathname+(fighting?duelURL(guardCount(location.search)):'')
   if(location.search)history.replaceState(history.state,'',path+location.hash)
   header.inert=main.inert=fighting
   battle.hidden=!fighting
@@ -44,7 +45,7 @@ async function route(){
 }
 document.addEventListener('click',e=>{
   if(!battle.hidden||!(e.target as Element).closest('[data-do="duel"]'))return
-  history.pushState({fromMap:true},'',duelURL)
+  history.pushState({fromMap:true},'',duelURL())
   void route()
 })
 window.addEventListener('popstate',()=>void route())

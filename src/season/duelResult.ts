@@ -1,3 +1,4 @@
+import type { GuardCount } from './lineup.ts'
 import { icon } from '../ui.ts'
 import type { BattleStats } from './battle.ts'
 
@@ -11,11 +12,12 @@ export function combatStats(stats:BattleStats,practice=false){
     ${stats.cause?`<p class="ks-note">${stats.cause}</p>`:""}`
 }
 
-export function duelResult(heading:string,stats:BattleStats,back='Return to map'){
+export function duelResult(heading:string,stats:BattleStats,back='Return to map',guards?:GuardCount){
   return `<div class="ks-medal">${icon(heading==='Victory'?'Crown':'Shield',34)}</div>
-    <small>King’s Duel</small><h1>${heading}</h1>
+    <small>King’s Duel${guards?' · '+guards+(guards===1?' guard':' guards'):''}</small><h1>${heading}</h1>
     ${combatStats(stats)}
     ${!stats.trampled?'<p class="ks-note">Keep the guard in the charge lane. Dash sideways when the lines lock.</p>':''}
     <button class="ks-primary" data-do="practice">Fight again</button>
+    ${guards?'<button class="ks-link" data-do="lineup">Change opponents</button>':''}
     <button class="ks-link" data-do="practice-exit">${back}</button>`
 }

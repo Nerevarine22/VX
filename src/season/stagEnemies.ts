@@ -276,13 +276,17 @@ const formation = {
   shield:{x:-1.62,y:-.85}, sword:{x:1.84,y:-.2},
   spear:{x:-3.16,y:-1.46}, bow:{x:5.15,y:-3.75},
 }
+// The second shield and swordsman close from the rear, without competing
+// for the front pair's positions. Wall rotation still applies to both.
+const rear={...formation,shield:{x:-1.24,y:1.33},sword:{x:1.46,y:1.12}}
 const seats = [0,35,-35,70,-70,105,-105,140,-140,180].map(degrees=>({
   x:Math.cos(degrees*Math.PI/180),y:Math.sin(degrees*Math.PI/180),
 }))
 
 function moveGuard(s:Battle,e:Enemy) {
   if (e.role==='king') return
-  const offset = formation[e.role], destination = position(s.player)
+  const flank=s.setup.mode==='duel'&&e.id>stag.guard.roles.length
+  const offset = flank?rear[e.role]:formation[e.role], destination = position(s.player)
   const limit = stag.arenaRadius-e.radius
   for (const seat of seats) {
     destination.x = s.player.x + seat.x*offset.x - seat.y*offset.y
@@ -324,7 +328,7 @@ function space(s:Battle,drill:boolean) {
   }
 }
 
-function guardChoice(s:Battle,guards:Enemy[]) {
+function guardChoice(s:Battle,guards:Enemy[],deployed=false) {
   let next:Enemy|undefined
   for (const e of guards) {
     if (e.role==='king') continue
@@ -337,7 +341,7 @@ function guardChoice(s:Battle,guards:Enemy[]) {
       continue
     }
     e.waiting ??= s.time
-    const firstContact = (e.entered ?? s.time)+stag.guard.minAttackIntervalMs
+    const firstContact = (deployed?0:(e.entered ?? s.time))+stag.guard.minAttackIntervalMs
     if (s.time<e.ready || s.time+patterns[e.role].hits[0]<firstContact) continue
     if (!next || e.waiting<next.waiting! || e.waiting===next.waiting && e.id<next.id) next=e
   }
@@ -381,16 +385,27 @@ function duel(s:Battle,king:Enemy,guards:Enemy[]) {
     }
   }
   // The lead shield screens the first charge. The rest hold their positions
-  // until it passes. Feed at most two guards into the melee, with the others
-  // still visible, vulnerable and able to defend their ground.
+  // until it passes. In group duels all guards can move into range.
+  // Persisted raids retain their original two-guard approach.
   if (!first && !charging && s.time>=king.openUntil) {
-    for (let i=0;i<Math.min(2,guards.length);i++) {
+    const count=isRaid(s.setup)?Math.min(2,guards.length):guards.length
+    for (let i=0;i<count;i++) {
       const e=guards[i]
       if(e!==guard&&free(s,e)&&s.time>=e.brokenUntil)moveGuard(s,e)
     }
   }
   space(s,false)
-  if (s.time<duelOpeningMs || s.arrows.length || s.foes.some(e=>e.hp>0 && !free(s,e))) return
+  // In the two larger practice lineups a fresh guard can start a tell
+  // while another fighter recovers. Never overlap threats or take away
+  // the player's earned counter window. Keep server replay timing intact.
+  const group=s.setup.mode==='duel'&&s.setup.enemy.guards>1
+  const challenger=group?guardChoice(s,guards,true):undefined
+  if (s.time<duelOpeningMs || s.arrows.length || s.foes.some(e=>e.hp>0 &&
+      (group?e.windup||s.time<e.openUntil:!free(s,e)))) return
+  if(group&&!free(s,king)){
+    if(challenger&&challenger.role!=='king'&&s.time>=s.guardReady)forceAttack(s,challenger,challenger.role)
+    return
+  }
 
   const d = range(king,s.player)
   if (chargeReady) {
@@ -410,7 +425,7 @@ function duel(s:Battle,king:Enemy,guards:Enemy[]) {
     if (close) return forceAttack(s,king,'sweep')
   }
   if(guards.length){
-    const next=guardChoice(s,guards)
+    const next=group?challenger:guardChoice(s,guards)
     if(next&&next.role!=='king'&&s.time>=s.guardReady)forceAttack(s,next,next.role)
     return
   }
@@ -424,7 +439,8 @@ function coordinate(s:Battle,king:Enemy|undefined) {
   const mode = s.setup.mode
   if (mode==='dummy') return
   if (usesKingCombat(s.setup)&&king) {
-    duel(s,king,isRaid(s.setup)?s.foes.filter(e=>e.hp>0&&e.role!=='king'):[])
+    const group=isRaid(s.setup)||s.setup.enemy.guards>1
+    duel(s,king,group?s.foes.filter(e=>e.hp>0&&e.role!=='king'):[])
     return
   }
   // Isolated test scenes can force one telegraph without a second AI.
