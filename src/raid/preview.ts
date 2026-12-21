@@ -84,7 +84,7 @@ export function reportScreen(r: Receipt, shared=false) {
     <div class="report-seal">${icon(success ? 'Crown' : 'Shield',32)}</div>
     <div class="eyebrow">Castle Raid · ${r.tier}</div>
     <h2>${success ? 'Victory' : 'Defeat'}</h2>
-    <p>${rooms[r.checkpoint.room]} · ${r.checkpoint.kills} defeated · ${clock(1000*r.checkpoint.seconds).slice(3)}</p>
+    <p>${r.stag?'Stag King':rooms[r.checkpoint.room]} · ${r.checkpoint.kills} defeated · ${clock(1000*r.checkpoint.seconds).slice(3)}</p>
     <div class="receipt">
       <strong>${!change ? 'No territory changed' : (success ? 'Captured ' : 'Lost ') + r.transferred.join(' · ')}</strong>
       <div>${avatar(attacker)}${creators[attacker].handle}<b>${r.before} → ${r.before+change}</b>${icon('Hexagon',16)}</div>

@@ -1,4 +1,4 @@
-import { Color, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry,
+import { Color, DepthTexture, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry,
   Mesh, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, type Camera, type Texture, type WebGLRenderer } from 'three'
 import { generator, seedForField } from './sites.ts'
 import { layout, type Site } from './scenery.js'
@@ -142,8 +142,51 @@ const surfaceShader=/* glsl */`
   }
 `
 
-export function landscape(renderer:WebGLRenderer,camera:Camera,u:Lighting,land:Texture,stage:number,compact:boolean){
+// The Stag arena has a fixed orthographic camera. Cache its color and depth
+// once, so foliage, occlusion, mist and directional lighting cost one pass
+// per encounter. Moving shadows, spell light and flags stay in world space.
+function arenaBackdrop(u:Lighting,width:number) {
+  const height=width*2/3
+  const buffer=new WebGLRenderTarget(width,height,{depthTexture:new DepthTexture(width,height)})
+  const surface=new ShaderMaterial({
+    uniforms:{...u,baseMap:{value:buffer.texture},baseDepth:{value:buffer.depthTexture}},
+    vertexShader:`
+      varying vec2 st;
+      void main(){st=uv; gl_Position=vec4(position.xy,0.,1.);}
+    `,
+    fragmentShader:sharedLight+`
+      varying vec2 st;
+      uniform sampler2D baseMap,baseDepth,shade;
+      void main(){
+        vec3 color=texture2D(baseMap,st).rgb;
+        float depth=texture2D(baseDepth,st).r;
+        gl_FragDepth=depth;
+        // Orthographic near/far 1..4400, eye (0,1600,1200).
+        vec2 floorXZ=vec2(st.x-.5,.5-st.y)*vec2(1536.,1280.);
+        float y=.8*(1999.-depth*4399.-.6*floorXZ.y);
+        vec3 p=vec3(floorXZ.x,y,floorXZ.y+.75*y);
+        vec2 uv=p.xz/vec2(1536.,1280.)+.5;
+        vec2 tap=vec2(.00082,.00041);
+        float s=texture2D(shade,uv+tap).r+texture2D(shade,uv-tap).r;
+        tap=vec2(-tap.y,tap.x);
+        s+=texture2D(shade,uv+tap).r+texture2D(shade,uv-tap).r;
+        color*=1.-.078*s*(1.-smoothstep(1.,16.,y));
+        color+=castLight(p)*(.24+.43*color);
+        gl_FragColor=vec4(color,1.);
+      }
+    `,
+  })
+  const sheet=new Mesh(new PlaneGeometry(2,2),surface)
+  sheet.frustumCulled=false
+  sheet.renderOrder=-1
+  return {buffer,sheet,dispose(){buffer.dispose();sheet.geometry.dispose();surface.dispose()}}
+}
+
+export function landscape(renderer:WebGLRenderer,camera:Camera,u:Lighting,land:Texture,stage:number,compact:boolean,cacheWidth=0){
   const scene=new Scene()
+  const backdrop=cacheWidth?arenaBackdrop(u,cacheWidth):null
+  const live=backdrop?new Scene():scene
+  if(backdrop)live.add(backdrop.sheet)
   const props=new ShaderMaterial({
     uniforms:u,side:DoubleSide,
     vertexShader:transforms+`
@@ -192,7 +235,7 @@ export function landscape(renderer:WebGLRenderer,camera:Camera,u:Lighting,land:T
   floor.renderOrder=1
   const terrain=new Scene()
   terrain.add(floor)
-  const foliage=meadow(terrain,stage,u,compact)
+  const foliage=meadow(terrain,stage,u,compact,backdrop?live:terrain)
   function project(){
     scene.overrideMaterial=depth
     for(const target of [sun,canopy]){
@@ -204,11 +247,18 @@ export function landscape(renderer:WebGLRenderer,camera:Camera,u:Lighting,land:T
     renderer.setRenderTarget(null)
     scene.overrideMaterial=null
     scene.add(...terrain.children)
+    if(backdrop){
+      renderer.setRenderTarget(backdrop.buffer)
+      renderer.clear()
+      renderer.render(scene,camera)
+      renderer.setRenderTarget(null)
+    }
   }
   return {
-    scene,project,terrain,
+    scene,project,terrain,live,
     dispose(){
-      for(const m of [...scene.children,...terrain.children])if(m instanceof Mesh)m.geometry.dispose()
+      for(const m of [...scene.children,...terrain.children,...(backdrop?live.children:[])])if(m instanceof Mesh&&m!==backdrop?.sheet)m.geometry.dispose()
+      backdrop?.dispose()
       for(const res of [sun,canopy,props,soil,depth,...foliage])res.dispose()
     },
   }

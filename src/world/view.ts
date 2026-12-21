@@ -5,7 +5,8 @@ import { testSeats } from './testAccess.ts'
 import { avatar, icon, coords, clock, fmt, onPhone } from '../ui.ts'
 import { bracket } from '../duel.ts'
 import { previewRaid } from '../raid/state.ts'
-import { buildSlots, cards, lineup, modifier, phases, labels, stale, type Card, type Slot } from '../defense/lineup.ts'
+import { buildSlots, cards, lineup, labels, stale, type Card, type Slot } from '../defense/lineup.ts'
+import { effect, garrison } from './encounter.ts'
 import { pendingLabel } from '../defense/metrics.ts'
 import { defense } from '../raid/defense.ts'
 import { asGame, castleSummary, neighbors, rival, type Seat, type Board } from './protocol.ts'
@@ -17,15 +18,16 @@ const profile=(b:Board,id:number,details='')=>`<div class="realm-id">${avatar(id
   <span><strong>${creators[id].handle}</strong><small>${creators[id].home} · ${bracket(id)}${isNpc(id)?' · NPC':''} ${details}</small></span>
   <b>${icon('Hexagon',16)} ${count(b.territory,id)}</b></div>`
 const back=`<button class="realm-back" data-action="map">${icon('MapIcon',16)} <span>Back<span class="back-label"> to border</span></span></button>`
-const warning='<p class="world-warning">Shared map · 10 min including pauses. Win 3 tiles or lose 3 on defeat, forfeit or timeout.</p>'
+const warning='<p class="world-warning">Stag King · 120s. Defeat the king and guards to capture 3 tiles. Defeat, forfeit or timeout costs 3 tiles.</p>'
 
 function slotsView(slots:Slot[],editable=false) {
+  const enemy=garrison(slots)
   return `<div class="world-slots">${slots.map(({card,tile,tier,value},i)=>`<div class="${card}">
     <i class="mini-card"><img alt="" src="/defenses.webp" draggable="false"></i>
-    <div><strong>${tile} · ${phases[i]}</strong>
-    <p>${modifier(card,tier)}</p>
+    <div><strong>${tile} · Slot ${i+1}</strong>
+    <p>${effect(card,enemy)}</p>
     ${editable?`<small>${value===null?'Unavailable':fmt(value)} ${labels[card]} · Tier ${tier}</small>`:''}</div>
-    ${editable?`<select data-slot="${i}" aria-label="${phases[i]} defense">${cards.map(c=>`<option ${c===card?'selected':''}>${c}</option>`).join('')}</select>`:
+    ${editable?`<select data-slot="${i}" aria-label="Slot ${i+1} defense">${cards.map(c=>`<option ${c===card?'selected':''}>${c}</option>`).join('')}</select>`:
       `<span>${card}<small>Tier ${tier}</small></span>`}
   </div>`).join('')}</div>`
 }
@@ -112,7 +114,7 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
   const source=`${stats.source}${stale(stats,now)?' · Stale':''} · ${stamp(stats.at)}`
   if (screen==='defense') {
     const slots=buildSlots(draft??info.queued??info.active,stakes.loss,stats,bracket(seat))
-    return header+profile(b,seat)+mine+`<p>${info.locked?'Today’s cards are locked. Edit tomorrow’s lineup.':'Choose a card for each stage. Picking an equipped card swaps the two.'}</p>
+    return header+profile(b,seat)+mine+`<p>${info.locked?'Today’s cards are locked. Edit tomorrow’s lineup.':'Choose three cards for the Stag King. Slot 1 is strongest. Selecting an equipped card swaps slots.'}</p>
       ${slotsView(slots,true)}
       <p class="world-source">${source}<br>${stats.baselineId?'24h change · '+(stats.matched+stats.fresh)+' posts':pendingLabel}</p>
       ${info.locked?`<p>Today · ${info.active.join(' → ')}</p>`:''}
@@ -139,7 +141,7 @@ export function panel(b:Board,seat:Seat|null,screen:Screen,now:number,selected:n
       `Shielded · ${left(b.shields[opponent],now)}`:reason || `${creators[opponent].home} · ${tier} garrison`
     return summary(selected??seat,status)+
       `<button class="${canRaid?'quick-action':'primary'}" data-action="nearby">Nearby <b>${count}</b></button>`+
-      (canRaid?`<button class="primary" data-action="confirm" aria-label="Review raid">Classic raid</button>`:'')
+      (canRaid?`<button class="primary" data-action="confirm" aria-label="Review raid">Raid</button>`:'')
   }
   if(selected===null) return header+profile(b,seat)+mine+`<p>No neighboring castles yet. Select a castle on the map to inspect its defenses.</p>`
   const shield=b.shields[opponent]>now

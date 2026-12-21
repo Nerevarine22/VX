@@ -17,7 +17,7 @@ New test maps have no end date or automatic progress reset. The daily economy us
 
 ## First round
 
-On the hosted classic map, select **Raid** in the header. A signed-in test castle opens a free raid preview. Select a neighbor by name to change opponents. **Start raid** is the only confirmation that puts land at stake. **Classic raid** opens the older combat mode.
+On the hosted shared world, **Raid map** in the header opens the separate economy map. A signed-in test castle opens a free raid preview. Select a neighbor by name to change opponents. To raid from a relocated castle, stay on the shared world and use **Review raid** in its neighbor panel. Both paths use Stag King combat. Each keeps its own positions, defenses and territory rules. **Start raid** is the only confirmation that puts land at stake.
 
 In a fresh tab, open [Raid](https://vx-ruddy.vercel.app/?raids&raid=auto) and select @fabriziodegeno or @CrypoTerri. The public playtest shares both profiles with everyone. The tab remembers the selection on reload. Use **How to play → Shared test castles** to switch. Links with `&seat=0` or `&seat=1` open the selected test profile directly. Existing private links still work. **Start practice raid** runs the same Stag King fight with a starter hero without writing to the shared map.
 
@@ -120,7 +120,7 @@ By default the server tests run on PGlite. For true concurrency, set `SEASON_LOC
 
 ## Deployment boundary
 
-Raid test data and the original world have separate tables. The private hosted entry is `/?raids#invite=…`, using one of the two existing test invites. The older `/?season` path still works. On the classic map, invited players can open **New raids · Test map** in the same tab. To generate the private offline launcher and phone QR codes for the Worker, run `node world-server/invites.mjs https://vx-world-test.taras-bratash.workers.dev --raids`. Omit the origin for the Vercel launcher. Keep `data/Play-Raids.html` private.
+Raid test data and the original world have separate tables. The private hosted entry is `/?raids#invite=…`, using one of the two existing test invites. The older `/?season` path still works. On the classic map, invited players can open **Raid map** in the same tab. To generate the private offline launcher and phone QR codes for the Worker, run `node world-server/invites.mjs https://vx-world-test.taras-bratash.workers.dev --raids`. Omit the origin for the Vercel launcher. Keep `data/Play-Raids.html` private.
 
 The frontend requires a configured world origin, supplied by the world and Vercel build scripts. The local picker and accelerated clock are unavailable on the hosted Worker. To provision an approved test environment, first verify its dedicated database branch, existing classic invites and restricted Worker role. `npm run season:init` uses the owner connection for that branch, creates the raid and economy tables and seeds the 48 castles once. Deploy matching Worker and client versions together. Provisioning and deployment are separate operations from building. Reverting Git restores code only. Keep database backups separately if progress matters.
 

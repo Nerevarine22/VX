@@ -111,7 +111,7 @@ export async function bake() {
 
 // Strip transparent margins at bake time. Keep the feet anchored at the
 // same point across every pose, including long weapon sweeps and antlers.
-function pack(source,role,size,across,columns,rects) {
+export function pack(source,role,size,across,columns,rects) {
   const canvas=document.createElement('canvas')
   canvas.width=source.width
   canvas.height=source.height

@@ -13,6 +13,9 @@ import { byId, count, protectedFor, legacyWorld, legacyCastles, initialCastles, 
 import { day } from '../src/defense/metrics.ts'
 
 import { startRaid } from '../src/raid/state.ts'
+import { battleVersion,countTicks,stepMs } from '../src/season/battle.ts'
+import { scriptedBattle } from './season-battle-script.mjs'
+import { garrison } from '../src/world/encounter.ts'
 
 const db=new PGlite()
 await db.exec(schema)
@@ -332,6 +335,55 @@ test('relocation keeps all territory where possible, updates protection, and can
   for(const [cell,owner] of Object.entries(original.territory)){
     if(owner!==0)assert.equal(board.territory[cell],owner)
   }
+})
+
+test('world cards use their frozen tiers and slot priority in the Stag King fight',()=>{
+  const slots=['Reach','Conversation','Signal'].map(card=>({card,tier:3}))
+  const enemy=garrison(slots)
+  assert.equal(enemy.hp,360)
+  assert.equal(enemy.guards,5)
+  assert.equal(enemy.spellDamage,10)
+  assert.equal(enemy.damage,12)
+  const changed=garrison([{card:'Momentum',tier:2},slots[1],slots[0]])
+  assert.equal(changed.hp,312)
+  assert.equal(changed.spellDamage,0)
+  assert.equal(changed.damage,16)
+})
+
+test('Stag King after relocation reserves the selected new neighbor and verifies a single three-tile win',async()=>{
+  const {send}=await setup('stag-move')
+  const {board:moved}=await send('move',0,{revision:0,id:crypto.randomUUID(),cell:'Q8'})
+  const defender=neighbors(moved,0,at).find(r=>!r.reason).id
+  assert.notEqual(defender,1)
+  const id=crypto.randomUUID()
+  const start={revision:moved.revision,id,defender,combat:battleVersion,setup:{seed:2,hero:{hp:5000}}}
+  assert.equal((await send('start',0,{...start,combat:'unsupported'})).status,409)
+  const {board}=await send('start',0,start)
+  const {run,expires}=board.active
+  assert.equal(expires,at+135000)
+  assert.equal(run.loadout.defender,defender)
+  assert.equal(run.stag.version,battleVersion)
+  const {setup:config}=run.stag
+  assert.equal(config.mode,'raid')
+  assert.equal(config.hero.hp,100)
+  assert.equal(config.hero.stamina,120)
+  assert.deepEqual(config.enemy,garrison(run.loadout.slots))
+  assert.deepEqual((await send('start',0,start)).board.active,board.active)
+  const trace=scriptedBattle(config)
+  const done={id,trace}
+  const end=at+countTicks(trace,true)*stepMs
+  assert.equal((await send('finish',0,done,at)).status,422)
+  assert.equal((await send('finish',0,{id,trace:[[1,0,0,0,0,0]]},end)).status,422)
+  assert.equal((await send('finish',0,{id,trace:[[1,0,0,0,0,0,0]]},end)).status,422)
+  const won=await send('finish',0,done,end)
+  assert.equal(won.receipt.outcome,'win')
+  assert.deepEqual(won.receipt.transferred,run.stakes.win)
+  assert.equal(won.board.castles[0].home,'Q8')
+  assert.equal(won.board.territory.Q8,0)
+  assert.equal(won.board.territory[board.castles[defender].home],defender)
+  assert.equal(count(won.board.territory,0),21)
+  assert.deepEqual((await send('finish',0,done,end)).receipt,won.receipt)
+  assert.equal(won.board.recent.length,1)
 })
 
 test('smaller destination needs exact consent, even after another raid or defending',async()=>{

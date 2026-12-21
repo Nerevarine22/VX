@@ -2,6 +2,7 @@ import { createCombat, step, STEP, snapshot } from '../raid/combat.ts'
 import type { Input } from '../raid/combat.ts'
 import type { Run } from '../raid/state.ts'
 import { raidWindow } from './protocol.ts'
+import { battleVersion, countTicks, createBattle, replay as replayStag, stepMs } from '../season/battle.ts'
 
 // Encode only player intent. Play the exact decoded inputs on both sides.
 // Each record contains repeat count, stick vector, cursor position and flags.
@@ -45,6 +46,16 @@ export function replay(run:Run, trace:unknown, now:number) {
 }
 
 export function verifyRun(run:Run, trace:unknown, now:number) {
+  if(run.stag){
+    const {version,setup}=run.stag
+    if(version!==battleVersion||!Array.isArray(trace))return null
+    let ticks:number
+    try{ticks=countTicks(trace,true)}catch{return null}
+    if(!ticks||ticks*stepMs>now-run.started+1000)return null
+    const s=replayStag(createBattle(setup),trace)
+    if(!s.outcome||s.ticks!==ticks)return null
+    return {outcome:s.outcome,final:{room:2 as const,hp:s.hp,seconds:s.time/1000,kills:s.foes.filter(e=>!e.hp).length}}
+  }
   const s=replay(run,trace,now)
   if (!s) return null
   if (s.phase!=='victory' && s.phase!=='defeat') return null

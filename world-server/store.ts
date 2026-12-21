@@ -8,6 +8,9 @@ import type { Receipt } from '../src/raid/state.ts'
 import { asGame, castleSummary, raidWindow, rulesVersion } from '../src/world/protocol.ts'
 import type { Board, Result, Seat } from '../src/world/protocol.ts'
 import { verifyRun } from '../src/world/replay.ts'
+import { borderSetup } from '../src/world/encounter.ts'
+import { battleVersion } from '../src/season/battle.ts'
+import { cfg } from '../src/season/economy.ts'
 import type { TestSeat } from '../src/world/testAccess.ts'
 
 export type Query = {query:(sql:string, args?:unknown[])=>Promise<{rows:any[]}>}
@@ -267,9 +270,18 @@ export async function execute(db:Database,cmd:Command,now=Date.now()):Promise<Re
       const run=startRaid(asGame(board,seat,other),now,castleSummary(board,other,now)).raid
       if (!run) return error('No legal border tiles are available.')
       run.id=id as string
+      // Existing clients and already reserved raids retain their original
+      // replay format. Never accept a setup, seed or result from the browser.
+      if(body.combat!==undefined){
+        if(body.combat!==battleVersion)return error('Reload for the latest battle rules.')
+        const seed=crypto.getRandomValues(new Uint32Array(1))[0]
+        run.stag={version:battleVersion,setup:borderSetup(run.loadout!.slots,seed)}
+        run.checkpoint.room=2
+      }
       await tx.query(`INSERT INTO world_raids(region,id,attacker,defender,started,run)
         VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[region,id,seat,other,now,JSON.stringify(run)])
-      board.active={run,expires:now+raidWindow}
+      const windowMs=run.stag?(cfg.raid.seconds+cfg.raid.settlementGraceSeconds)*1000:raidWindow
+      board.active={run,expires:now+windowMs}
     } else return error('Unknown action.',400)
     await persist(tx,board)
     return response(undefined,true)

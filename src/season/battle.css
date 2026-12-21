@@ -33,9 +33,11 @@
   transform-origin:0 0;
   will-change:transform;
   background-size:cover;
-  mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent);
 }
 .sb-stage canvas { inset:0; width:100%; height:100% }
+.sb-stage.sb-software { will-change:auto }
+.sb-stage.sb-software ~ .sb-shade { display:none }
+.sb-arena:has(.sb-software) { background:#0a111a }
 .sb-stage canvas:last-child { pointer-events:auto; cursor:none }
 .sb-compass i {
   position:absolute;

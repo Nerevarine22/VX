@@ -8,6 +8,7 @@ import { count, legalTrio, transfer } from '../map.ts'
 import type { CreatorId } from '../map.ts'
 import { defense } from './defense.ts'
 import type { Tier } from './defense.ts'
+import type { Setup } from '../season/stag.ts'
 
 export type Room = 0 | 1 | 2
 export interface Checkpoint {
@@ -25,6 +26,8 @@ export interface Run {
   checkpoint: Checkpoint
   // Historical battle log entries can predate defense cards.
   loadout?: Loadout
+  // Absent on local mage practice and reservations from older clients.
+  stag?: { version:string; setup:Setup }
 }
 export interface Receipt extends Run {
   outcome: Side

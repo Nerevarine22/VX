@@ -3,7 +3,7 @@ import { build } from 'esbuild'
 import { chromium } from 'playwright'
 import { existsSync, writeFileSync } from 'node:fs'
 
-const targets = { actors:'fighters', fields:'landscape', soil:'soil' }
+const targets = { actors:'fighters', fields:'landscape', soil:'soil', stag:'stag' }
 const browser = await chromium.launch({
   channel:process.env.TEST_BROWSER || (existsSync(chromium.executablePath()) ? undefined : 'chrome'),
   args:['--enable-unsafe-swiftshader'],
@@ -15,7 +15,7 @@ try {
     await page.route('**/*', route=>route.abort())
     page.on('console', m => { if (m.type() !== 'warning') console.log(m.text()) })
     await page.exposeFunction('writeRects', rects=>{
-      writeFileSync('src/raid/art/rects.json',JSON.stringify(rects)+'\n')
+      writeFileSync('src/raid/art/'+(target==='stag'?'stag-rects':'rects')+'.json',JSON.stringify(rects)+'\n')
     })
     await page.exposeFunction('writeArt', (name,data)=>{
       const bytes = Buffer.from(data.split(',')[1],'base64')

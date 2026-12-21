@@ -24,6 +24,14 @@ function display(show:boolean) {
   region('#masthead').inert = show
 }
 
+// The shared map suspends its renderer while this battle layer is visible.
+export function arenaForStag(){
+  display(true)
+  const root=document.createElement('div')
+  battle.replaceChildren(root)
+  return root
+}
+
 export function exitRaid() {
   cleanup?.()
   cleanup = undefined

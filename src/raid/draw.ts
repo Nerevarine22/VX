@@ -1,7 +1,8 @@
-import { shadow, sprites } from './art.ts'
+import { bladeSprites, shadow, sprites } from './art.ts'
 import { GATE, warded } from './combat.ts'
-import type { Combat, Point, Warning } from './combat.ts'
+import type { BladePose, Combat, Point, Warning } from './combat.ts'
 import rects from './art/rects.json'
+import bladeRects from './art/stag-rects.json'
 import { anchor, pose } from './poses.ts'
 import type { Role } from './poses.ts'
 import { braziers, channel, standards } from './field.ts'
@@ -209,24 +210,38 @@ flash.width=flash.height=272
 const fx=flash.getContext('2d')!
 
 function figure(c:Pen,p:Point,kind:Role,bearing:number,stride:number,hit:number,
-                wind:number,release:number,dash:number,t:number,reduced:boolean) {
+                wind:number,release:number,dash:number,t:number,reduced:boolean,blade?:BladePose) {
   const hero=kind==='hero',king=kind==='king'
-  const size=king?324:hero?216:kind==='guard'?182:190
-  const {frame,row,moving,cycle,travel}=pose(p,kind,bearing,stride,t,wind,release,dash,reduced)
-  const foot=p.y+(king?28:16)
+  const gear=blade?.gear??'hero'
+  const art=bladeRects[gear]
+  const size=blade?art.span*(hero?52:king?63:40):king?324:hero?216:kind==='guard'?182:190
+  const sample=pose(p,kind,bearing,stride,t,wind,release,dash,reduced)
+  const {moving,cycle,travel}=sample
+  let {frame,row}=sample
+  if(blade){
+    row=(Math.round((Math.PI/2-bearing)*4/Math.PI)+8)%8
+    if(frame>=17)frame-=16
+    if(hero&&blade.bash)frame=30
+    else if(hero&&blade.block)frame=29
+    else if(hero&&blade.chain){
+      const {beat,phase}=blade.chain
+      frame=17+(beat-1)*4+(phase<.83?0:phase<1.15?1:phase<1.6?2:3)
+    }
+  }
+  const foot=p.y+(blade?0:king?28:16)
   const radius=king?68:hero?41:34
   c.save()
   c.translate(p.x,foot)
-  const sprite=sprites[kind],sheet=rects[kind]
+  const sprite=blade?bladeSprites[gear]:sprites[kind],sheet=blade?art:rects[kind]
   const [x,y,w,h,l,top]=sheet.frames[row*sheet.columns+frame]
   const scale=size/sheet.size
-  const left=scale*l-size/2,dy=scale*top-size*anchor
-  if(shadow.naturalWidth && sprite?.naturalWidth){
+  const left=scale*l-size/2,dy=scale*top-size*(blade?art.anchor:anchor)
+  if(!blade&&shadow.naturalWidth && sprite?.naturalWidth){
     const ratio=shadow.naturalWidth/sprite.naturalWidth
     c.save()
     c.globalAlpha*=.42
     c.transform(.94,0,-.845,-.418,0,-4)
-    c.drawImage(shadow,x*ratio,sheet.shadowY+y*ratio,w*ratio,h*ratio,left,dy,w*scale,h*scale)
+    c.drawImage(shadow,x*ratio,rects[kind].shadowY+y*ratio,w*ratio,h*ratio,left,dy,w*scale,h*scale)
     c.restore()
   }
   ellipse(c,0,-4,radius*.91,radius*.445,'#12162383')
@@ -504,13 +519,13 @@ function drawSprites(c:Pen,s:Combat,reduced:boolean,t:number){
       c.globalAlpha = f
       const tell=e.windup[0]
       const wind=tell?Math.max(.001,1-tell.left/tell.duration):0
-      figure(c,e,e.kind,e.direction,e.stride,e.flash,wind,e.recoil/.28,0,t,reduced)
+      figure(c,e,e.kind,e.direction,e.stride,e.flash,wind,e.recoil/.28,0,t,reduced,e.pose)
       c.globalAlpha = 1
       if(e.kind==='king' && warded(s))ward(c,e.x,e.y,t)
     }})),
     {y:s.player.y,paint() {
       if (s.invulnerable>0 && !s.flash && !reduced) c.globalAlpha=.67
-      figure(c,s.player,'hero',s.dashTime?s.dashAngle:s.face,s.stride,s.flash,s.blade?.wind??0,s.cast/.55,s.dashTime,t,reduced)
+      figure(c,s.player,'hero',s.dashTime?s.dashAngle:s.face,s.stride,s.flash,s.blade?.wind??0,s.cast/.55,s.dashTime,t,reduced,s.blade)
       c.globalAlpha=1
     }},
   ]

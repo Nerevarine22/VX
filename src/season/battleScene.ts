@@ -1,5 +1,5 @@
 import { createCombat, type BladePose, type Combat, type Enemy, type Point, type Warning } from '../raid/combat.ts'
-import { prepareArt, backdrops } from '../raid/art.ts'
+import { prepareBlades, backdrops } from '../raid/art.ts'
 import { follow, indicator, view } from '../raid/camera.ts'
 import { draw } from '../raid/draw.ts'
 import type { Battlefield } from '../raid/live/scene.ts'
@@ -36,6 +36,7 @@ const visual=()=>{
   return s
 }
 
+let cpuRenderer=false
 async function load() {
   const canvas=document.createElement('canvas')
   const controller=new AbortController()
@@ -44,13 +45,27 @@ async function load() {
     const {open}=await import('../raid/live/scene.ts')
     const initial=visual()
     field=await open(canvas,touchScreen.matches,controller.signal,initial,reduced.matches)
-    field?.render(initial,768,reduced.matches)
+    field?.render(initial,touchScreen.matches?1440:1536,reduced.matches)
+    // Let the GPU finish the arena bake before requesting a timed raid.
+    // compileAsync alone does not cover texture uploads or the first draw.
+    const gl=field&&canvas.getContext('webgl2')
+    if(gl){
+      const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+      if(fence){
+        gl.flush()
+        const until=performance.now()+2000
+        while(performance.now()<until&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
+          await new Promise(resolve=>setTimeout(resolve,12))
+        gl.deleteSync(fence)
+      }
+    }
   } catch (error) {
     console.warn('Using sprite battlefield',error)
     controller.abort()
     field=null
   }
-  if (!field) await prepareArt()
+  cpuRenderer=!field
+  if (!field) await prepareBlades()
   return {field,canvas,controller}
 }
 
@@ -668,7 +683,8 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
   const area=root.querySelector<HTMLElement>('.sb-frame')!
   const compass=root.querySelector<HTMLElement>('.sb-compass')!
   const canvas=stage.querySelector('canvas')!
-  const c=canvas.getContext('2d')!
+  // Avoid sending every individual stroke through a software GL device.
+  const c=canvas.getContext('2d',{willReadFrequently:cpuRenderer})!
   const {update}=projection(b)
   const cursor={x:0,y:0},bars:number[]=[]
   // Sample the live sword bone. A short fading edge follows the actual swing
@@ -734,7 +750,7 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
       : Math.min(height*2.1,Math.max(width,Math.min(area.offsetHeight*1.8,width*1.25))))
     viewport=view(width,height,fieldWidth,top,bottom)
     stage.style.width=fieldWidth+'px'
-    const targetWidth=Math.min(phone?1620:2340,fieldWidth*Math.min(devicePixelRatio,phone?1.8:1.4))
+    const targetWidth=Math.min(canvas.dataset.renderer==='canvas'?1056:phone?1440:1536,fieldWidth*Math.min(devicePixelRatio,phone?1.8:1.4))
     const pixels=Math.max(690,Math.round(targetWidth*quality/3)*3)
     if (pixels!==canvas.width) {
       canvas.width=pixels
@@ -753,8 +769,10 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
     field=null
     stage.querySelector('.sb-live')?.remove()
     canvas.dataset.renderer='canvas'
+    stage.classList.add('sb-software')
+    measure()
     stage.style.backgroundImage='url('+backdrops[2]+')'
-    void prepareArt()
+    void prepareBlades()
   }
   void resource.then(({canvas:world,field:live,controller})=>{
     if (signal.aborted) {controller.abort(); return}
@@ -771,9 +789,12 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
     if (!width || !height) return
     const stamp=performance.now()
     if (!paused && quality>.56 && last) {
-      if (stamp-last>27) slow++
-      if (++samples===80) {
-        if (slow>28) {quality=quality===1?.76:.56;measure()}
+      const ms=stamp-last
+      if (ms>27) slow++
+      // Do not wait for 80 slow frames to reduce the pixel load. Ignore
+      // a single hitch (shader warm-up, resize, returning to the tab).
+      if (++samples>=18 || (ms>64&&slow>=4)) {
+        if (slow>=7 || (ms>64&&slow>=4)) {quality=quality===1&&ms<80?.76:.56;measure()}
         slow=samples=0
       }
     }

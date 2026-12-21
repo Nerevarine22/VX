@@ -15,9 +15,17 @@ export type Battlefield={
 }
 
 export async function open(canvas:HTMLCanvasElement,compact:boolean,signal:AbortSignal,initial:Combat,reduced:boolean):Promise<Battlefield|null> {
-  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'})
+  const antialias=!initial.blade
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias,powerPreference:'high-performance'})
   if(!gl)return null
-  const renderer=new WebGLRenderer({canvas,context:gl,antialias:true})
+  const debug=gl.getExtension('WEBGL_debug_renderer_info')
+  const software=!!debug&&/swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL))
+  if(initial.blade&&software){
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return null
+  }
+  const renderer=new WebGLRenderer({canvas,context:gl,antialias})
+  const cacheWidth=initial.blade?(compact?1230:1728):0
   renderer.debug.onShaderError=(gl,p,v,f)=>{
     throw Error('3D shader: '+(gl.getProgramInfoLog(p)||gl.getShaderInfoLog(v)||gl.getShaderInfoLog(f)))
   }
@@ -62,8 +70,8 @@ export async function open(canvas:HTMLCanvasElement,compact:boolean,signal:Abort
     current=initial.room
     light.update(initial,reduced)
     squad.update(initial,reduced)
-    field=landscape(renderer,camera,light.uniforms,soils[current],current,compact)
-    await Promise.all([field.scene,field.terrain,telegraphs,squad.actors,spells.scene].map(scene=>renderer.compileAsync(scene,camera)))
+    field=landscape(renderer,camera,light.uniforms,soils[current],current,compact,cacheWidth)
+    await Promise.all([...new Set([field.scene,field.live,field.terrain,telegraphs,squad.actors,spells.scene])].map(scene=>renderer.compileAsync(scene,camera)))
     if(closed)return null
     if(gl.isContextLost()){dispose();return null}
     field.project()
@@ -91,13 +99,13 @@ export async function open(canvas:HTMLCanvasElement,compact:boolean,signal:Abort
     // fixed under the cursor and touch controls, including near the edges.
     const dt=Math.min(.1,Math.max(0,s.seconds-last))
     last=s.seconds
-    tilt=reduced?0:tilt+((s.player.x-768)*.00015-tilt)*(1-Math.exp(-4*dt))
+    tilt=reduced||cacheWidth?0:tilt+((s.player.x-768)*.00015-tilt)*(1-Math.exp(-4*dt))
     parallax.identity().elements[4]=tilt
     camera.projectionMatrix.copy(projection).multiply(camera.matrixWorldInverse).multiply(parallax).multiply(camera.matrixWorld)
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
     squad.shadows(renderer,camera)
     renderer.clear()
-    renderer.render(field!.scene,camera)
+    renderer.render(field!.live,camera)
     renderer.render(telegraphs,camera)
     renderer.render(squad.actors,camera)
     renderer.render(spells.scene,camera)

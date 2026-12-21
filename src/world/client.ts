@@ -13,9 +13,10 @@ import { initialCastles } from '../map.ts'
 import { roster as creators, syncRoster } from './roster.ts'
 import { pick, sitePanel, suggest, type Placement } from './placement.ts'
 import { assign, dayNumber, lineup, type Card } from '../defense/lineup.ts'
-import { exitRaid, play, showReceipt } from '../raid/session.ts'
+import { arenaForStag, exitRaid, play, showReceipt } from '../raid/session.ts'
 import { asGame, neighbors, rival, type Board, type Change, type Result, type Seat } from './protocol.ts'
 import { record, replay, type Frame } from './replay.ts'
+import { battleVersion, countTicks, stepMs, type Frame as StagFrame } from '../season/battle.ts'
 import { command, demoPlaying, invited, openRaidTest, personalKey, privateLink, publicSeats, reserveKey, savePersonal, setInvite, watch } from './channel.ts'
 import { testProfile } from './testAccess.ts'
 import { panel, type Screen } from './view.ts'
@@ -34,13 +35,14 @@ function defaultTarget(b:Board,player:Seat) {
 }
 let shieldDeadline=Infinity
 let offset=0, connected=false, busy=false, animation=0, shownDay=0
-let fight='', trace:Frame[]=[], settled=false, actionPending=false
+let fight='', trace:StagFrame[]=[], settled=false, actionPending=false
+let stopStag:(()=>void)|undefined
 const now=()=>Date.now()+offset
 const save=()=>{
   try { if (fight && !settled) sessionStorage.setItem('vx.trace.'+fight,JSON.stringify(trace)) } catch { /* Server timer remains authoritative. */ }
 }
 const saved=(id:string)=>{
-  try { return JSON.parse(sessionStorage.getItem('vx.trace.'+id)??'null') as Frame[]|null } catch { return null }
+  try { return JSON.parse(sessionStorage.getItem('vx.trace.'+id)??'null') as StagFrame[]|null } catch { return null }
 }
 const clear=(id:string)=>{
   try { sessionStorage.removeItem('vx.trace.'+id) } catch { /* No local data. */ }
@@ -53,8 +55,8 @@ function header() {
       ${seat===null?'':`<button class="world-user" data-action="leave" title="Leave this castle" aria-label="Leave castle">${avatar(seat)}<span>${creators[seat].handle}</span></button>
         <button class="defend-home" data-action="defense" aria-label="My defense">${icon('ShieldCheck',17)} <span>My defense</span></button>`}
       ${seat!==null&&seat<2
-        ?`<button class="to-raids" data-action="raid-test">${icon('Swords',17)} Raid</button>`
-        :`<a class="to-raids" href="/?raids&raid=auto">${icon('Swords',17)} Raid</a>`}
+        ?`<button class="to-raids" data-action="raid-test" title="Open the separate economy map">${icon('Swords',17)} Raid map</button>`
+        :`<a class="to-raids" href="/?raids&raid=auto" title="Open the separate economy map">${icon('Swords',17)} Raid map</a>`}
       <a class="to-practice" href="/?practice" title="Practice" aria-label="Practice">${icon('Gamepad2',20)} <span>Practice</span></a>
     </div>`
 }
@@ -135,10 +137,34 @@ function status(on:boolean) {
   const start=arena.querySelector<HTMLButtonElement>('[data-action=start]')
   if (start) start.disabled=!on || busy
 }
-function launch(prior:Frame[]=[]) {
+async function launch(prior:StagFrame[]=[]) {
   const active=board?.active
   if (!active || active.run.loadout?.attacker!==seat || fight) return
   const run=active.run
+  if(run.stag){
+    if(run.stag.version!==battleVersion)throw Error('Reload for the latest battle rules.')
+    const {prepareBattle,playBattle}=await import('../season/battleView.ts')
+    await prepareBattle()
+    if(board?.active?.run.id!==run.id)return
+    const elapsed=Math.max(0,now()-run.started),at=performance.now()
+    try{
+      if(countTicks(prior,true)*stepMs>elapsed+1000)throw Error()
+    }catch{throw Error('Invalid battle checkpoint. Return to the original tab.')}
+    trace=prior
+    settled=false
+    fight=run.id
+    save()
+    const remember=(frames:StagFrame[])=>{trace=frames;save()}
+    stopStag=playBattle(arenaForStag(),{
+      setup:run.stag.setup,initial:prior,defender:creators[run.opponent].handle,
+      elapsed:()=>(elapsed+performance.now()-at)/1000,
+      checkpoint:remember,
+      finish:frames=>{remember(frames);void resolve('finish')},
+      forfeit:()=>void resolve('forfeit'),
+    })
+    return
+  }
+  // Only a reservation made before the client upgrade uses the old replay.
   const recovered=prior.length?replay(run,prior,now()):null
   if (prior.length && !recovered) return notify('Invalid local checkpoint. Return to the original tab.')
   fight=run.id
@@ -148,7 +174,7 @@ function launch(prior:Frame[]=[]) {
   play(run,{
     restore(state) { if (recovered) Object.assign(state,recovered) },
     timeLeft:()=>clock(active.expires-now()).slice(3),
-    record:input=>record(trace,input),
+    record:input=>record(trace as Frame[],input),
     checkpoint:save,
     finish:()=>{save(); void resolve('finish')},
   })
@@ -174,6 +200,8 @@ async function resolve(action:'finish'|'forfeit') {
     settled=true
     fight=id
     clear(id)
+    stopStag?.()
+    stopStag=undefined
     showReceipt(data.receipt,true)
   } catch {
     if (overlay) overlay.innerHTML=`<section class="raid-card"><h2>Result pending</h2>
@@ -354,14 +382,19 @@ async function act(action:string,button:HTMLButtonElement) {
   }
   if (action==='resume' && board.active) {
     const prior=saved(board.active.run.id)
-    if (prior) launch(prior)
+    if (prior) await launch(prior)
   }
   if (action==='start' && screen==='confirm' && connected) {
-    const id=crypto.randomUUID()
+    const id=crypto.randomUUID(),revision=board.revision,defender=selected??rival(seat)
+    button.textContent='Preparing arena…'
+    button.disabled=true
+    const {prepareBattle}=await import('../season/battleView.ts')
+    await prepareBattle()
+    if(board.revision!==revision||selected!==defender||screen!=='confirm')throw Error('The border changed. Review the new stakes.')
     try { sessionStorage.setItem('vx.trace.'+id,'[]') } catch { /* Optional recovery. */ }
-    const data=await command('start',{id,revision:board.revision,defender:selected??rival(seat)})
+    const data=await command('start',{id,revision,defender,combat:battleVersion})
     update(data)
-    if (board.active?.run.id===id) launch()
+    if (board.active?.run.id===id) await launch()
   }
 }
 

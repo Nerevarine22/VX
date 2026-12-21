@@ -55,7 +55,7 @@ function grasses(stage:number,compact:boolean){
   return geometry
 }
 
-export function meadow(scene:Scene,stage:number,u:Lighting,compact:boolean) {
+export function meadow(scene:Scene,stage:number,u:Lighting,compact:boolean,flags=scene) {
   const leaves=new ShaderMaterial({
     side:DoubleSide,uniforms:u,
     vertexShader:sharedLight+`
@@ -116,7 +116,7 @@ export function meadow(scene:Scene,stage:number,u:Lighting,compact:boolean) {
   for(const [x,y] of standards[stage]){
     const flag=new Mesh(cloth,silk)
     flag.position.set(x-768,0,zOf(y))
-    scene.add(flag)
+    flags.add(flag)
   }
   return [leaves,silk]
 }
