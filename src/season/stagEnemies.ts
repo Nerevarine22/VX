@@ -11,7 +11,6 @@ type Enemy = Foe & {
 }
 
 const A = opposition
-const duelCharge = {...patterns.charge,hits:[1350],lead:240,cooldown:9500}
 const duelOpeningMs = 900
 const position = (p:Point):Point => ({x:p.x, y:p.y})
 const reverse = (dir:Point) => ({x:-dir.x, y:-dir.y})
@@ -44,7 +43,7 @@ function toWall(from:Point, aim:Point, limit:number) {
 }
 
 // First time of impact in [0,1] during a tick. Subtracting both motions
-// handles a roll across a moving arrow as well as a stationary target.
+// handles a dash across a moving arrow as well as a stationary target.
 function sweep(from:Point, to:Point, before:Point, after:Point, radius:number) {
   const x = from.x-before.x, y = from.y-before.y
   const c = x*x + y*y - radius*radius
@@ -101,7 +100,7 @@ function aimAt(s:Battle,e:Enemy,z:Zone) {
 }
 
 function windup(s:Battle,e:Enemy,kind:Attack,index=0) {
-  const p = usesKingCombat(s.setup) && kind==='charge' ? duelCharge : patterns[kind], start = s.time
+  const p = patterns[kind], start = s.time
   const impact = start + p.hits[index] - (index ? p.hits[index-1] : 0)
   const z:Zone = {
     ...position(kind==='signal' ? s.player : e), kind, index, start, impact,
@@ -121,7 +120,7 @@ export function forceAttack(s:Battle,e:Enemy,kind:Attack) {
   if (kind==='charge') e.struck = []
   const duel = usesKingCombat(s.setup)
   if (duel) e.lastDuelAttack = kind
-  const cooldown = duel && kind==='charge' ? duelCharge.cooldown : patterns[kind].cooldown
+  const cooldown = patterns[kind].cooldown
   if (cooldown) {
     e.cooldown ??= {}
     e.cooldown[kind] = s.time + cooldown
@@ -149,7 +148,7 @@ export function interrupted(s:Battle,e:Enemy,open:boolean) {
 
 function origin(s:Battle) {
   const a = s.action
-  return a?.kind==='dodge' && !a.rewarded && s.time-a.start<stag.combat.perfectRollMs ? a.origin : null
+  return a?.kind==='dodge' && !a.rewarded && s.time-a.start<stag.combat.perfectDashMs ? a.origin : null
 }
 
 function fly(s:Battle,contacts:Contact[]) {
@@ -271,28 +270,6 @@ function moveKing(s:Battle,e:Enemy,resetDistance=false) {
   clamp(e,stag.arenaRadius-e.radius)
 }
 
-function kingChoice(s:Battle,e:Enemy,guards:boolean):Attack|undefined {
-  const d = range(e,s.player), inReach = d<=patterns.sweep.radius
-  if (inReach) e.entered ??= s.time
-  if (!free(s,e) || s.time<e.ready) return
-  if (s.setup.mode==='parry') return inReach ? 'sweep' : undefined
-  if (s.setup.mode==='charge') {
-    if (d>=A.chargeRange && ready(s,e,'charge')) return 'charge'
-    return
-  }
-  if (s.time>=A.firstCharge && d>=A.chargeRange && ready(s,e,'charge')) return 'charge'
-  const first = !e.cooldown?.charge
-  if (first && s.time>=A.firstCharge) {
-    if (s.time-(e.retreat ?? s.time)<A.retreatMs) return
-    if (d<=patterns.slam.radius && ready(s,e,'slam')) return 'slam'
-  }
-  if (s.phase===2 && inReach && ready(s,e,'combo')) return 'combo'
-  if (s.setup.enemy.spellDamage && s.time>=A.signalPeriod-patterns.signal.hits[0] && ready(s,e,'signal')) return 'signal'
-  if (!first && guards && ready(s,e,'roar')) return 'roar'
-  if (!first && d<=patterns.slam.radius && ready(s,e,'slam')) return 'slam'
-  if (inReach && s.time+patterns.sweep.hits[0]>=(e.entered ?? s.time)+stag.boss.minPatternIntervalMs) return 'sweep'
-}
-
 // Distinct approach directions leave space in front of the king. Near a wall
 // choose the first neighbouring seat which fits, then walk there at role speed.
 const formation = {
@@ -322,7 +299,7 @@ function moveGuard(s:Battle,e:Enemy) {
 }
 
 function space(s:Battle,drill:boolean) {
-  const rolling = s.action?.kind==='dodge'
+  const dashing = s.action?.kind==='dodge'
   for (const e of s.foes) {
     if (e.hp<=0 || e.windup?.kind==='charge' && s.time>=e.windup.impact) continue
     const heroGap = e.radius+stag.hero.radius
@@ -334,7 +311,7 @@ function space(s:Battle,drill:boolean) {
       }
     }
     if (e.role==='king' || !free(s,e)) {
-      if (!rolling) separate(s.player,e,heroGap,stag.arenaRadius-stag.hero.radius)
+      if (!dashing) separate(s.player,e,heroGap,stag.arenaRadius-stag.hero.radius)
       continue
     }
     if (drill) continue
@@ -343,7 +320,7 @@ function space(s:Battle,drill:boolean) {
       if (e===other || other.hp<=0 || other.windup?.kind==='charge' && s.time>=other.windup.impact) continue
       separate(e,other,e.radius+other.radius,limit)
     }
-    if (!rolling) separate(e,s.player,heroGap,limit)
+    if (!dashing) separate(e,s.player,heroGap,limit)
   }
 }
 
@@ -450,19 +427,26 @@ function coordinate(s:Battle,king:Enemy|undefined) {
     duel(s,king,isRaid(s.setup)?s.foes.filter(e=>e.hp>0&&e.role!=='king'):[])
     return
   }
-  if(mode==='duel')return
-  const drill = mode==='parry' || mode==='charge'
-  const guards = drill ? [] : s.foes.filter(e=>e.hp>0 && e.role!=='king')
-  if (king && free(s,king)) moveKing(s,king)
-  for (const guard of guards) if (free(s,guard)) moveGuard(s,guard)
-  space(s,drill)
-  const next = guardChoice(s,guards)
-  const move = king && kingChoice(s,king,guards.length>0)
-  // A displayed windup owns the attack slot all the way through its last
-  // contact, including gaps between combo swings and an arrow's full flight.
-  if (s.arrows.length || s.foes.some(e=>e.hp>0 && (e.windup || s.time<e.openUntil))) return
-  if (king && move) forceAttack(s,king,move)
-  else if (next && next.role!=='king' && s.time>=s.guardReady) forceAttack(s,next,next.role)
+  // Isolated test scenes can force one telegraph without a second AI.
+  if(mode==='parry'||mode==='charge'){
+    if(!king||!free(s,king))return
+    moveKing(s,king)
+    space(s,true)
+    const d=range(king,s.player)
+    if(s.time<king.ready)return
+    if(mode==='parry'&&d<=patterns.sweep.radius)forceAttack(s,king,'sweep')
+    if(mode==='charge'&&d>=A.chargeRange&&ready(s,king,'charge'))forceAttack(s,king,'charge')
+    return
+  }
+  // A persisted raid can continue after the king falls.
+  if(isRaid(s.setup)){
+    const guards=s.foes.filter(e=>e.hp>0&&e.role!=='king')
+    for(const guard of guards)if(free(s,guard))moveGuard(s,guard)
+    space(s,false)
+    const next=guardChoice(s,guards)
+    if(s.arrows.length||guards.some(e=>e.windup||s.time<e.openUntil))return
+    if(next&&next.role!=='king'&&s.time>=s.guardReady)forceAttack(s,next,next.role)
+  }
 }
 
 export function enemies(s:Battle):Contact[] {

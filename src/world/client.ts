@@ -1,4 +1,6 @@
 import '../style.css'
+import '../panel.css'
+import '../dialogs.css'
 import '../raid/raid.css'
 import '../raid/battle.css'
 import '../defense/screen.css'

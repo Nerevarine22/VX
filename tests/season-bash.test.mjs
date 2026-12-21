@@ -114,8 +114,8 @@ test('Shield bash · no effect on charge, slam, back attacks, out-of-range swing
     assert.equal(s.bash,undefined)
     assert.equal(z.impact,impact)
   }
-  for(const mode of ['parry','full','targets']){
-    const s=createBattle(trainingSetup(mode,true))
+  for(const mode of ['parry','charge','targets']){
+    const s=createBattle(trainingSetup(mode))
     forceAttack(s,s.foes[0],'sweep')
     tick(s,press(B.block))
     assert.equal(s.bash,undefined)

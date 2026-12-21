@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 // require any shadow passes, normal transforms or per-pixel lighting on props.
 export type Paint=string|number
 type Triple=[number,number,number]
-export type Design={positions:number[];colors:number[];indices:number[];joint?:number[]}
+export type Design={positions:number[];colors:number[];indices:number[];joint?:number[];foliage?:number[];lamps?:number[];chimney?:Triple;corners?:Uint8Array}
 const cube=new BoxGeometry()
 const sphere=new SphereGeometry(1,8,5)
 const cylinders=new Map<string,CylinderGeometry>()
@@ -67,5 +67,15 @@ export function model(yaw=0){
     // A thin round tympanum flush with the lintel.
     add(new CylinderGeometry(r,r,depth,16),x,y+h-r,z+depth*.5,[1,1,1],c,[Math.PI/2,0,0])
   }
-  return {box,add,ball,cyl,gate,design:{positions,colors,indices}}
+  const design:Design={positions,colors,indices}
+  function lamp(x:number,y:number,z:number,radius:number){
+    point.set(x,y,z).applyMatrix4(root)
+    const lamps=design.lamps??=[]
+    lamps.push(point.x,point.y,point.z,radius)
+  }
+  function chimney(x:number,y:number,z:number){
+    point.set(x,y,z).applyMatrix4(root)
+    design.chimney=[point.x,point.y,point.z]
+  }
+  return {box,add,ball,cyl,gate,lamp,chimney,design}
 }

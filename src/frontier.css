@@ -1,0 +1,30 @@
+#battle:not([hidden]) { position:fixed; inset:0; z-index:10; background-color:#10191e }
+.duel-link {
+  display:flex; align-items:center; justify-content:center; gap:9px; flex:none;
+  padding:0 19px; min-height:42px; font-size:14px; font-weight:680;
+  color:#102a2b; background:#8be4ce; border:1px solid #c2fff1; border-radius:6px;
+  box-shadow:0 2px 12px #08141450;
+}
+.duel-link:hover,#castle-info [data-do]:hover { background:#b0f6e5 }
+#castle-info:not([hidden]) {
+  display:flex; position:absolute; bottom:22px; left:50%; transform:translateX(-50%);
+  align-items:center; gap:14px; padding:12px 10px 12px 19px; max-width:calc(100% - 20px);
+  border-radius:10px; background:#121d21f7; border:1px solid #978563;
+  box-shadow:0 6px 25px #05101170; font-size:14px; --size:34px;
+}
+#castle-info small { display:block; color:var(--muted); margin-top:4px }
+#castle-info button { display:grid; place-items:center; width:38px; height:40px; border-radius:6px }
+#castle-info [data-do] { color:#102a2b; background:var(--sea); width:44px }
+@media(max-width:950px) {
+  #castle-info:not([hidden]) { bottom:69px; gap:10px; font-size:13px; width:max-content }
+  #board:has(#map-tools.more) #castle-info:not([hidden]) { bottom:122px }
+}
+@media(max-width:540px) {
+  .duel-link { min-height:38px; font-size:13px; padding:0 12px; gap:7px }
+  #masthead .brand h1 { font-size:clamp(13px,4vw,18px) }
+  #masthead:has(#inspector:not([hidden])) .brand { display:none }
+}
+@media(max-width:365px) {
+  .duel-link svg { display:none }
+  #castle-info:not([hidden]) { font-size:12px; gap:6px; padding:9px 6px 9px 13px }
+}

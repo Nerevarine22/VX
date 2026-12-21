@@ -4,8 +4,8 @@ import type { Design } from './model.ts'
 // All instances of a keep have the same orientation and uniform scale.
 // Project along the model's sunlight onto the ground. The highest point
 // on each ray is the first surface seen from the sun. This is evaluated
-// once for each of the two designs, independent of camera and territory.
-const size=192
+// once for each design, independent of camera and territory.
+const size=320
 export const sunProjection='vec2(0.32,0.5)+(position.xz+position.y*vec2(0.84,-0.39))/3.0'
 export function keepLight({positions,indices}:Design){
   const map=new Uint8Array(size*size)

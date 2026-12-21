@@ -11,8 +11,8 @@ const poses:Record<MovingProp,string>={
     p.z+=u*gust*(.102*sin(wave)+.04*sin(wave*1.7));
     p.y+=u*(.033*cos(wave)+.019*sin(wave*1.7));
     p.x-=u*.026*(1.+cos(wave));
-    float hem=step(.087,abs(position.y+.049*u));
-    vColor=mix(vColor*1.28+vec3(.046),vec3(.98,.804,.473),hem);
+    cloth=vec2(position.x,position.y+.049*u);
+    vColor=vColor*1.21+vec3(.046);
     vColor*=.94+.2*sin(wave+1.35);
   `,
   rotor:`
@@ -51,6 +51,7 @@ const poses:Record<MovingProp,string>={
 export const moves=(kind:Prop):kind is MovingProp=>Object.hasOwn(poses,kind)
 export function animation(kind:MovingProp,time:{value:number}){
   return new ShaderMaterial({
+    defines:kind==='flag'?{BANNER:1}:{},
     side:DoubleSide,
     uniforms:{clock:time},
     vertexShader:`
@@ -59,6 +60,9 @@ export function animation(kind:MovingProp,time:{value:number}){
       ${kind==='stag'?'attribute float joint;':''}
       uniform float clock;
       varying vec3 vColor;
+      #ifdef BANNER
+        varying vec2 cloth;
+      #endif
       mat2 turn(float angle){
         float c=cos(angle),s=sin(angle);
         return mat2(c,s,-s,c);
@@ -72,6 +76,25 @@ export function animation(kind:MovingProp,time:{value:number}){
       }`,
     fragmentShader:`
       varying vec3 vColor;
-      void main(){gl_FragColor=vec4(vColor,1.);}`,
+      #ifdef BANNER
+        varying vec2 cloth;
+      #endif
+      void main(){
+        vec3 ink=vColor*vec3(.773,.812,.93)+vec3(.012,.018,.036);
+        #ifdef BANNER
+          vec2 point=abs(cloth-vec2(.164,0.));
+          float diamond=point.x+point.y;
+          float aa=max(.002,fwidth(diamond)*.58);
+          float device=1.-smoothstep(.009-aa,.009+aa,abs(diamond-.055));
+          float star=min(point.x+point.y*.29,point.y+point.x*.29);
+          device=max(device,1.-smoothstep(.023-aa,.023+aa,star));
+          float line=abs(abs(cloth.y)-.071);
+          ink*=.935+.063*sin(cloth.y*214.+cloth.x*19.);
+          ink=mix(ink,vec3(1.,.731,.317),.61*(1.-smoothstep(.002,.002+aa,line)));
+          float hem=smoothstep(.082-aa,.082+aa,abs(cloth.y));
+          ink=mix(ink,vec3(1.,.87,.55),max(device,hem));
+        #endif
+        gl_FragColor=vec4(ink,1.);
+      }`,
   })
 }

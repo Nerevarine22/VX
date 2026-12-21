@@ -1,12 +1,11 @@
-import {buttons as B, duelAttacks, duelSteerMs, hz, quick, stag, stepMs, technique, touchesBlade, dot, range, toward, travel, isRaid, usesKingCombat, type Battle, type Foe, type Point} from './stag.ts'
+import {buttons as B, duelAttacks, duelSteerMs, hz, stag, stepMs, technique, touchesBlade, dot, range, toward, travel, isRaid, usesKingCombat, type Battle, type Foe, type Point} from './stag.ts'
 
 const walkInSwing=.76
 const still={x:0,y:0}
 // King's Duel and its practice targets share movement and hit prediction.
-export const duelMovement={walkMps:6.2,sprintMps:8,rollDistance:3.4}
-export const duelTravel=(s:Battle,windup:boolean)=>duelMovement.walkMps*s.setup.hero.move*(windup?walkInSwing:1)/hz
+export const duelTravel=(s:Battle,windup:boolean)=>stag.hero.walkMps*s.setup.hero.move*(windup?walkInSwing:1)/hz
 
-export const shieldBash={delay:600,cooldown:3000,thrust:200,reach:3,cost:quick.combat.blockCost}
+export const shieldBash={delay:600,cooldown:3000,thrust:200,reach:3,cost:stag.combat.blockCost}
 export const thrusting=(s:Battle)=>!!s.bash&&s.time<s.bash.start+shieldBash.thrust&&s.action?.kind!=='dodge'&&!s.blocking
 const facing=Math.cos(technique.guardAngle*Math.PI/360)
 export function facesSwing(s:Battle,foe:Foe){
@@ -101,12 +100,12 @@ export function duelReach(s:Battle,aim:Point,stage:number,move:Point=still){
 export function queueDuel(s:Battle,key:number,counter=false){
   const t=s.time,a=s.action
   if(key===B.block||key===B.dodge){
-    s.queue={key,until:t+quick.combat.inputBufferMs,slot:0}
+    s.queue={key,until:t+stag.combat.inputBufferMs,slot:0}
     return
   }
   if(key!==B.light&&key!==B.heavy&&!(key===B.spell&&isRaid(s.setup)))return
   // A confirmed counter can cut through a held guard or a sword recovery.
-  // It cannot cancel a roll or turn into a delayed heavy after the opening.
+  // It cannot cancel a dash or turn into a delayed heavy after the opening.
   if(counter&&a?.kind!=='dodge'){
     s.queue={key,slot:0,until:t,direction:{...s.face}}
     return
@@ -114,11 +113,11 @@ export function queueDuel(s:Battle,key:number,counter=false){
   const next=a&&a.stage&&t>=a.impact?a.end:s.attackReady
   const buffer=a?.kind==='light'?a.end-t:380
   const delay=next-t
-  if((a?.stage&&t<a.impact&&!(a.kind==='light'&&thrusting(s)))||delay>buffer||s.blocking||a?.kind==='dodge'&&a.end-t>quick.combat.inputBufferMs){
+  if((a?.stage&&t<a.impact&&!(a.kind==='light'&&thrusting(s)))||delay>buffer||s.blocking||a?.kind==='dodge'&&a.end-t>stag.combat.inputBufferMs){
     if(!s.queue)s.effect?.({...s.player,kind:'cost',label:s.blocking?'Release guard':'Recovering'})
     return
   }
-  s.queue={key,slot:0,pressedAt:t,until:Math.max(next,t+quick.combat.inputBufferMs),direction:{...s.face}}
+  s.queue={key,slot:0,pressedAt:t,until:Math.max(next,t+stag.combat.inputBufferMs),direction:{...s.face}}
 }
 
 // A centered thumb can cross the stick's dead zone just after contact with

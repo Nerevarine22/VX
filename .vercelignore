@@ -7,3 +7,5 @@ test-results/
 *.log
 .dev.vars*
 .wrangler/
+.agents/
+AGENTS.md

@@ -5,7 +5,7 @@ import {types,castles,initialOwners,validRaidPlan,canBuy} from '../src/season/la
 import type {Lands,Parcel} from '../src/season/land.ts'
 import {defaultSlots,mockDefense,validateSlots,defenders} from '../src/season/metrics.ts'
 import type {Defense} from '../src/season/metrics.ts'
-import {countTicks,hz,raidSetup,usesDuelControls,verifyBattle} from '../src/season/battle.ts'
+import {countTicks,hz,raidSetup,verifyBattle} from '../src/season/battle.ts'
 import type {Frame} from '../src/season/battle.ts'
 import {campaignVersion,seasonVersion,type Reply,type Expedition,type Command,type Change,type Outcome,type Report,type Update} from '../src/season/protocol.ts'
 
@@ -258,7 +258,7 @@ async function resolve(db:Database,c:Clock,seat:number,b:Command,system?:SeasonC
   let trace=row.trace,ticks=row.ticks
   if(!expired&&!cancelled&&b.trace!==undefined){
     const proposed=b.trace as Frame[]
-    const count=validate(()=>countTicks(proposed,usesDuelControls(r.setup)))
+    const count=validate(()=>countTicks(proposed,true))
     requireRule(count<=Math.floor((c.ms-r.started)*hz/1000)+Math.ceil(hz/10),'The battle clock is ahead of the server.')
     requireRule(includesPrefix(proposed,row.trace),'A newer battle checkpoint is already saved.')
     if(c.ms<=r.deadline){

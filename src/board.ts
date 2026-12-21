@@ -111,9 +111,12 @@ export function notify(message: string) {
   noticeTimer = window.setTimeout(() => notice.classList.remove('show'), 2300)
 }
 
-export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:number|null; site?:SitePlan|null; captured?:string[]; showStakes:boolean; active?:boolean; defending?:boolean; available?:Set<number>; selected?:number}) {
+type MapState = Game | {mode:'frontier',territory:Territory,protectedCells:ReadonlySet<string>}
+export function paintMap(game: MapState, side: Side, award?: Award, shared?:{seat:number|null; site?:SitePlan|null; captured?:string[]; showStakes:boolean; active?:boolean; defending?:boolean; available?:Set<number>; selected?:number}) {
   if (!award) region('#notice').classList.remove('show')
-  const { territory, opponent } = game
+  const { territory } = game
+  const frontier=game.mode==='frontier'
+  const opponent=frontier ? -1 : game.opponent
   locks=game.protectedCells??protectedTiles
   captured=new Set(shared?.captured)
   const site=shared?.site
@@ -123,26 +126,26 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:nu
     region('[data-camera=all] b').textContent=String(creators.length)
   }
   const raid = game.mode === 'raid' && !game.match
-  const preview = raid ? previewRaid(game) : challenge(territory, opponent)
-  const done = lastResult(game) ?? award
-  const ids = done ? done.transferred : game.match ? game.match.stakes[side] : preview.reason || shared?.showStakes===false ? [] :
+  const preview = frontier ? null : raid ? previewRaid(game) : challenge(territory, opponent)
+  const done = frontier ? undefined : lastResult(game) ?? award
+  const ids = frontier || !preview ? [] : done ? done.transferred : game.match ? game.match.stakes[side] : preview.reason || shared?.showStakes===false ? [] :
     shared?.defending ? preview.stakes.loss : raid ? [...preview.stakes.win,...preview.stakes.loss] : preview.stakes[side]
   const marks = new Map<CellId, RaidMark>()
-  if (raid && !done && !preview.reason && shared?.showStakes!==false && shared?.seat!==null) {
+  if (raid && !done && preview && !preview.reason && shared?.showStakes!==false && shared?.seat!==null) {
     if (!shared?.defending) for (const id of preview.stakes.win) marks.set(id,'capture')
     for (const id of preview.stakes.loss) marks.set(id,'risk')
   }
   clearInspector()
   world.classList.toggle('raiding',raid)
-  const attacker=game.worldSeat ?? 0
+  const attacker=frontier ? -1 : game.worldSeat ?? 0
   const major = (id: number) => id === attacker || id === opponent
   const winner = award && award.outcome !== 'tie' ? victor(award) : -1
   const grid = mesh(territory)
   // Selected provinces render above their quieter neighbors.
-  const order = (shared ? creators : practiceCreators).map((_,id)=>id).filter(id=>!major(id)).concat([opponent,attacker])
+  const order = (shared ? creators : practiceCreators).map((_,id)=>id).filter(id=>!major(id)).concat(frontier ? [] : [opponent,attacker])
   const {totals,sizes}=holdings(creators.map(c=>c.home),territory)
   tiles.innerHTML = `${defs()}
-    ${expanded?`<image href="/frontier.webp" width="${WIDTH}" height="${HEIGHT}" preserveAspectRatio="none" clip-path="url(#land)" pointer-events="none"/>`: ''}
+    ${expanded?`<image href="${new URL('./world/relief/art/valleys.webp',import.meta.url).href}" width="${WIDTH}" height="${HEIGHT}" preserveAspectRatio="none" clip-path="url(#land)" pointer-events="none"/>`: ''}
     ${order.map(id => province(territory, id, major(id), id === winner)).join('')}
     <g clip-path="url(#land)" class="mesh" fill="none">
       <path class="mesh-shadow" d="${grid}"/>
@@ -195,7 +198,7 @@ export function paintMap(game: Game, side: Side, award?: Award, shared?:{seat:nu
     const cell=byId[site.castle.home]
     claims.innerHTML=`<span class="claim site-flag" style="${position(cell.x,cell.y)}">${icon('Castle',20)}<b>${cell.id}</b></span>`
   }
-  const legend = shared?.active && shared.seat!==attacker ? [
+  const legend = frontier ? [] : shared?.active && shared.seat!==attacker ? [
     ['Attacker',creators[attacker].color],['Defender',creators[opponent].color],['At stake','#ffcf70']
   ] : shared?.seat===null ? [
     [creators[0].handle,creators[0].color],[creators[1].handle,creators[1].color],

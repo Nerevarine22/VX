@@ -24,9 +24,10 @@ export type BladePose={
   gear?: 'king'|'shield'|'sword'|'spear'|'bow'
   wind:number; block:boolean; heavy?:boolean; counter?:boolean
   reverse?:boolean; slam?:boolean; charge?:boolean; roar?:boolean
+  rush?:number; deflect?:number; channel?:number
   broken?:boolean; open?:boolean; fury?:boolean; bounce?:number
-  holdUntil?:number; glint?:boolean; roll?:number
-  quick?:boolean; finisher?:boolean
+  holdUntil?:number; glint?:boolean
+  finisher?:boolean
   duel?:boolean; flinch?:number; knockAngle?:number; buckle?:number; queued?:boolean; bash?:number
   chain?:{beat:number,phase:number,weight:number}
   palm?:Point
@@ -41,7 +42,7 @@ export type Enemy = Point & {
   windup: Warning[]; recoil: number; spawned: number
 }
 type Bolt = Point & { direction: number; hostile: boolean; damage: number; life: number }
-type Effect = Point & { kind: 'wound' | 'spark' | 'death' | 'dash' | 'blast' | 'block'; age: number; area?: Warning; amount?: number }
+type Effect = Point & { kind: 'wound' | 'spark' | 'death' | 'dash' | 'blast' | 'block' | 'debris'; age: number; area?: Warning; amount?: number }
 export type Combat = Checkpoint & {
   // Optional presentation for the single-arena sword fight.
   blade?: BladePose

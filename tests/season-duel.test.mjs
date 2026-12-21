@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {buttons as B,createBattle,countTicks,duelSteer,idle,quick,replay,stepMs,tick,trainingSetup,verifyBattle} from '../src/season/battle.ts'
+import {buttons as B,createBattle,countTicks,duelSteer,idle,duelAttacks,replay,stepMs,tick,trainingSetup,verifyBattle} from '../src/season/battle.ts'
 import {forceAttack} from '../src/season/stagEnemies.ts'
 import {duelReach} from '../src/season/duel.ts'
 import {scriptedBattle} from './season-battle-script.mjs'
@@ -114,7 +114,7 @@ test('Duel · shield broken on the contact tick cannot finish its bash',()=>{
   guard.y=s.player.y-1.6
   forceAttack(s,guard,'shield')
   const impact=guard.windup.impact
-  until(s,impact-quick.attacks[3].hit)
+  until(s,impact-duelAttacks[3].hit)
   tick(s,press(B.heavy))
   until(s,impact+10)
   assert.equal(s.hp,100)

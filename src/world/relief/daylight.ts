@@ -27,16 +27,31 @@ export function sky(){
 export const daylight=`
   uniform sampler2D sky, detail;
   uniform float wind, scale;
-  vec3 daylight(vec3 ink,vec2 ground,float wet){
+  vec3 daylight(vec3 ink,vec3 world,float wet){
+    vec2 ground=world.xz;
     vec2 uv=mat2(.046,.023,-.019,.056)*ground+wind*vec2(-.0048,.0016);
-    float shadow=smoothstep(.47,.75,texture2D(sky,uv).r);
+    float cloud=texture2D(sky,uv).r;
+    float shadow=smoothstep(.47,.75,cloud);
     float local=smoothstep(15.,48.,scale);
-    ink*=1.+local*mix(vec3(.046,.031,.008),vec3(-.146,-.089,-.014),shadow);
+    ink*=1.+local*mix(vec3(.071,.047,.014),vec3(-.177,-.126,-.044),shadow);
     if(wet>.01&&local>.0){
       vec2 stream=ground*vec2(.167,.267)+wind*vec2(-.012,.024);
       vec3 ripple=textureLod(detail,stream,max(0.,log2(118./scale))).rgb;
       float flash=ripple.b*smoothstep(.34,.66,ripple.g+.16*sin(ground.x*7.+wind*2.25));
-      ink+=vec3(.76,.84,.83)*wet*local*(.82*flash+.105*(ripple.g-.5));
+      vec2 curl=ground*vec2(.133,.327)-wind*vec2(.019,.011);
+      float light=texture2D(sky,curl+vec2(.04*ripple.g,0.)).r;
+      float spark=smoothstep(.59,.77,light)*smoothstep(.54,.79,ripple.r+ripple.b*.21);
+      ink+=vec3(.54,.709,.858)*wet*local*(.77*flash+.106*(ripple.g-.5)+.56*spark);
+      ink+=vec3(.06,.097,.079)*wet*local*(light-.5);
+    }
+    // Use the actual terrain height, also recovered from cached depth.
+    // Low ribbons pool below the keeps and drift along the river meanders.
+    float hollow=(1.-.47*wet)*local*(1.-smoothstep(.093,.295,world.y));
+    if(hollow>.01){
+      vec2 drift=mat2(.086,.066,-.024,.283)*ground-vec2(.009,.003)*wind;
+      float curl=textureLod(sky,drift+vec2(.0,.149*cloud),0.).r;
+      float ribbon=smoothstep(.412,.796,curl*.8+cloud*.42);
+      ink=mix(ink,vec3(.609,.73,.824),hollow*(.03+.263*ribbon));
     }
     return ink;
   }`

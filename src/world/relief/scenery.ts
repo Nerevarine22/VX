@@ -11,10 +11,10 @@ const start=seedLocations[0].z
 const spans=[start-3.87,start+.045,start+3.46,7.67].map(z=>({x:ford(z),z})).concat(
   [12.3,16.82,24.3,40.3,49.76,59.5].map(z=>({x:eastFork(z),z})))
 const bridgeOk=(x:number,z:number)=>height(x,z)<0&&height(x-.57,z)>0&&height(x+.57,z)>0
-const dyes=[0x285e61,0x90432d,0x405877,0x634f74,0x586540,0x853f3c]
-const pines=[0x325e54,0x496e51,0x375958,0x526d4c]
-const oaks=[0x6b8047,0x848b50,0x59794c,0x928446]
-const copper=[0x99582f,0xb67b37,0x96462c,0xad6937]
+const dyes=[0x1d7277,0xa53929,0x375887,0x664679,0x4f7139,0x8e3441]
+const pines=[0x245e52,0x397250,0x29585b,0x497642]
+const oaks=[0x67914a,0x93933f,0x547e46,0xae8339]
+const copper=[0xad552d,0xcc822a,0x983f2d,0xb96225]
 const oakBrush=[0x77854b,0x54704a,0x828345]
 const pineBrush=[0x457059,0x536b45,0x637843]
 function livery(id:number){
@@ -254,6 +254,21 @@ export function scenery(){
     if(!clear(x,z,1.45))continue
     reserve(x,z,1.45)
     group('fish',x,.023,z,i)
+  }
+  // Reserve boulders last, so extra rock never displaces a hamlet, a
+  // crossing, wildlife or an existing stand. Group slabs on the exposed
+  // side of a bank rather than laying an even chain along the waterline.
+  for(const patch of patches)if(patch.land){
+    for(let i=0;i<36;i++){
+      const id=patch.id*36+i
+      const x=patch.x+(roll(id,1112)-.5)*patchWidth,z=patch.z+(roll(id,1113)-.5)*patchRows*rowStep
+      const y=height(x,z)
+      const bank=y>-.029&&y<.106
+      if((!bank&&(y<.68||y>1.53||i%4!==0))||distanceToKeep(x,z)<1.2)continue
+      if(bank&&Math.min(height(x-.19,z),height(x+.19,z),height(x,z-.19),height(x,z+.19))>0)continue
+      const size=bank?.32+.48*roll(id,1114):.58+.49*roll(id,1114)
+      if(clear(x,z,.263*size))place('stone',x,z,size,bank?0xb4c6be:0xc2c6d2,y-.093*size,.247*size)
+    }
   }
   return {sites,paths}
 }

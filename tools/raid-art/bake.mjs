@@ -1,7 +1,7 @@
 // Offline only. No dev server, app credentials or external resources.
 import { build } from 'esbuild'
 import { chromium } from 'playwright'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync, readFileSync } from 'node:fs'
 
 const targets = { actors:'fighters', fields:'landscape', soil:'soil', stag:'stag' }
 const browser = await chromium.launch({
@@ -26,7 +26,8 @@ try {
     const result = await build({entryPoints:['tools/raid-art/'+entry+'.js'],bundle:true,format:'iife',
       globalName:'art',write:false,platform:'browser'})
     await page.addScriptTag({content:result.outputFiles[0].text})
-    await page.evaluate(()=>art.bake())
+    const atlas=target==='stag'?'data:image/webp;base64,'+readFileSync('src/raid/art/heraldry.webp').toString('base64'):undefined
+    await page.evaluate(src=>art.bake(src),atlas)
     await page.close()
   }
 } finally {

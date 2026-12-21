@@ -1,4 +1,6 @@
 import '../style.css'
+import '../panel.css'
+import '../dialogs.css'
 import {avatar,icon} from '../ui.ts'
 import {accrue,epoch,hero} from './economy.ts'
 import {mockDefense} from './metrics.ts'
@@ -304,15 +306,7 @@ async function begin(cmd:Command){
 }
 // Demo sparring uses the normal raid simulation and a copy of the loadout.
 // It never creates a server expedition, reserves inventory or submits a trace.
-const drills={
-  duel:{name:'King’s Duel',mode:'duel',quick:true},
-  parry:{name:'Parry',mode:'parry',quick:false},
-  charge:{name:'Charge',mode:'charge',quick:false},
-  full:{name:'Full fight',mode:'full',quick:false,compare:'quick'},
-  quick:{name:'Quick combat',mode:'full',quick:true,compare:'full'},
-  targets:{name:'Targets',mode:'targets',quick:true,compare:'standardTargets'},
-  standardTargets:{name:'Targets',mode:'targets',quick:false,compare:'targets'},
-} as const
+const drills={duel:{name:'King’s Duel',mode:'duel'}} as const
 function isDrill(name:string|null):name is keyof typeof drills{return !!name&&Object.hasOwn(drills,name)}
 let retryPractice:(()=>void)|undefined
 function leavePractice(){
@@ -333,12 +327,11 @@ async function practice(d:number|keyof typeof drills){
   const {prepareBattle,playBattle}=await import('./battleView.ts')
   await prepareBattle()
   const p=s?.player
-  const drill=typeof d==='number'?undefined:drills[d]
   const name=typeof d==='number'?label(d):drills[d].name
   const setup:Setup=typeof d==='number'?raidSetup('practice',{
     hero:hero(p?.active,p?.learned),enemy:(offer?.defender===d?offer.defense:mockDefense(d,s?.epoch??epoch(Math.floor(now()/1000)))).enemy,
     items:p?.items??[],pve:false,seed:crypto.getRandomValues(new Uint32Array(1))[0]}):
-    trainingSetup(drills[d].mode,drills[d].quick)
+    trainingSetup(drills[d].mode)
   function retry(){
     if(busy)return
     void work(async()=>{
@@ -347,12 +340,6 @@ async function practice(d:number|keyof typeof drills){
       catch(e){leavePractice();toast(warn(e))}
     })
   }
-  const compare=drill&&'compare' in drill?()=>{
-    void work(async()=>{
-      try{await practice(drill.compare)}
-      catch(e){leavePractice();toast(warn(e))}
-    })
-  }:undefined
   function start(retrying=false){
     stop?.();stop=undefined
     if(typeof d==='string'){
@@ -364,7 +351,7 @@ async function practice(d:number|keyof typeof drills){
     shell.hidden=screen.hidden=true
     fight.hidden=false
     const at=performance.now()
-    stop=playBattle(fight,{setup,compare,practice:true,retrying,initial:[],defender:'Practice · '+name,retry,
+    stop=playBattle(fight,{setup,practice:true,retrying,initial:[],defender:'Practice · '+name,retry,
       elapsed:()=>(performance.now()-at)/1000,checkpoint:()=>{},
       finish:(_frames,b)=>{
         stop?.();stop=undefined;fight.hidden=true

@@ -1,11 +1,15 @@
+import { adaptive } from '../raid/live/quality.ts'
+import court from '../raid/art/court.webp'
 import { createCombat, type BladePose, type Combat, type Enemy, type Point, type Warning } from '../raid/combat.ts'
-import { prepareBlades, backdrops } from '../raid/art.ts'
+import { prepareBlades } from '../raid/art.ts'
 import { follow, indicator, view } from '../raid/camera.ts'
 import { draw } from '../raid/draw.ts'
 import type { Battlefield } from '../raid/live/scene.ts'
 import { touchScreen } from '../ui.ts'
-import { attackFor, dot, stag, technique, usesDuelControls, usesKingCombat, touchesBlade, toward, type Battle, type Effect, type Role, type Zone } from './stag.ts'
+import { duelAttacks, dot, stag, technique, usesKingCombat, touchesBlade, toward, type Battle, type Effect, type Role, type Zone } from './stag.ts'
 import { duelReach, shieldBash, thrusting } from './duel.ts'
+import { chargeGuide } from './chargeGuide.ts'
+import { bladeRibbon, dashWake, imprint, chargeWake, contact, focus, fracture, lightning } from './battleEffects.ts'
 
 type Settings={hints:boolean,zones:boolean,reduced:boolean,numbers:boolean}
 type Pen=CanvasRenderingContext2D
@@ -26,13 +30,13 @@ function project(point:Point,p:Point,before=p,alpha=1){
 }
 function actor(id:number,gear:Role):Enemy{
   return {id,kind:gear==='king'?'king':gear==='bow'?'archer':'guard',
-    pose:{gear,wind:0,block:false,tip:{x:0,y:0},crown:{x:0,y:0}},
+    pose:{gear,wind:0,block:false,palm:{x:0,y:0},tip:{x:0,y:0},crown:{x:0,y:0}},
     x:768,y:538,max:1,hp:1,delay:0,direction:0,stride:0,flash:0,turns:0,windup:[],recoil:0,spawned:0}
 }
 const visual=()=>{
   const s=createCombat('Standard',{room:2,hp:100,seconds:0,kills:0})
   s.blade={wind:0,block:false,tip:{x:0,y:0}}
-  s.enemies=(['king','shield','sword','spear','bow'] as const).map((gear,i)=>actor(i,gear))
+  s.enemies=(['king','shield'] as const).map((gear,i)=>actor(i,gear))
   return s
 }
 
@@ -73,16 +77,20 @@ async function load() {
 // clock. Abandon an unclaimed scene if the reservation was refused.
 let cached:ReturnType<typeof load>|undefined
 let expiry=0
-export async function prepareBattle() {
+export async function prepareBattle(signal?:AbortSignal) {
   const pending=cached??=load()
-  const scene=await pending
+  function cancel(){
+    if(pending!==cached)return
+    cached=undefined
+    window.clearTimeout(expiry)
+    void pending.then(scene=>scene.controller.abort(),()=>{})
+  }
+  signal?.addEventListener('abort',cancel,{once:true})
+  await pending
+  signal?.removeEventListener('abort',cancel)
   if(pending!==cached)return
   window.clearTimeout(expiry)
-  expiry=window.setTimeout(()=>{
-    if (pending!==cached) return
-    cached=undefined
-    scene.controller.abort()
-  },60000)
+  expiry=window.setTimeout(cancel,60000)
 }
 
 function warning(a:Warning,z:Zone,time:number){
@@ -98,8 +106,7 @@ function warning(a:Warning,z:Zone,time:number){
   return a
 }
 
-type Particle={event:Effect,start:number,label:string,screen:Point,impulse:number,stop:number,knock?:number}
-const chainEnabled=(b:Battle)=>usesDuelControls(b.setup)
+type Particle={event:Effect,start:number,label:string,screen:Point,impulse:number,stop:number,knock?:number,bolt?:Point}
 const readyWeight=(remaining:number)=>clamp(remaining/190)
 
 // One clock drives the three poses, including hit-stop. Wait in the previous
@@ -127,10 +134,9 @@ function linkCuts(b:Battle,h:BladePose,clip:NonNullable<BladePose['chain']>,paus
 }
 function projection(b:Battle){
   const duel=usesKingCombat(b.setup)
-  const combo=chainEnabled(b)
   const clip={beat:1,phase:0,weight:0}
   const s=visual()
-  if(combo)s.blade!.palm={x:0,y:0}
+  s.blade!.palm={x:0,y:0}
   const cast=b.foes.map(f=>actor(f.id,f.role))
   const tells=b.foes.map(():Warning=>({shape:'sector',angle:0,x:0,y:0,half:0,radius:0,left:0,duration:1,damage:0,label:''}))
   const particles:Particle[]=[],free:Particle[]=[]
@@ -139,17 +145,18 @@ function projection(b:Battle){
   b.effect=event=>{
     if(event.kind==='cost'||event.kind==='swing'||event.kind==='tell'||event.kind==='miss')return
     const p=free.pop()??{event,start:0,label:'',screen:{x:0,y:0},impulse:0,stop:0}
+    p.bolt=undefined
     const k=event.kind
     const hit=k==='hit'||k==='critical'||k==='counter'||k==='shield'||k==='bash'||duel&&k==='trample'
-    const strong=event.heavy||k==='critical'||k==='counter'||k==='trample'||combo&&event.stage===3
+    const strong=event.heavy||k==='critical'||k==='counter'||k==='trample'||event.stage===3
     if(duel){
-      const from=k==='hurt'||k==='block'?b.foes[event.source!]:k==='trample'?b.foes[0]:b.player
+      const from=k==='hurt'||k==='block'||k==='parry'?b.foes[event.source!]:k==='trample'?b.foes[0]:b.player
       p.knock=from?atan2(event.y-from.y,event.x-from.x):0
     }
     p.impulse=k==='wall'||(strong&&hit)?3:k==='parry'||k==='hurt'?2:hit?1:0
-    p.stop=k==='parry'||(strong&&hit)?(b.setup.quick?48:75):hit?(b.setup.quick?24:40):0
-    if(combo&&k==='hit'&&(event.stage===1||event.stage===2))p.stop=20
-    if(b.setup.quick)p.impulse*=.5
+    p.stop=k==='parry'||(strong&&hit)?48:hit?24:0
+    if(k==='hit'&&(event.stage===1||event.stage===2))p.stop=20
+    p.impulse*=.5
     if(k==='spell'&&event.target!==undefined){
       const victim=b.foes[event.target]
       p.event={...event,origin:{x:event.x,y:event.y},x:victim.x,y:victim.y}
@@ -166,8 +173,7 @@ function projection(b:Battle){
     project(s.player,b.player,b.prev,alpha)
     s.hp=b.hp
     s.seconds=s.roomTime=s.stride=(t-(1-alpha)*stag.stepMs)/1000
-    h.quick=b.setup.quick
-    h.duel=!!combo
+    h.duel=true
     h.flinch=0
     h.queued=!!b.queue?.direction
     h.finisher=m?.stage===3
@@ -184,11 +190,14 @@ function projection(b:Battle){
     h.reverse=m?.stage===2
     h.bounce=0
     h.holdUntil=0
-    h.roll=m?.kind==='dodge'?(t-m.start)/C.rollMs:0
+    const dashProgress=m?.kind==='dodge'?(t-m.start)/C.dashMs:0
     s.invulnerable=Number(m?.kind==='dodge'&&t-m.start<C.invulnerableMs)
-    s.dashTime=m?.kind==='dodge'?.21*(1-h.roll):0
+    s.dashTime=m?.kind==='dodge'?.21*(1-dashProgress):0
     if(s.dashTime)s.dashAngle=s.face
     h.wind=m&&m.kind!=='dodge'&&m.impact>t?clamp((t-m.start)/(m.impact-m.start)):0
+    h.channel=m?.kind==='spell'?clamp((t-m.start)/C.spellCastMs):0
+    h.tip!.x=s.player.x+32*sin(s.face)
+    h.tip!.y=s.player.y-115
     s.flash=0
     s.enemies.length=0
     for(let i=0;i<b.foes.length;i++){
@@ -204,13 +213,14 @@ function projection(b:Battle){
       p.holdUntil=0
       p.open=f.openUntil>t
       p.broken=f.brokenUntil>t||p.open
-      p.quick=b.setup.quick
       p.duel=duel
       p.flinch=0
       p.buckle=duel&&p.broken?clamp((max(f.openUntil,f.brokenUntil)-t)/180)*(f.role==='king'?.78:.56):0
       p.fury=e.kind==='king'&&b.phase===2
       p.slam=z?.kind==='slam'
       p.charge=z?.kind==='charge'
+      p.rush=z?.kind==='charge'?clamp((t-z.impact)/120):0
+      p.deflect=0
       p.roar=z?.kind==='roar'
       p.glint=!!z&&(z.shape==='sector'&&t>=z.lock||duel&&z.kind==='spear'&&t>=z.impact-C.parryMs)
       // Default anchors for the sprite fallback. Three replaces them with
@@ -223,12 +233,8 @@ function projection(b:Battle){
       p.wind=z?max(.001,clamp((t-z.start)/max(1,z.impact-z.start))):0
       e.windup.length=0
       if(z&&!p.roar){
-        const tell=warning(tells[i],z,t)
-        // The trail behind a charging stag can no longer hurt anyone.
-        if(duel&&z.kind==='charge'&&t>=z.impact){
-          tell.radius=max(0,tell.radius-Math.hypot(e.x-tell.x,(e.y-tell.y)/.8))
-          tell.x=e.x;tell.y=e.y
-        }
+        const zone=z.kind==='charge'?chargeGuide(b.player,f,z,t).lane:z
+        const tell=warning(tells[i],zone,t)
         e.windup.push(tell)
       }
       s.enemies.push(e)
@@ -248,15 +254,18 @@ function projection(b:Battle){
       const a=t-p.start,k=p.event.kind
       const {source,target,attack,zone}=p.event
       if(a<120&&!quiet)shake=max(shake,p.impulse*(1-a/120))
-      if(a<620&&(k==='death'||k==='roll'||k==='evade')){
+      const debris=k==='wall'||k==='trample'||(k==='impact'&&zone?.kind==='slam')
+      const magic=k==='parry'||k==='counter'
+      if(a<620&&(k==='death'||k==='dash'||k==='evade'||(!quiet&&(debris||magic)))){
         const fx=motes[s.fx.length]??={kind:'dash',x:0,y:0,age:0}
-        fx.kind=k==='death'?'death':'dash'
+        fx.kind=debris?'debris':magic?'spark':k==='death'?'death':'dash'
         fx.x=p.screen.x
         fx.y=p.screen.y
         fx.age=a/1000
         s.fx.push(fx)
       }
       if(a>490)continue
+      if(k==='spell'&&(!m||m.start<=p.start))h.channel=clamp((285-a)/210)
       const foe=s.enemies.find(e=>e.id===(source??target))
       if(duel&&!quiet&&(k==='hit'||k==='counter'||k==='critical'||k==='shield'||k==='bash'||k==='trample'||k==='hurt'||k==='block')){
         const victim=k==='hurt'||k==='block'?h:foe?.pose
@@ -272,8 +281,12 @@ function projection(b:Battle){
         if(foe?.pose)foe.pose.holdUntil=p.start+p.stop
       }
       if(k==='parry'&&a<75&&!m)h.block=true
+      if(k==='parry'&&foe?.pose&&!quiet){
+        const elapsed=max(0,a-p.stop)
+        foe.pose.deflect=clamp(elapsed/85)*clamp((365-elapsed)/280)
+      }
       if(k==='evade'&&!quiet&&a<200){
-        // Slow and catch up the decorative clock without retiming the roll.
+        // Slow and catch up the decorative clock without retiming the dash.
         s.seconds-=min(a,200-a)*.00068
       }
       if(foe&&(k==='impact'||k==='shot'||k==='parry')){
@@ -291,8 +304,8 @@ function projection(b:Battle){
     }
     // Clamp only the pose clock at impact. The world, timers and every
     // unrelated tell keep advancing on the fixed simulation clock.
-    const recovery=h.quick?(h.heavy?315:h.finisher?285:218):(h.heavy?460:315)
-    if(combo)linkCuts(b,h,clip,pause)
+    const recovery=h.heavy?315:h.finisher?285:218
+    linkCuts(b,h,clip,pause)
     s.cast=m&&m.kind!=='dodge'&&t>=m.impact?.55*clamp(1-max(0,t-m.impact-pause)/recovery):0
     return {s,cast,particles,shake}
   }
@@ -352,79 +365,27 @@ function star(c:Pen,p:Point,r:number,color:string){
   c.restore()
 }
 
-// In the duel the whole contact resolves together. Show the complete arc
-// immediately and only fade it; no moving edge after the damage frame.
-function imprint(c:Pen,p:Point,dir:number,half:number,r:number,sign:number,f:number,tint:string,heavy:boolean){
-  c.save()
-  c.translate(p.x,p.y-28)
-  c.scale(1,.8)
-  c.rotate(dir)
-  c.scale(1,-sign)
-  const opacity=(1-f)**2
-  const width=heavy?29:18
-  c.beginPath()
-  c.arc(0,0,r,-half,half)
-  for(let i=0;i<=20;i++){
-    const u=i/20,angle=half*(1-u*2),d=r-width*sin(u*PI)*(.76+.64*u)
-    c.lineTo(cos(angle)*d,sin(angle)*d)
-  }
-  c.closePath()
-  c.globalAlpha=.82*opacity
-  c.fillStyle=tint;c.fill()
-  c.globalAlpha=opacity
-  arc(c,0,0,r,0,half,heavy?5:3,'#fffbe6')
-  arc(c,0,0,r-width-4,-half*.13,half*.56,heavy?3:1.7,tint)
-  c.restore()
-}
-
-// A taper follows the side the sword actually leaves on the contact frame.
-function slash(c:Pen,p:Point,dir:number,half:number,r:number,sign:number,f:number,tint:string,wide:boolean){
-  c.save()
-  c.translate(p.x,p.y-34)
-  c.scale(1,.8)
-  c.rotate(dir)
-  c.scale(1,sign)
-  c.globalAlpha=(1-f)**1.6
-  const a=half*min(1,.14+f*4),start=half*(1.3*f-1)
-  c.beginPath()
-  c.arc(0,0,r,start,a)
-  const thickness=wide?31:17
-  for(let i=0;i<=14;i++){
-    const u=i/14,v=a+(start-a)*u,d=r-thickness*(1-u)
-    c.lineTo(cos(v)*d,sin(v)*d)
-  }
-  c.closePath()
-  c.fillStyle=tint
-  c.fill()
-  arc(c,0,0,r,(start+a)/2,(a-start)/2,wide?5:3,'#ffffeb')
-  if(wide)arc(c,0,0,r-35,(start+a)/2,(a-start)/2,2,tint)
-  c.restore()
-}
-
 function particles(c:Pen,b:Battle,s:Combat,list:Particle[],size:number,opts:Settings,top:number){
   const quiet=opts.reduced
   const duel=usesKingCombat(b.setup)
-  const chain=chainEnabled(b)
-  const swing=chain?imprint:slash
   let hits=0
   for(const p of list){
     const e=p.event,k=e.kind,x=p.screen.x,y=p.screen.y
     const age=b.time-p.start
-    const finisher=chain&&e.stage===3
+    const finisher=e.stage===3
     const parry=k==='parry',heavy=e.heavy||k==='counter'||k==='critical'||duel&&k==='trample'||finisher,wall=k==='wall'
     const hero=k==='block'||k==='hurt'
     const foe=s.enemies.find(v=>v.id===e.source)
     const dir=e.direction?angle(e.direction):foe?atan2((foe.y-y)/.8,foe.x-x):s.face
-    const tint=wall?'#d5b59a':parry||k==='bash'?teal:hero?'#ff8257':k==='shield'?'#bbe7ff':heavy?gold:'#ffedc8'
+    const tint=wall?'#d5b59a':parry||k==='bash'?teal:k==='block'||k==='shield'?'#bbe7ff':hero?'#ff8257':heavy?gold:'#ffedc8'
     c.save()
     if(k==='strike'&&age<280&&e.stage){
-      const hit=attackFor(b.setup,e.stage)
-      const finish=b.setup.quick&&e.stage===3
-      const span=chain?(finish||heavy?175:130):b.setup.quick?(finish||heavy?230:160):280
+      const hit=duelAttacks[e.stage-1]
+      const span=heavy?175:130
       if(age<span){
         const reach=hit.radius*scaleX
-        swing(c,p.screen,dir,!duel&&e.stage===5?.31:hit.angle*PI/360,reach,e.stage===2?-1:1,age/span,
-          heavy||e.empowered?gold:finish?'#e6ffec':chain&&e.stage===2?'#a2deff':teal,!!heavy||!!finish)
+        imprint(c,p.screen,dir,hit.angle*PI/360,reach,e.stage===2?-1:1,age/span,
+          heavy||e.empowered?gold:e.stage===2?'#a2deff':teal,!!heavy,quiet)
         if(finisher&&!quiet){
           // The chop lands down the centreline. The outer arc is still the
           // complete damage area, with no delayed or second impact.
@@ -433,38 +394,42 @@ function particles(c:Pen,b:Battle,s:Combat,list:Particle[],size:number,opts:Sett
           c.beginPath()
           c.moveTo(x+dx*.32,y+dy*.32-116)
           c.quadraticCurveTo(x+dx,y+dy-99,x+dx,y+dy-28)
-          c.lineWidth=12;c.strokeStyle='#ffbf549e';c.stroke()
-          c.lineWidth=4;c.strokeStyle='#ffffdc';c.stroke()
+          c.lineWidth=8;c.strokeStyle='#ffbf549e';c.stroke()
+          c.lineWidth=2.5;c.strokeStyle='#ffffdc';c.stroke()
           star(c,{x:x+dx,y:y+dy-28},26,gold)
         }
       }
     }
     if(k==='impact'&&age<300&&e.zone&&!list.some(q=>p.start===q.start&&q.event.kind==='parry')){
       const z=e.zone,f=age/300
-      if(z.shape==='sector')swing(c,p.screen,angle(z.aim),z.half,z.radius*scaleX,z.index===1?-1:1,f,'#ff8e49',false)
+      if(z.shape==='sector')imprint(c,p.screen,angle(z.aim),z.half,z.radius*scaleX,z.index===1?-1:1,f,'#ff8e49',false,quiet)
       else if(z.shape==='circle'){
         c.globalAlpha=1-f
-        arc(c,x,y,z.radius*scaleX*(duel?1:.72+.28*Math.sqrt(f)),0,PI,10*(1-f)+1,gold,.8)
+        if(!quiet&&z.kind==='slam')fracture(c,x,y,z.radius*scaleX,f)
+        arc(c,x,y,z.radius*scaleX*(duel?1:.72+.28*Math.sqrt(f)),0,PI,5*(1-f)+1,gold,.8)
       }
     }
     if(k==='spell'&&e.origin&&age<350){
-      c.globalAlpha=1-age/350
-      c.beginPath()
-      c.moveTo(X(e.origin.x),Y(e.origin.y)-53);c.lineTo(x,y-43)
-      c.lineWidth=17;c.strokeStyle='#34e3ff77';c.stroke()
-      c.lineWidth=4;c.strokeStyle='#ebffff';c.stroke()
+      const landed=list.some(q=>q.start===p.start&&q.event.kind==='hit'&&q.event.target===e.target)
+      // Freeze the launch point before the hand lowers or starts another cut.
+      const origin=p.bolt??=s.blade?.channel&&s.blade.tip?{...s.blade.tip}:{x:X(e.origin.x),y:Y(e.origin.y)-77}
+      if(landed)lightning(c,origin.x,origin.y,x,y-43,age/350,quiet)
+      else if(!quiet){
+        c.globalAlpha=1-age/350
+        focus(c,origin.x,origin.y,1-age/350,false)
+      }
     }
     if(k==='roar'&&age<570){
       const f=age/570
       c.globalAlpha=1-f
       arc(c,x,y-108,quiet?60:39+360*f,0,PI,5,gold,.8)
     }
-    if(k==='evade'&&age<160&&!quiet){
-      c.globalAlpha=1-age/160
-      for(let i=-1;i<=1;i++){
-        c.beginPath();c.moveTo(x,y-37+14*i);c.lineTo(s.player.x,s.player.y-39+i*21)
-        c.strokeStyle=teal;c.lineWidth=5;c.stroke()
-      }
+    if(k==='dash'&&!quiet&&b.action?.kind==='dodge'&&b.action.start===p.start)
+      dashWake(c,p.screen,s.player,age,technique.dashTravel)
+    if(k==='evade'&&age<195&&!quiet){
+      const f=age/195
+      c.globalAlpha=(1-f)**2
+      for(let side=-1;side<=1;side+=2)arc(c,x,y-32,39+36*f,dir+side*PI/2,.88,5-4*f,teal,.8)
     }
     if(k==='bash'&&age<245){
       const f=age/245,r=quiet?51:24+52*(1-(1-f)**3)
@@ -479,21 +444,12 @@ function particles(c:Pen,b:Battle,s:Combat,list:Particle[],size:number,opts:Sett
       c.globalAlpha=1-f
       if(hero)arc(c,s.player.x,s.player.y,65,dir,.32,7,k==='hurt'?'#ff612a':'#afdeff',.8)
       if(parry||wall)arc(c,a,d,quiet?35:16+72*Math.sqrt(f),0,PI,6-5*f,tint,wall?.8:1)
-      if(!quiet){
-        if(parry&&f<.48)star(c,{x:a,y:d},52*(1-f*1.9),'#fffedf')
-        const count=wall?23:heavy||parry?18:7
-        for(let i=0;i<count;i++){
-          const fan=duel&&p.knock!==undefined&&(k==='hit'||k==='critical'||k==='counter'||k==='trample'||k==='bash')
-          const u=fan?p.knock!+sin(i*2.4)*1.36:i*2.4+.29,v=(1-(1-f)**3)*(heavy||parry||wall?112:59)*(.49+(i%4)*.16)
-          const sx=a+v*cos(u),sy=d+v*sin(u)+(wall?16:32)*f*f,tail=14*(1-f)
-          if(wall){
-            c.fillStyle=i%3?'#c4a8868c':'#ffe6c198'
-            c.beginPath();c.arc(sx,sy-36*f,6+16*f,0,tau);c.fill()
-          }else{
-            c.beginPath();c.moveTo(sx,sy);c.lineTo(sx+cos(u)*tail,sy+sin(u)*tail)
-            c.strokeStyle=i%3?tint:'#ffffe4';c.lineWidth=1+3*(1-f);c.stroke()
-          }
-        }
+      if(!quiet&&wall)fracture(c,a,d,129,f)
+      else if(!quiet){
+        const guarded=k==='shield'||k==='block'
+        const cracked=heavy&&list.some(q=>q.start===p.start&&q.event.kind==='break'&&q.event.target===e.target)
+        const kind=parry?'parry':guarded?'guard':cracked?'break':'hit'
+        contact(c,a,d,f,tint,!!heavy,kind,duel?p.knock:undefined)
       }
     }
     c.globalAlpha=clamp((800-age)/230)
@@ -505,7 +461,7 @@ function particles(c:Pen,b:Battle,s:Combat,list:Particle[],size:number,opts:Sett
     }
     if(opts.numbers&&p.label){
       const critical=k==='critical'
-      const shift=chain&&e.target!==undefined?(b.foes[e.target].role==='king'?171:144):116
+      const shift=e.target!==undefined?(b.foes[e.target].role==='king'?171:144):116
       // A charge shoves the player sideways; don't print the damage on the hood.
       const tx=duel&&hero?s.player.x+72*size:k==='trample'&&duel?x-62*size:x+(hero?54:parry?61:0)
       const rise=y-(hero?53+28*hits++:parry?51:shift)-(quiet?0:age*.082)
@@ -563,12 +519,35 @@ function comboMarks(c:Pen,b:Battle,q:Point,effects:Particle[],size:number,quiet:
   }
   c.restore()
 }
+function sidestep(c:Pen,q:Point,side:Point,sign:number,size:number,age:number,quiet:boolean){
+  // Project the escape vector before rotating the glyph so diagonal lanes
+  // follow the same foreshortening as the arena.
+  c.save()
+  c.translate(q.x,q.y-18)
+  c.rotate(atan2(sign*side.y*.8,sign*side.x))
+  const shift=quiet?0:10*(1-(1-clamp(age/160))**3)
+  c.translate(69+shift,0)
+  c.scale(min(1.45,size),min(1.45,size))
+  for(let i=0;i<2;i++){
+    c.beginPath()
+    c.moveTo(0,-13);c.lineTo(12,0);c.lineTo(0,13)
+    c.lineWidth=12;c.strokeStyle='#092126ed';c.stroke()
+    c.lineWidth=6;c.strokeStyle=i?'#f0fffa':teal;c.stroke()
+    c.translate(16,0)
+  }
+  c.restore()
+}
+
 function overlay(c:Pen,b:Battle,s:Combat,cast:Enemy[],effects:Particle[],scale:number,opts:Settings,bars:number[],top:number,bottom:number,previewAim?:Point){
   const size=max(1,.61/scale),q=s.player,m=b.action,t=b.time
   c.save()
   c.textAlign='center'
   c.lineJoin='round'
   c.lineCap='round'
+  if(m?.kind==='spell'&&t<m.impact){
+    const tip=s.blade!.tip!
+    focus(c,tip.x,tip.y,s.blade!.channel!,opts.reduced)
+  }
   if(s.blade!.block)arc(c,q.x,q.y,55,s.face,80*PI/180,7,b.parryEnd>t?teal:gold,.8)
   if(b.shieldEnd>t)arc(c,q.x,q.y,61,0,PI,3,'#9dd0ff',.8)
   if(b.perfectEnd>t)badge(c,q.x+44,q.y-67,.76*size,'sword',(b.perfectEnd-t)/C.perfectBonusMs)
@@ -577,9 +556,9 @@ function overlay(c:Pen,b:Battle,s:Combat,cast:Enemy[],effects:Particle[],scale:n
   const preview=opts.zones&&(b.setup.mode==='targets'||duel)&&ready
   const blade=m?.stage&&m.impact>=t?m:undefined
   const stage=blade?.stage??(b.comboUntil>=t?b.combo+1:1)
-  const reach=opts.zones&&(preview||blade)?attackFor(b.setup,stage):undefined
+  const reach=opts.zones&&(preview||blade)?duelAttacks[stage-1]:undefined
   const bearing=blade?.direction??previewAim??b.face
-  const predicted=chainEnabled(b)&&ready&&(opts.zones||opts.hints)?duelReach(b,bearing,stage,b.duelMove):undefined
+  const predicted=ready&&(opts.zones||opts.hints)?duelReach(b,bearing,stage,b.duelMove):undefined
   if(opts.zones){
     arc(c,768,538,stag.arenaRadius*scaleX,0,PI,3,'#ffe0a49e',.8)
     arc(c,q.x,q.y,stag.hero.radius*scaleX,0,PI,2,teal,.8)
@@ -606,6 +585,8 @@ function overlay(c:Pen,b:Battle,s:Combat,cast:Enemy[],effects:Particle[],scale:n
     const f=b.foes[i],e=cast[i],p=e.pose!,z=f.windup
     if(!f.hp)continue
     const king=f.role==='king'
+    if(!opts.reduced&&z?.kind==='charge'&&t>z.impact)
+      chargeWake(c,e.x,e.y,e.direction,t-z.impact)
     if(opts.zones){
       const contact=predicted?predicted.targets.includes(f):reach&&touchesBlade(b.player,bearing,reach.radius,reach.angle,f)
       arc(c,e.x,e.y,scaleX*f.radius,0,PI,contact?4:2,contact?teal:'#ffc286',.8)
@@ -656,9 +637,25 @@ function overlay(c:Pen,b:Battle,s:Combat,cast:Enemy[],effects:Particle[],scale:n
         badge(c,x-23*size,y+h/2,.84*size,'break',clamp((f.brokenUntil-t)/technique.breakMs))
     }
     const y=max(top+23*size,e.y-(king?p.open?144:189:145))
-    if(p.open&&!f.counterSpent)badge(c,e.x,y,size,'break',clamp((f.openUntil-t)/C.openingMs))
+    if(p.open&&!f.counterSpent){
+      const left=clamp((f.openUntil-t)/C.openingMs)
+      badge(c,e.x,y,size,'break',left)
+      if(opts.hints){
+        // Paired shrinking arcs leave the centre of the stagger pose clear.
+        const r=king?81:56
+        for(const side of [0,PI]){
+          arc(c,e.x,e.y,r,side,.84,10,'#081b24',.66)
+          arc(c,e.x,e.y,r,side,.84*left,5,teal,.66)
+        }
+      }
+    }
     if(z){
       const progress=clamp((t-z.start)/(z.impact-z.start))
+      if(opts.hints&&z.kind==='charge'&&m?.kind!=='dodge'){
+        const guide=chargeGuide(b.player,f,z,t)
+        if(guide.positive)sidestep(c,q,guide.side,1,size,t-z.lock,opts.reduced)
+        if(guide.negative)sidestep(c,q,guide.side,-1,size,t-z.lock,opts.reduced)
+      }
       if(z.kind==='charge'||z.kind==='slam'||z.kind==='signal')
         badge(c,e.x+(z.kind==='slam'?72:0),y,size,'pierce',1-progress)
       if(z.kind==='roar'){
@@ -673,7 +670,7 @@ function overlay(c:Pen,b:Battle,s:Combat,cast:Enemy[],effects:Particle[],scale:n
     }
   }
   particles(c,b,s,effects,size,opts,top)
-  if(chainEnabled(b))comboMarks(c,b,q,effects,max(1,.8/scale),opts.reduced,bottom)
+  comboMarks(c,b,q,effects,max(1,.8/scale),opts.reduced,bottom)
   c.restore()
 }
 
@@ -687,57 +684,26 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
   const c=canvas.getContext('2d',{willReadFrequently:cpuRenderer})!
   const {update}=projection(b)
   const cursor={x:0,y:0},bars:number[]=[]
-  // Sample the live sword bone. A short fading edge follows the actual swing
-  // and is independent of the floor telegraph and the simulation.
-  const edge=Array.from({length:14},()=>({x:0,y:0,hx:0,hy:0,t:0}))
-  let head=0,count=0,stroke=-1
+  const heroEdge=bladeRibbon(),enemyEdges=b.foes.map(()=>bladeRibbon())
   function bladeTrail(visual:Combat){
-    const a=b.action,tip=visual.blade?.tip
-    const duel=usesKingCombat(b.setup)
-    const palm=visual.blade?.chain&&visual.blade.palm
-    const fade=palm?a?.stage===3?100:78:duel?55:105
-    if(!b.setup.quick||!field||opts.reduced||!a?.stage||!tip||b.time>a.impact+(palm?176:duel?55:160))return
-    if(palm&&b.time<a.start+(a.impact-a.start)*.34)return
-    if(a.start!==stroke){head=count=0;stroke=a.start}
-    const n=edge.length,prev=edge[(head+n-1)%n]
-    if(!count||prev.t!==b.time){
-      const p=edge[head]
-      p.x=tip.x;p.y=tip.y;p.t=b.time
-      if(palm){p.hx=palm.x;p.hy=palm.y}
-      head=(head+1)%n
-      count=Math.min(n,count+1)
+    if(!field||opts.reduced)return
+    const a=b.action,h=visual.blade!,t=b.time
+    if(a?.stage&&t>=a.start+(a.impact-a.start)*(a.stage===4?.61:.34)&&t<=a.impact+176){
+      const color=a.stage>=3?gold:a.stage===2?'#a2deff':teal
+      heroEdge(c,a.start,t,h.tip!,h.palm!,color,a.stage>=3)
     }
-    c.save()
-    c.lineCap='round'
-    c.beginPath()
-    for(let i=1;i<count;i++){
-      const p=edge[(head+n-i)%n],q=edge[(head+n-1-i)%n]
-      const weight=1-(b.time-q.t)/fade
-      if(weight<=0)break
-      const color=a.stage>=3?gold:palm&&a.stage===2?'#a2deff':teal
-      if(palm){
-        c.beginPath()
-        c.moveTo(p.x,p.y);c.lineTo(q.x,q.y)
-        c.lineTo(q.hx+(q.x-q.hx)*.36,q.hy+(q.y-q.hy)*.36)
-        c.lineTo(p.hx+(p.x-p.hx)*.36,p.hy+(p.y-p.hy)*.36)
-        c.globalAlpha=weight*(a.stage===3?.46:.31)
-        c.fillStyle=color;c.fill()
-      }
-      c.beginPath()
-      c.moveTo(p.x,p.y);c.lineTo(q.x,q.y)
-      c.globalAlpha=.44*weight
-      c.strokeStyle=color;c.lineWidth=weight*8
-      c.stroke()
-      c.globalAlpha=.9*weight
-      c.strokeStyle='#fffff0';c.lineWidth=weight*2.2;c.stroke()
+    for(const e of visual.enemies){
+      const pose=e.pose!,z=b.foes[e.id].windup
+      if(!z||t<z.lock||pose.wind<.76||!(z.shape==='sector'||pose.slam))continue
+      enemyEdges[e.id](c,z.start,t,pose.tip!,pose.palm!,'#ff964e',e.kind==='king')
     }
-    c.restore()
   }
   const resource=cached??load()
   cached=undefined
   window.clearTimeout(expiry)
   let field:Battlefield|null=null
-  let width=0,height=0,quality=1,slow=0,samples=0,offset={x:0,y:0},zoom=1
+  const resolution=adaptive()
+  let width=0,height=0,offset={x:0,y:0},zoom=1
   let viewport:ReturnType<typeof view>
   let last=0
   function measure() {
@@ -750,8 +716,8 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
       : Math.min(height*2.1,Math.max(width,Math.min(area.offsetHeight*1.8,width*1.25))))
     viewport=view(width,height,fieldWidth,top,bottom)
     stage.style.width=fieldWidth+'px'
-    const targetWidth=Math.min(canvas.dataset.renderer==='canvas'?1056:phone?1440:1536,fieldWidth*Math.min(devicePixelRatio,phone?1.8:1.4))
-    const pixels=Math.max(690,Math.round(targetWidth*quality/3)*3)
+    const targetWidth=fieldWidth*Math.min(devicePixelRatio,phone?1.8:1.5)
+    const pixels=resolution.width(canvas.dataset.renderer==='canvas'?Math.min(1056,targetWidth):targetWidth,phone)
     if (pixels!==canvas.width) {
       canvas.width=pixels
       canvas.height=pixels*2/3
@@ -771,7 +737,7 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
     canvas.dataset.renderer='canvas'
     stage.classList.add('sb-software')
     measure()
-    stage.style.backgroundImage='url('+backdrops[2]+')'
+    stage.style.backgroundImage='url('+court+')'
     void prepareBlades()
   }
   void resource.then(({canvas:world,field:live,controller})=>{
@@ -788,16 +754,7 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
   function paint(mouse:Point|null,alpha=1,paused=false) {
     if (!width || !height) return
     const stamp=performance.now()
-    if (!paused && quality>.56 && last) {
-      const ms=stamp-last
-      if (ms>27) slow++
-      // Do not wait for 80 slow frames to reduce the pixel load. Ignore
-      // a single hitch (shader warm-up, resize, returning to the tab).
-      if (++samples>=18 || (ms>64&&slow>=4)) {
-        if (slow>=7 || (ms>64&&slow>=4)) {quality=quality===1&&ms<80?.76:.56;measure()}
-        slow=samples=0
-      }
-    }
+    if(resolution.frame(paused||!last?0:stamp-last))measure()
     last=paused?0:stamp
     const {s,cast,particles,shake}=update(alpha,opts.reduced)
     // In landscape, briefly frame the whole party before the melee closes.
@@ -805,8 +762,7 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
     const room=viewport.bottom-viewport.top
     const compact=usesKingCombat(b.setup)&&width>height&&room<350
     const fit=Math.min(1,room/((compact?606:usesKingCombat(b.setup)?584:670)*viewport.scale))
-    const t=opts.reduced||b.setup.quick||b.setup.mode==='charge'||b.setup.mode==='targets'?0:Math.min(1,b.time/2600)
-    const intro=width>height && room<740 && fit<1 ? 1-t*t*(3-2*t) : 0
+    const intro=width>height && room<740 && fit<1 ? 1 : 0
     zoom=1-(1-fit)*intro
     const camera={...viewport,scale:viewport.scale*zoom}
     offset=follow(camera,s.player)
@@ -816,7 +772,7 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
     const top=Math.round(viewport.top+35-(s.player.y-139)*camera.scale)
     // Put the combo beside the player on short screens so the opening
     // formation and crown have room above the hero and potion belt.
-    const clearance=compact?48:chainEnabled(b)?32+42*max(1,.8/camera.scale):60
+    const clearance=compact?48:32+42*max(1,.8/camera.scale)
     const bottom=Math.round(viewport.bottom-(s.player.y+clearance)*camera.scale)
     if(usesKingCombat(b.setup)&&b.foes[0].hp){
       // Leave the stagger at the south wall above the buttons. Keep the
@@ -837,14 +793,19 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
       marker.style.transform='translate('+point.left+'px,'+point.top+'px) rotate('+point.angle+'rad)'
     }
     while (compass.childElementCount>used) compass.lastElementChild!.remove()
-    try { field?.render(s,canvas.width,opts.reduced) }
+    // Only shade the portion visible on portrait screens. Keep the full
+    // projection for aiming, off-screen indicators and actor shadow casters.
+    const pad=10,worldWidth=1536*camera.scale
+    const left=Math.max(0,(-offset.x-pad)/worldWidth)
+    const right=Math.min(1,(width-offset.x+pad)/worldWidth)
+    try { field?.render(s,canvas.width,opts.reduced,left,right) }
     catch(error) { console.warn('Using sprite battlefield',error);fallback() }
     if(mouse)project(cursor,mouse)
     draw(c,s,cursor,opts.reduced,mouse?'mouse':'idle',!!field)
     bladeTrail(s)
     // Hover previews the same ground bearing that a click would commit.
     // This never changes the simulation's walking or guarding direction.
-    const aim=chainEnabled(b)&&mouse?toward(b.player,anchor(mouse)):undefined
+    const aim=mouse?toward(b.player,anchor(mouse)):undefined
     overlay(c,b,s,cast,particles,camera.scale,opts,bars,(viewport.top-offset.y)/camera.scale,(viewport.bottom-offset.y)/camera.scale,aim)
     return aim
   }
@@ -861,7 +822,7 @@ export function battleScene(root:HTMLElement,b:Battle,signal:AbortSignal,
     for(const foe of b.foes){
       if(!foe.hp)continue
       const king=foe.role==='king'
-      const height=(king?67:44)*(b.setup.quick?(king?.85:.93):1)
+      const height=(king?67:44)*(king?.85:.93)
       const dx=(floor.x-foe.x)*scaleX/(king?42:25)
       const dy=((floor.y-foe.y)*scaleY+height)/height
       const distance=dx*dx+dy*dy

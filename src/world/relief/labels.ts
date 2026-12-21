@@ -50,7 +50,7 @@ export function labels(invalidate:()=>void,signal?:AbortSignal,elevation=ground)
     button.dataset.castle=home
     button.dataset.owner=String(id)
     button.style.setProperty('--tone',color)
-    button.innerHTML=`<span class="castle-target"></span><span class="banner"><span class="handle">${handle}</span>
+    button.innerHTML=`<span class="atlas-ring" aria-hidden="true"></span><span class="castle-target"></span><span class="banner"><span class="handle">${handle}</span>
       <span class="land-count">${icon('Hexagon',14)}<b></b></span></span>`
     banners.append(button)
     return {button,portrait:false,banner:button.querySelector('.banner') as HTMLElement,badge:button.querySelector('.castle-target') as HTMLElement}
@@ -128,6 +128,7 @@ export function labels(invalidate:()=>void,signal?:AbortSignal,elevation=ground)
     if(claims.hidden!==hide)claims.hidden=hide
     claims.classList.toggle('small',tight)
     banners.classList.toggle('compact',tight)
+    banners.classList.toggle('regional',hide&&!resources)
     banners.classList.toggle('show-targets',tight && scale>=38)
     const occupied=obstacles.slice()
     if(!hide)for(const {el,x,z,height,round} of pins){

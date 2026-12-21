@@ -3,7 +3,7 @@ import { GATE, warded } from './combat.ts'
 import type { BladePose, Combat, Point, Warning } from './combat.ts'
 import rects from './art/rects.json'
 import bladeRects from './art/stag-rects.json'
-import { anchor, pose } from './poses.ts'
+import { anchor, pose, stagFrames } from './poses.ts'
 import type { Role } from './poses.ts'
 import { braziers, channel, standards } from './field.ts'
 
@@ -223,6 +223,12 @@ function figure(c:Pen,p:Point,kind:Role,bearing:number,stride:number,hit:number,
     if(frame>=17)frame-=16
     if(hero&&blade.bash)frame=30
     else if(hero&&blade.block)frame=29
+    else if(hero&&blade.channel)frame=stagFrames.channel
+    else if(hero&&dash>0&&!reduced)frame=stagFrames.dash+(dash>.15?0:dash>.08?1:2)
+    else if(hero&&blade.counter&&(wind||release))frame=stagFrames.counter+(wind?0:release>.79?1:2)
+    else if(king&&blade.charge)frame=blade.rush?stagFrames.rush:stagFrames.brace
+    else if(king&&(blade.deflect??0)>.25)frame=stagFrames.deflect
+    else if(king&&blade.slam&&(wind||release))frame=stagFrames.slam+(wind?wind<.37?0:1:release>.55?2:3)
     else if(hero&&blade.chain){
       const {beat,phase}=blade.chain
       frame=17+(beat-1)*4+(phase<.83?0:phase<1.15?1:phase<1.6?2:3)
@@ -235,6 +241,11 @@ function figure(c:Pen,p:Point,kind:Role,bearing:number,stride:number,hit:number,
   const sprite=blade?bladeSprites[gear]:sprites[kind],sheet=blade?art:rects[kind]
   const [x,y,w,h,l,top]=sheet.frames[row*sheet.columns+frame]
   const scale=size/sheet.size
+  if(blade?.tip&&(hero?blade.channel:blade.glint)){
+    const [tx,ty]=art.tips[hero?row:2*row+Number(frame!==0)]
+    blade.tip.x=p.x+tx*scale
+    blade.tip.y=foot+ty*scale
+  }
   const left=scale*l-size/2,dy=scale*top-size*(blade?art.anchor:anchor)
   if(!blade&&shadow.naturalWidth && sprite?.naturalWidth){
     const ratio=shadow.naturalWidth/sprite.naturalWidth
@@ -422,7 +433,7 @@ function ward(c:Pen,x:number,y:number,t:number){
 
 export function draw(c: Pen, s: Combat, pointer: Point, reduced: boolean, reticle:'idle'|'aim'|'mouse'='mouse', live=false) {
   c.clearRect(0,0,1536,1024)
-  if(!live)outdoors(c,s,reduced)
+  if(!live&&!s.blade)outdoors(c,s,reduced)
   const t = reduced ? 0 : s.seconds
   if (s.phase === 'exit') {
     ellipse(c,GATE.x,GATE.y,97,58,'#07473dc2')

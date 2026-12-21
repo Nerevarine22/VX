@@ -1,3 +1,4 @@
+import court from './art/court.webp'
 import march from './art/march.webp'
 import pass from './art/pass.webp'
 import rise from './art/rise.webp'
@@ -27,7 +28,7 @@ export function prepareBlades(){
     }
     const actors=(['hero','king','shield','sword','spear','bow'] as const).map(key=>
       bladeSprites[key]=load(images['./art/stag-'+key+'.webp']))
-    blades=Promise.allSettled([...actors,load(rise)].map(img=>img.decode()))
+    blades=Promise.allSettled([...actors,load(court)].map(img=>img.decode()))
   }
   return blades
 }

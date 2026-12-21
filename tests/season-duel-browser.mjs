@@ -1,10 +1,10 @@
-// Run against npm run season:local. Only the normal local practice path is used.
+// Run against npm run world:local. Only the normal local practice path is used.
 import assert from 'node:assert/strict'
 import {existsSync,mkdirSync} from 'node:fs'
 import {chromium} from 'playwright'
 import {drive,observeArena} from './season-driver.mjs'
 
-const url=process.env.SEASON_ORIGIN||'http://127.0.0.1:4188'
+const url=process.env.SEASON_ORIGIN||'http://127.0.0.1:4175'
 const dir='test-results/stag/duel'
 mkdirSync(dir,{recursive:true})
 const browser=await chromium.launch({channel:existsSync(chromium.executablePath())?undefined:'chrome',args:['--enable-unsafe-swiftshader']})
@@ -32,12 +32,15 @@ async function run(touch){
     assert.deepEqual(overlaps,[],name+' '+JSON.stringify(p.viewportSize()))
   }
   try{
-    await p.goto(url+'/?season&drill=duel')
+    await p.goto(url+(touch?'/?raids&drill=full':'/?raids&drill=duel'))
     await p.waitForSelector('canvas[data-renderer=three]')
     await p.waitForSelector('[data-duel-start]')
     await p.waitForTimeout(330)
     const s=await p.evaluate(()=>window.readArena())
     assert.equal(s.ticks,0)
+    assert.equal(new URL(p.url()).searchParams.get('drill'),'duel')
+    assert.equal(await p.locator('#sb-sp').innerText(),'120 / 120')
+    assert.equal(await p.locator('[data-compare]').count(),0)
     assert.deepEqual(s.foes.map(e=>e.role),['king','shield'])
     await shot('start')
     await layout()
@@ -49,8 +52,25 @@ async function run(touch){
     const paused=await p.evaluate(()=>window.readArena().ticks)
     await p.waitForTimeout(280)
     assert.equal(await p.evaluate(()=>window.readArena().ticks),paused)
+    await act('.sb-graphics summary')
+    const change=(setting,level)=>p.selectOption('[data-quality='+setting+']',level)
+    const selected=setting=>p.inputValue('[data-quality='+setting+']')
+    assert.equal(await selected('preset'),touch?'medium':'high')
+    await change('preset','low')
+    await p.waitForFunction(()=>document.querySelector('.sb-live').width<=1056)
+    await change('shadows','high')
+    assert.equal(await selected('preset'),'custom')
+    assert.equal(await selected('particles'),'low')
+    await change('preset','medium')
+    for(const option of ['shadows','vegetation','post','particles','resolution'])assert.equal(await selected(option),'medium')
+    await change('preset','high')
+    await p.waitForFunction(()=>document.querySelector('.sb-live').width>1056||innerWidth<500)
+    await shot('graphics')
+    assert.equal(await p.evaluate(()=>window.readArena().ticks),paused)
+    await act('.sb-graphics summary')
     await act('[data-retry]')
     await p.waitForFunction(()=>window.readArena?.()?.ticks<45)
+    assert.equal(await selected('preset'),'high')
     if(process.argv.includes('--win')){
       await drive(p,touch)
       await p.waitForSelector('[data-do=practice-exit]')
@@ -71,14 +91,19 @@ async function run(touch){
     }
     await act('.sb-exit')
     await act('.sb-forfeit')
-    await p.waitForSelector('#ks-shell:visible')
-    if(touch)await act('#ks-brief [data-do=toggle]')
+    await p.waitForSelector('#board .capital')
+    assert.equal(new URL(p.url()).search,'')
+    assert.equal(await p.locator('#ks-shell, [data-action=defense], [data-action=raid-test]').count(),0)
     await shot('map')
     await act('[data-do=duel]')
     await p.waitForSelector('[data-duel-start]')
-    assert(actions.every(v=>v==='join'||v==='view'))
+    assert.equal(await p.locator('main').getAttribute('inert'),'')
+    await p.goBack()
+    await p.waitForSelector('#battle',{state:'hidden'})
+    assert.equal(await p.locator('main').getAttribute('inert'),null)
+    assert.deepEqual(actions,[])
     assert.deepEqual(errors,[])
-    console.log('PASS',name,'start gate, charging, pause, retry, layout, map re-entry, no campaign writes')
+    console.log('PASS',name,'start gate, charging, pause, presets, custom quality, retry, layout, map re-entry, no campaign writes')
   }catch(e){
     await shot('failure')
     console.log(errors,actions,(await p.locator('body').innerText()).slice(-330))

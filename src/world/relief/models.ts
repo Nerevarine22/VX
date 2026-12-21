@@ -38,32 +38,47 @@ function tree(pine:boolean) {
 // Indexed rings keep the map crowns inexpensive even in a dense valley.
 // Vary the lower hem and rotate each tier so the silhouette breaks in
 // several directions. Sunlit tips are warmer, shaded boughs bluer.
-function forest(kind:'pine'|'oak'|'grove'|'stone',far=false){
+type Woodland='pine'|'oak'|'grove'|'stone'|'cedar'|'birch'
+function forest(kind:Woodland,far=false){
   const design:Design={positions:[],colors:[],indices:[]}
   const {positions,colors,indices}=design
   const stone=kind==='stone'
+  const leaves=far||stone?undefined:[] as number[]
+  if(leaves)design.foliage=leaves
+  // Each overlapping branch tier receives its own radial patch of needles
+  // or leaves. The UVs turn with the mesh and are independent of the camera.
+  let cluster=0
   // Omit the caps hidden in the ground and inside the crown.
   function trunk(x:number,z:number,k:number){
     const n=far?3:5
+    const birch=kind==='birch'
     for(let i=0;i<n;i++){
       const a=i*Math.PI*2/n,c=Math.cos(a),s=Math.sin(a)
       const p=positions.length/3,q=i===n-1?p+2-2*n:p+2
       const light=.74-.25*c+.12*s
-      positions.push(x+.05*c*k,-.04*k,z+.05*s*k,x+.028*c*k,.42*k,z+.028*s*k)
-      colors.push(.46*light,.31*light,.2*light,0,.31*light,.23*light,.16*light,0)
+      positions.push(x+.05*c*k,-.04*k,z+.05*s*k,x+.028*c*k,(birch?.71:.42)*k,z+.028*s*k)
+      if(birch)colors.push(.695*light,.68*light,.62*light,0,.86*light,.833*light,.713*light,0)
+      else colors.push(.46*light,.31*light,.2*light,0,.31*light,.23*light,.16*light,0)
       indices.push(p,p+1,q,q,p+1,q+1)
     }
   }
   function point(x:number,y:number,z:number,light:number){
     positions.push(x,y,z)
+    // Overview crowns occupy just a few pixels. Suppress hot points
+    // and deepen the lower boughs in place of local contact shadows.
+    if(far)light=Math.min(1.14,light*(.64+.23*y))
     if(stone)colors.push(.77*light,.721*light+.033,.57*light+.156,1)
     else colors.push(light*(.52+.38*light),light,.37+.536*light,1)
   }
   function crown(x:number,y:number,z:number,r:number,h:number,gain:number,turn:number,n:number,fir=false){
     const start=positions.length/3
+    const variant=cluster++%2
+    const uv=(u:number,v:number)=>leaves?.push((variant+.5+.49*u)*.5,1-((fir?0:1)+.5+.49*v)*.5)
+    if(leaves)while(leaves.length<2*start)leaves.push(-1,-1)
+    uv(0,0)
     const steps=far&&fir?1:2
     const bottom=start+1+n*steps
-    point(x-.12*r,y+h,z+.064*r,gain*(fir?1.32:1.39))
+    point(x-.12*r,y+h*(stone?.827:1),z+.064*r,gain*(fir?1.32:1.39))
     for(let row=0;row<steps;row++)for(let i=0;i<n;i++){
       const a=turn+i*2*Math.PI/n+row*(fir?.075:.24)
       const c=Math.cos(a),s=Math.sin(a),sun=.5-.43*c+.21*s
@@ -71,21 +86,25 @@ function forest(kind:'pine'|'oak'|'grove'|'stone',far=false){
       const tooth=fir&&i%2===0
       // Irregular skirts make the lower branches visible between tiers.
       const fork=Math.cos(3*a+turn)+.48*Math.sin(5*a)
-      const width=fir?(rim?(tooth?1.1:.70):(tooth?.47:.33)):(rim?.9:.82)
+      const width=fir?(rim?(tooth?1.1:.70):(tooth?.47:.33)):stone?(rim?1:.811):(rim?1:.67)
       const d=r*width*(1+(fir?.11:.156)*fork)
-      const level=fir?(rim?(tooth?-.215:.02):.45):(rim?-.46:.5)
+      const level=fir?(rim?(tooth?-.215:.02):.45):stone?(rim?-.65:.651):(rim?-.12:.61)
       // A warmer leading needle and a dark folded edge make each bough
       // distinct from the one below it without extra geometry or normals.
       const shade=fir
         ?(tooth?.60:.29)+sun*(tooth?.78:.56)+(rim?.06:-.19)+.085*fork
         :(rim?.32:.636)+sun*.62+.087*fork
-      point(x+c*d,y+h*(level+(fir?.105:.145)*Math.sin(3*a+turn)),z+s*d*.91,shade*gain)
+      const pitch=stone?.28*c-.145*s:(fir?.105:.145)*Math.sin(3*a+turn)
+      point(x+c*d,y+h*(level+pitch),z+s*d*(stone?.782:.91),shade*gain)
+      const spread=rim?1:fir?.52:.59
+      uv(c*spread,s*spread)
       const from=start+1+row*n,l=from+i,b=from+(i+1)%n
       if(row===0)indices.push(start,b,l)
       else indices.push(l-n,b-n,l,l,b-n,b)
       if(rim)indices.push(l,b,bottom)
     }
     point(x,y-h*(fir?.24:.96),z,gain*.4)
+    uv(0,0)
   }
   function fir(x:number,z:number,k:number,layers:number,segments:number){
     trunk(x,z,k)
@@ -95,7 +114,38 @@ function forest(kind:'pine'|'oak'|'grove'|'stone',far=false){
         .79+.418*t,i*1.739+x*7,i===layers-1&&segments===12?10:segments,true)
     }
   }
-  if(kind==='pine')fir(0,0,1,far?3:4,far?5:12)
+  if(kind==='pine'){
+    fir(0,0,1,far?3:5,far?5:14)
+    if(!far){
+      // Saplings soften the gap under the lower branches. Stay inside
+      // the existing stand so that roads and gate approaches remain clear.
+      fir(-.19,.12,.43,3,6)
+      fir(.166,.159,.31,2,6)
+    }
+  }
+  if(kind==='cedar'){
+    // Broad shelves and a windswept tip against the upright spruce.
+    trunk(0,0,1)
+    for(let i=0;i<4;i++){
+      const x=.025*i-.057
+      crown(x,.296+.169*i,.014*i,.332-.049*i,.206+.018*i,.81+.134*i,i*1.183,far?5:12,true)
+      if(!far&&i<3)crown(x+.129,.265+.164*i,-.077,.19-.028*i,.162,.86+.1*i,.61+i,8,true)
+    }
+  }
+  if(kind==='birch'){
+    for(const side of [-1,1]){
+      const x=.102*side,z=.061*side,k=side<0?1:.784
+      trunk(x,z,k)
+      crown(x,.702*k,z,.192*k,.367*k,1.05,.43*side,far?4:8)
+      if(!far){
+        for(let i=0;i<5;i++){
+          const a=i*2.4+side
+          crown(x+.127*k*Math.cos(a),(.49+i*.073)*k,z+.132*k*Math.sin(a),
+            (.124-.008*i)*k,.211*k,.854+i*.067,a,6)
+        }
+      }
+    }
+  }
   if(kind==='oak'){
     trunk(0,0,1)
     if(far)crown(0,.548,0,.355,.379,1,0,5)
@@ -110,6 +160,11 @@ function forest(kind:'pine'|'oak'|'grove'|'stone',far=false){
       crown(.092,.627,-.058,.179,.182,.97,.83,5)
       crown(-.096,.695,.006,.214,.211,1.12,.36,6)
       crown(.003,.614,.167,.122,.137,1.03,.64,4)
+      for(let i=0;i<12;i++){
+        const a=i*2.4,r=.249-.014*(i%5)
+        const y=.435+.087*(i%4)
+        crown(r*Math.cos(a),y,r*Math.sin(a),.09,.101,.87+.07*(i%4)-.19*Math.cos(a),a,5)
+      }
     }
   }
   if(kind==='grove'){
@@ -126,10 +181,14 @@ function forest(kind:'pine'|'oak'|'grove'|'stone',far=false){
       indices.push(j,j+1,j+2)
     }
   }
-  if(stone){
-    crown(0,.074,0,.208,.153,1,.48,6)
+  if(leaves)while(leaves.length<positions.length/3*2)leaves.push(-1,-1)
+  if(stone&&far){
+    crown(0,.064,0,.233,.125,1,.48,4)
+  }else if(stone){
+    crown(0,.069,0,.209,.138,1,.48,7)
     crown(-.165,.041,.066,.114,.092,.96,1.32,5)
     crown(.152,.037,.113,.089,.061,1.11,.24,4)
+    crown(-.078,.016,-.164,.071,.054,1.13,.67,4)
   }
   return design
 }
@@ -141,7 +200,7 @@ function rocks(){
   return design
 }
 function bridge(map=false){
-  const {box,design}=model()
+  const {box,cyl,lamp,design}=model()
   const stone='#b8a88e',oak='#75442e'
   for(const s of [-1,1]){
     box(.423*s,-.126,0,.172,.318,.384,stone)
@@ -152,15 +211,22 @@ function bridge(map=false){
       if(map){
         box(.419*s,.136,.177*k,.072,.033,.086,'#644738')
         box(.419*s,.168,.177*k,.094,.036,.105,'#ebd4a4')
+        box(.419*s,.197,.177*k,.069,.023,.068,'#493436')
+        box(.419*s,.242,.177*k,.041,.072,.041,'#ffdc85')
+        lamp(.419*s,.242,.177*k,.18)
+        cyl(.419*s,.301,.177*k,.01,.051,.055,'#58372b',4,Math.PI/4)
         box(.359*s,-.022,.177*k,.077,.167,.077,'#827869')
       }
     }
   }
   for(let i=-7;i<=7;i++){
     const x=i*.063,y=.046+.079*(1-(i/7)**2)
-    const plank=map?['#b98558','#c79663','#a97550','#d3a06c'][Math.abs(i)%4]:i%3?'#aa7951':'#bb8b62'
+    const plank=map?['#99613e','#b27c4d','#9e6741','#bc884f'][Math.abs(i)%4]:i%3?'#aa7951':'#bb8b62'
     box(x,y,0,.063,.034,.321,plank,0,0,-x*.82)
-    if(map)continue
+    if(map){
+      if(i%2===0)for(const s of [-1,1])cyl(x,y+.018,s*.119,.009,.011,.009,'#473433',5)
+      continue
+    }
     for(const s of [-1,1]){
       const z=.169*s
       if(i%3===0)box(x,y+.024,z,.033,.147,.033,oak)
@@ -181,13 +247,15 @@ function bridge(map=false){
       if(i===3)continue
       const u=x+.07,h=.123-.405*u*u
       box(u,h-.042,z,.155,.063,.044,'#624333',0,0,-.806*u)
-      box(u,h+.087,z,.155,.024,.035,'#a5673d',0,0,-.806*u)
+      box(u,h+.087,z,.155,.031,.035,'#77462b',0,0,-.806*u)
+      box(u,h+.105,z,.155,.009,.037,'#edb968',0,0,-.806*u)
+      box(u,h+.021,z,.016,.15,.019,'#80543a',0,0,(i%2?1:-1)*.78)
     }
   }
   return design
 }
 function cottages(){
-  const {box,add,design}=model(-.255)
+  const {box,add,lamp,chimney,design}=model(-.255)
   const gable=new CylinderGeometry(1,1,1,3)
   const pane=new PlaneGeometry()
   // Timber-framed longhouse and two outbuildings around a little yard.
@@ -207,14 +275,20 @@ function cottages(){
     for(const s of [-1,1]){
       box(x+s*.066*k,.224*k,z,.209*k,.02*k,.256*k,roof,0,0,-s*.858)
       front(s*.102,.076,.016,.159,timber)
+      box(x+s*.127*k,.151*k,z,.021*k,.019*k,.26*k,timber)
+      box(x+s*.038*k,.22*k,z+.113*k,.011*k,.116*k,.01*k,timber,0,0,s*.57)
+      box(x+s*.121*k,.083*k,z-.011*k,.013*k,.154*k,.015*k,timber)
+      front(s*.066,.049,.06,.011,timber)
       front(s*.064,.095,.042,.068,timber)
       front(s*.064,.095,.026,.046,'#efbe6f',.109)
+      if(main)lamp(x+s*.064*k,.095*k,z+.11*k,.094)
       add(pane,x+s*.114*k,.091*k,z,[.054*k,.068*k,1],timber,[0,s*Math.PI/2,0])
     }
     if(main){
       box(x,.013,z,.26,.064,.237,'#968574')
       box(x+.074,.282,z-.043,.047,.187,.045,'#a58169')
       box(x+.074,.371,z-.043,.067,.023,.06,'#614535')
+      chimney(x+.074,.382,z-.043)
     }
   }
   return design
@@ -250,6 +324,13 @@ function landmark(beacon:boolean){
     cyl(0,h-.067,0,.185,.156,.087,'#864632')
     cyl(0,h+.069,0,.178,.241,.092,'#873922',10)
     cyl(0,h+.182,0,.029,.197,.164,'#b45937',10)
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6
+      box(.193*Math.sin(a),h+.014,.193*Math.cos(a),.025,.095,.03,'#654232',0,a)
+      box(.213*Math.sin(a),h-.116,.213*Math.cos(a),.099,.025,.089,'#684935',0,a)
+      box(.239*Math.sin(a),h-.077,.239*Math.cos(a),.012,.083,.013,'#79432e',0,a)
+      box(.239*Math.sin(a),h-.037,.239*Math.cos(a),.13,.014,.014,'#9b623d',0,a)
+    }
     box(0,h,.206,.091,.091,.241,'#704531')
     box(0,h,.298,.097,.097,.055,'#573d29')
   }
@@ -275,10 +356,12 @@ export function woodland(){
   return {bridge:bridge(),oak:tree(false),pine:tree(true),stone:rocks()}
 }
 
+export type DesignKey=Prop|'spire'|'gallery'|'cedar'|'birch'
 export function designs(){
-  const close={...movingDesigns(),round:keep(0),square:keep(1),bridge:bridge(true),
-    grove:forest('grove'),pine:forest('pine'),oak:forest('oak'),stone:forest('stone'),
+  const close={...movingDesigns(),round:keep(0),square:keep(1),spire:keep(0,true),gallery:keep(1,true),bridge:bridge(true),
+    cedar:forest('cedar'),birch:forest('birch'),grove:forest('grove'),pine:forest('pine'),oak:forest('oak'),stone:forest('stone'),
     houses:cottages(),fence:fence(),wheel:landmark(false),tower:landmark(true),sail:sailboat()}
-  const far={round:outpost(false),square:outpost(true),pine:forest('pine',true),oak:forest('oak',true)}
-  return (kind:Prop,small:boolean)=>small&&kind in far?far[kind as keyof typeof far]:close[kind]
+  const far={round:outpost(false),square:outpost(true),spire:outpost(false,true),gallery:outpost(true,true),
+    stone:forest('stone',true),cedar:forest('cedar',true),birch:forest('birch',true),pine:forest('pine',true),oak:forest('oak',true)}
+  return (kind:DesignKey,small:boolean):Design=>small&&kind in far?far[kind as keyof typeof far]:close[kind]
 }

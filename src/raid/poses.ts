@@ -2,6 +2,9 @@ import type { EnemyKind, Point } from './combat.ts'
 
 // Columns per facing in each baked sheet. A full run is two steps.
 export const frames = { rest:0, run:1, steps:12, brace:13, wind:14, strike:15, recover:16, count:17 }
+// Gear sheets share the base columns and append their own special poses.
+export const stagFrames = { channel:31, dash:32, counter:35, brace:17, rush:18, deflect:19, slam:20 }
+export const tipHeight=(gear?:string)=>gear==='king'?1.88:gear==='spear'?2.915:1.095
 export const headings = 8
 export const anchor = .757
 

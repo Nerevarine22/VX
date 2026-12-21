@@ -229,20 +229,20 @@ function relief(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,select:(id:nu
       landscape.rebuild(homes)
       region('[data-camera=all] b').textContent=String(homes.length)
     }
-    const {attacker,defender,stakes,reason}=previewRaid(game)
+    const raid=game.mode==='frontier'?null:previewRaid(game)
     marks=new Map()
-    if(!award&&!reason&&shared.showStakes){
-      if(!shared.defending)for(const id of stakes.win)marks.set(id,'capture')
-      for(const id of stakes.loss)marks.set(id,'risk')
+    if(raid&&!award&&!raid.reason&&shared.showStakes){
+      if(!shared.defending)for(const id of raid.stakes.win)marks.set(id,'capture')
+      for(const id of raid.stakes.loss)marks.set(id,'risk')
     }
-    const pair=[attacker,defender]
+    const pair=raid?[raid.attacker,raid.defender]:[]
     landscape.floor.write(territory,pair,marks,award?.transferred??[],shared.site,taken)
     const estates=holdings(homes,territory)
     goal=estates.sizes
     prior=sizes
     if(!award?.transferred.length||prior.length!==goal.length||reduced.matches)sizes=goal
     names.update(territory,estates.totals,marks,pair,shared.seat,shared.active?new Set():shared.available??new Set(),shared.site?.castle.home,placing?[]:[...taken])
-    const watching=shared.active&&attacker!==shared.seat
+    const watching=shared.active&&raid?.attacker!==shared.seat
     const legend=pair.map((id,i)=>{
       const text=watching?(i?'Defender':'Attacker'):shared.seat===null?realms[id].handle:(i?'Enemy land':'Your land')
       return `<span style="--tone:${realms[id].color}">${icon('Hexagon',15)}${text}</span>`

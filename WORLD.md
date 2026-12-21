@@ -1,5 +1,7 @@
 # Timeline Tactics · Shared world
 
+> Historical campaign notes. The playable client now contains the read-only frontier and King’s Duel. See [README.md](README.md) for current routes, controls and tests.
+
 ## Play
 
 Open the map to spectate, choose **Found a castle**, or select either shared test profile. During the public test, anyone can play, move, spend resources and change territory for seats 0 and 1 across the classic and raid maps. Tap your avatar to leave a test castle. A newly founded castle still requires its own private browser key or link. Keep the private launcher, invite file, Worker secrets and environment files out of screenshots, tickets, logs and version control.

@@ -1,9 +1,10 @@
+import { quality } from './quality.ts'
 import { AdditiveBlending, Color, DynamicDrawUsage, InstancedBufferAttribute,
   InstancedBufferGeometry, Mesh, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, type Vector3 } from 'three'
 import { braziers } from '../field.ts'
 import { warded, type Combat } from '../combat.ts'
 import type { company } from './actors.ts'
-import { zOf, type Lighting } from './light.ts'
+import { courtFires, zOf, type Lighting } from './light.ts'
 
 const {sin,cos,PI}=Math
 
@@ -92,7 +93,22 @@ export function magic(u:Lighting){
 
     const t=u.time.value
     used=0
-    if(s.room===2)for(const {x,y,scale} of braziers){
+    const count=quality.particles==='low'?10:quality.particles==='medium'?32:58
+    if(s.blade){
+      for(let i=0;i<courtFires.length;i++){
+        const [x,y]=courtFires[i],a=x-768,z=zOf(y+39)
+        const power=u.fires.value[i].w
+        if(u.grade.value)mote(a,65,z,u.grade.value>1?96:66,84,0xff731e,.28*power,0,0,62)
+        mote(a,68,z,18,29,0xff9130,.8*power,0,0,57)
+        if(reduced)continue
+        for(let j=0;j<(count===10?3:count===32?7:11);j++){
+          const age=(j*.315+t*(.83+j*.036)+i*.41)%1
+          const dx=9*sin(j*7.3+i*4+t*4)+age*age*10
+          mote(a+dx,65+age*25,z,5*(1-age),13*(1-age),0xff912c,.7,1,.21*sin(j+t),60)
+          mote(a+dx*1.5,70+age*95,z,1.1,2.5,0xffb347,.85*(1-age),1,-.25,60)
+        }
+      }
+    }else if(s.room===2)for(const {x,y,scale} of braziers){
       const h=177*scale,z=zOf(y),a=x-768
       mote(a,h+15,z,139,139,0xff5910,.62,0,0,58)
       for(let j=0;j<13;j++){
@@ -106,14 +122,14 @@ export function magic(u:Lighting){
     if(s.room===0)for(const dir of [-1,1]){
       mote(dir*71,70,zOf(118)+49,65,65,0xff6822,.77+.056*sin(t*8),0,0,36)
     }
-    if(!reduced)for(let i=0;i<53;i++){
+    if(!reduced)for(let i=0;i<count;i++){
       const x=(i*382.5+t*(13+(i%5)*7))%1712-856
       const z=(i*277)%1320-622+24*cos(t+i)
       const height=28+((1024+i*67-19*t)%127+127)%127
       const ember=s.room===2
       mote(x,height,z,ember?3:6,1.8+sin(i+t*4),ember?0xffad58:i%3?0xffda62:0xdafaab,.44+.32*cos(i+t*2),1,i+1.57*t)
     }
-    for(const trail of trails)for(let i=0;i<5;i++){
+    for(const trail of trails)for(let i=0;i<(count===10?2:5);i++){
       const f=(Math.abs(trail.stride/PI)+i*.19)%1
       const x=trail.x-cos(trail.heading)*(18+f*37)+sin(i*5.52)*14
       const z=trail.z-sin(trail.heading)*(18+f*38)+cos(i*1.99)*10
@@ -124,7 +140,21 @@ export function magic(u:Lighting){
     const power=reduced?0:s.cast/.55
     mote(x,y,z,28+power*39,29+power*39,0x04ffdf,.43+.28*power,0,0,11)
     mote(x,y,z,13+power*13,1.7,0xbfffff,.74,1,0,13)
-    if(s.dashTime>0&&!reduced)mote(s.player.x-768,55,zOf(s.player.y),103,124,0x19edd3,.39)
+    if(s.dashTime>0&&!reduced){
+      const a=s.dashAngle,dx=cos(a),dz=sin(a)
+      const w=s.dashTime/.21,x=s.player.x-768,z=zOf(s.player.y)
+      mote(x,48,z,84,93,0x19edd3,.33*w)
+      // Shoes rake two short fans off the stone. Place them behind the
+      // character so the cloak and the shield occlude them naturally.
+      for(let i=0;i<(count===10?6:16);i++){
+        const k=(1-w+i*.618)%1,side=(i%2?1:-1)*(15+20*k)
+        const d=(11+72*k)*w
+        const px=x-d*dx+dz*side,pz=z-d*dz-dx*side
+        const alpha=(1-k)*w
+        mote(px,5+12*k,pz,13+14*k,10+9*k,0xffd6a4,.31*alpha,0,0,2)
+        mote(px,10+43*k*(1-k),pz,4+12*w,1.7,i%3?0x7dffed:0xffda85,.94*alpha,3,-Math.atan2(.8*dz,dx),2)
+      }
+    }
     shield.visible=warded(s)
     if(shield.visible){
       const king=s.enemies.find(e=>e.kind==='king')!
@@ -132,6 +162,17 @@ export function magic(u:Lighting){
       for(let j=0;j<8;j++){
         const a=j*PI/4+t*.92
         mote(king.x-768+119*sin(a),120+18*sin(a*3+t),zOf(king.y+14)+120*cos(a),7,14,0xffb436,.96,1)
+      }
+    }
+    if(!reduced&&s.blade)for(const e of s.enemies){
+      const rush=e.pose?.rush
+      if(!rush)continue
+      const a=e.direction,dx=cos(a),dz=sin(a)
+      for(let i=0;i<(count===10?6:20);i++){
+        const f=(i*.619+t*2.83)%1,d=22+f*131,w=(i%2?1:-1)*(31+22*f)
+        const cx=e.x-768-d*dx+w*dz,cz=zOf(e.y)-d*dz-w*dx
+        mote(cx,7+24*f,cz,23+22*f,18+19*f,0xe2ad73,.43*rush*(1-f),0,0,4)
+        mote(cx,8+105*f*(1-f),cz,4+9*f,2,0xffac43,rush*(1-f),1,-a,5)
       }
     }
     for(const b of s.bolts){
@@ -165,6 +206,25 @@ export function magic(u:Lighting){
       const signal=fx.area?.label==='Signal burst'
       const color=signal?0xad50ff:fx.kind==='spark'||fx.kind==='dash'?0x27ffe3:0xff8625
       const bx=fx.x-768,bz=zOf(fx.y)
+      if(fx.kind==='debris'){
+        const chips=count===10?5:count===32?11:17
+        for(let i=0;i<chips;i++){
+          const angle=i*2.4
+          const r=(32+17*(i%5))*(1-(1-f)**3)
+          const h=3+(140+i%4*48)*f*(1-f)
+          const dx=r*sin(angle),dz=r*cos(angle)
+          if(i%2===0)mote(bx+dx,h*.43,bz+dz,16+20*f,13+18*f,0xe2ba86,.39*(1-f)**2)
+          mote(bx+dx,h,bz+dz,3,3+4*(1-f),i%3?0xbf9470:0xffdf94,.86*(1-f),1,angle+f*5)
+        }
+        continue
+      }
+      if(fx.kind==='spark'&&s.blade){
+        for(let i=0;i<(count===10?4:9);i++){
+          const a=i*2.4+f*1.8,r=44+56*f
+          mote(bx+r*sin(a),24+117*f,bz+r*cos(a),2,8*(1-f),0x6cfdeb,.84*(1-f),1,-a)
+        }
+        continue
+      }
       if(fx.kind==='dash') {
         mote(bx,47,bz,43,83,color,.23*(1-f))
         if(f<.47){
@@ -178,7 +238,7 @@ export function magic(u:Lighting){
       const energy=fx.kind==='death'||fx.kind==='blast'
       const radius=energy?116:54
       mote(bx,48,bz,radius,radius,color,(1-f)**3,0,0,65)
-      for(let i=0;i<(energy?24:8);i++){
+      for(let i=0;i<(energy?Math.min(count,24):8);i++){
         const a=i*2.41,r=radius*(1-(1-f)**3)*(.46+(i%5)*.12)
         const h=22+(energy?349:196)*f*(1-f)-20*f
         mote(bx+r*cos(a),h,bz+r*sin(a),3.5*(1-f),12*(1-f),i%3?color:0xffefa6,1-f,1,a,23)
@@ -189,7 +249,11 @@ export function magic(u:Lighting){
       mote(85*sin(i*2.4),146*f,zOf(228)+60*cos(i*2.4),3,14,0x45f5cb,1-f,1)
     }
     geo.instanceCount=used
-    place.needsUpdate=shape.needsUpdate=dye.needsUpdate=true
+    for(const attr of [place,shape,dye]){
+      attr.clearUpdateRanges()
+      if(used)attr.addUpdateRange(0,used*4)
+      attr.needsUpdate=used>0
+    }
   }
   return {scene,update,dispose(){
     for(const res of [base,geo,mat,shield.material,shield.geometry])res.dispose()

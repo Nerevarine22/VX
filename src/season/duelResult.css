@@ -1,0 +1,16 @@
+#ks-screen {
+  position:fixed; inset:0; display:grid; place-items:center; padding:16px;
+  background:radial-gradient(#253637,#091317 76%); font:500 14px/1.5 Inter,system-ui,sans-serif
+}
+.ks-paper {
+  border:1px solid #a1906d; border-radius:10px; background:#192324; width:min(420px,100%);
+  max-height:calc(100dvh - 32px); overflow:auto; text-align:center; padding:clamp(16px,4vh,32px);
+  display:grid; gap:clamp(9px,2vh,16px); justify-items:center
+}
+.ks-paper small { font-size:12px; color:#b7c3c2 }
+.ks-medal { padding:15px; border-radius:50%; border:1px solid #9c8a66; color:#f1d294; background:#282820 }
+.ks-combat-stats { display:grid; grid-template-columns:1fr 1.35fr 1fr; width:100%; padding:12px 0; border-block:1px solid #425052; font-size:12px }
+.ks-combat-stats b { display:block; color:var(--sea); font-size:20px }
+.ks-paper button { width:100%; font-weight:650; min-height:44px; color:var(--sea) }
+.ks-paper .ks-primary { background:var(--sea); color:#132325; border:1px solid #b2f2e1; border-radius:6px }
+.ks-paper .ks-primary:hover { background:#a3f3dc }

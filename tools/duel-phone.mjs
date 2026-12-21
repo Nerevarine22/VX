@@ -33,8 +33,7 @@ files.set('/',{type:'text/html; charset=utf-8',body:`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>King’s Duel · Timeline Tactics</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101617"><link rel="icon" href="data:,">${head}</head>
-<body><div id="ks-fight" hidden></div>
-<div id="ks-screen"><div class="ks-paper">Preparing the arena…</div></div></body></html>`})
+<body><div id="ks-fight"></div></body></html>`})
 const server=createServer((req,res)=>{
   const file=files.get(req.url)
   if(req.headers.host!==host||!['GET','HEAD'].includes(req.method)||!file||

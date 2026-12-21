@@ -57,6 +57,16 @@ export function markings(scene:Scene,uniforms:Lighting) {
         float aa=abs(a);
         float rim=d-radius;
         if(k>=3. && k<10.){
+          if(k==9.){
+            // Short-lived stone scuff. The center is dark, with an irregular
+            // pale lip. It is drawn before every gameplay marker.
+            float nick=sin(a*7.+1.)*.07+sin(a*12.)*.09+cos(a*3.)*.1;
+            float ring=d/radius+nick;
+            float edge=stroke((ring-.74)*radius,1.3);
+            gl_FragColor=vec4(mix(vec3(.048,.039,.056),vec3(.87,.67,.41),edge),
+              (1.-f)*(.49*(1.-smoothstep(.28,.83,ring))+.28*edge));
+            return;
+          }
           if(k==3.){
             float shade=max(0.,1.-d/radius);
             gl_FragColor=vec4(.025,.041,.074,.84*sqrt(shade));
@@ -94,6 +104,27 @@ export function markings(scene:Scene,uniforms:Lighting) {
           float load=stroke(q.x-radius*f,2.);
           float spark=max(max(stripe,load),inlay*float(locked));
           vec3 tone=mix(vec3(.73,.063,.012),locked?ivory:orange,edge);
+          if(k==12.){
+            // Engraved brass rail inside the capsule. The outside stroke
+            // and the moving load bar still use the exact lane distances.
+            float crossbar=abs(mod(q.x+26.,52.)-26.);
+            float stud=1.-smoothstep(4.,5.6,crossbar+abs(limit+8.));
+            float hair=stroke(limit+12.,.82)*step(8.,crossbar);
+            float bright=exp(-.106*abs(limit+2.));
+            float line=mod(q.x-90.*f+abs(q.y)*.72,73.)-33.;
+            float wing=1.-smoothstep(r*.28,r*.57,abs(q.y));
+            float tip=stroke(line,1.1+wing*1.3)*wing;
+            float echo=stroke(line+9.,.95)*wing;
+            float gems=max(stud,.56*hair);
+            float glint=max(load,max(tip,max(locked?inlay:0.,gems)));
+            vec3 enamel=mix(vec3(.46,.024,.032),vec3(.99,.215,.048),bright+.18*wing);
+            enamel+=vec3(.21,.073,.008)*(echo+hair);
+            enamel=mix(enamel,locked?ivory:orange,edge);
+            enamel=mix(enamel,mix(vec3(1.,.59,.18),ivory,max(tip,load)),glint);
+            float alpha=(locked?.52:.37)+.24*bright+.09*wing+.17*echo;
+            gl_FragColor=vec4(enamel,max(max(edge,glint),alpha));
+            return;
+          }
           if(k==14.){
             float dash=step(mod(q.x,25.),14.);
             spark=stroke(q.y,1.87)*dash;
@@ -124,6 +155,18 @@ export function markings(scene:Scene,uniforms:Lighting) {
         float load=stroke(d-radius*f,1.58);
         float stripes=step(.948,fract((q.x-q.y)/24.));
         float core=step(d,radius*f);
+        if(k==10.||k==11.){
+          float sweep=exp(-abs(d-radius*f)*.095);
+          float lip=exp(-abs(limit)*.12);
+          float notch=stroke(rim+16.,1.1)*step(.27,abs(sin(a*16.)));
+          float studs=1.-smoothstep(3.,5.5,abs(rim+10.)+.46*radius*abs(sin(a*8.)));
+          float trim=max(load,max(studs,inner*.82));
+          vec3 face=mix(vec3(.49,.024,.039),orange,.29*lip+.24*sweep+.24*notch+.1*core);
+          face=mix(face,mark.w>.5?ivory:hot,border);
+          face=mix(face,mix(vec3(1.,.62,.29),ivory,max(load,studs)),trim);
+          gl_FragColor=vec4(face,max(max(border,trim),.38+.12*core+.19*lip+.12*sweep+.09*notch));
+          return;
+        }
         vec3 tint=mix(dark,hot,.22*core+.11*stripes+.24*pow(max(0.,d/radius),9.));
         tint=mix(tint,dark,step(-3.,limit));
         tint=mix(tint,k>=10.&&mark.w>.5?ivory:hot,border);
@@ -157,6 +200,7 @@ export function markings(scene:Scene,uniforms:Lighting) {
   }
   function update(s:Combat) {
     index=0
+    for(const fx of s.fx)if(fx.kind==='debris'&&index<4)add(fx.x,fx.y,68,0,9,0,fx.age/.62)
     for(const a of s.signal)tell(a)
     for(const e of s.enemies)for(const a of e.windup)tell(a)
     for(const fx of s.fx)if(fx.area&&fx.age<.35)tell(fx.area,1-fx.age/.35)

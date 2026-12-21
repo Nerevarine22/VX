@@ -105,7 +105,7 @@ async function run(touch){
   console.log('PASS',touch?'touch':'mouse + Q','queued combo, +600 ms bash, flash parry on cooldown')
   if(process.argv.includes('--bash')){assert.deepEqual(errors,[]);await page.close();return}
   if(!touch&&process.argv.includes('--frames')){
-    await boot(trainingSetup('targets',true))
+    await boot(trainingSetup('targets'))
     await page.locator('.sb-settings').click()
     await page.locator('[data-option=zones]').click()
     await page.locator('.sb-settings').click()
@@ -128,7 +128,7 @@ async function run(touch){
     }
     assert(Math.abs((await to(3200)).foes[0].hp-280.2)<.01)
   }
-  await boot(trainingSetup('targets',true))
+  await boot(trainingSetup('targets'))
   if(!touch){await page.mouse.move(...await aim());await page.mouse.down()}
   const pad=page.locator('[data-stick=cast]')
   const tap=()=>pad.tap()
@@ -289,22 +289,14 @@ async function run(touch){
       await send('End')
       await to(400)
       await press('dodge')
-      const roll=await to(430)
-      assert.equal(roll.action?.kind,'dodge')
-      assert(roll.action.direction.y<-.99)
+      const dash=await to(430)
+      assert.equal(dash.action?.kind,'dodge')
+      assert(dash.action.direction.y<-.99)
       await send('End')
       const landed=await to(800)
-      assert(Math.abs(roll.action.origin.y-landed.player.y-3.4)<.001,'full touch dodge after lifting the stick')
+      assert(Math.abs(dash.action.origin.y-landed.player.y-3.4)<.001,'full touch dodge after lifting the stick')
     }
-    await boot(trainingSetup('full',true))
-    assert.equal(await armed(),null,'Quick keeps hold to sprint')
-    const oldAim=await stick('cast')
-    await send('Start',oldAim)
-    const old=(await to(50)).action.direction
-    await send('Move',{...oldAim,x:oldAim.x+30})
-    assert.deepEqual((await to(130)).action.direction,old,'Quick retains its original behavior')
-    await send('End')
-    console.log('PASS touch first swing, 70 ms boundary, release, multi-touch queue, sprint toggle, pause, cancel, replay and Quick')
+    console.log('PASS touch first swing, 70 ms boundary, release, multi-touch queue, sprint toggle, pause, cancel, replay')
   }else{
     await boot()
     await page.keyboard.down('d')

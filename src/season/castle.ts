@@ -1,5 +1,5 @@
 import {resourceGuide,secondsToUnit,unitTime,sources,skillPreview,skillHelp} from './guidance.ts'
-import { pursuit, quick, raidStat } from './stag.ts'
+import { pursuit, stag, raidStat } from './stag.ts'
 import {
   createElement, ArrowLeft, Coins, Anvil, Wheat, Leaf, Gem, ArrowUp, ArrowDown,
   Swords, ShieldCheck, FlaskConical, Store, Sword, Shield, Crosshair, HeartPulse,
@@ -172,7 +172,7 @@ function heroPanel(p:Player) {
       ${building(p,'alchemy','Potion bag')}</div>
       <div>${building(p,'training','Health & movement')}
       <h4>Combat costs</h4>
-      <p>Light is free. Heavy costs ${quick.combat.heavyCost} stamina, Dodge ${quick.combat.rollCost} and Bash ${quick.combat.blockCost}.</p></div></div>`
+      <p>Light is free. Heavy costs ${stag.combat.heavyCost} stamina, Dodge ${stag.combat.dashCost} and Bash ${stag.combat.blockCost}.</p></div></div>`
 }
 const potionIcons={health:HeartPulse,energy:Zap,rage:Flame,shield:Shield,poison:Skull,phoenix:Feather}
 function potionEffect(key:Potion) {

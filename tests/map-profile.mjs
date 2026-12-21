@@ -48,7 +48,7 @@ async function bench(width,height){
     await wait(1100)
     await sample()
     await page.goto(url)
-    await page.waitForSelector('#sync.online')
+    await page.waitForSelector('#board[data-renderer]')
     await page.waitForSelector('.capital',{state:'attached'})
     await page.evaluate(()=>document.fonts.ready)
     await wait(1650)

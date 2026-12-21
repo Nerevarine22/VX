@@ -28,7 +28,7 @@ export function foreground(renderer:WebGLRenderer,camera:Camera,scene:Scene,floo
         ivec2 p=ivec2(gl_FragCoord.xy);
         vec4 base=texelFetch(image,p,0);
         float depth=texelFetch(depthImage,p,0).r;
-        vec2 ground=(toWorld*vec4(screen,2.*depth-1.,1.)).xz;
+        vec3 ground=(toWorld*vec4(screen,2.*depth-1.,1.)).xyz;
         float mask=2.*(1.-base.a);
         vec3 lit=daylight(base.rgb,ground,max(0.,mask-1.));
         gl_FragColor=vec4(mix(base.rgb,lit,min(mask,1.)),1.);

@@ -166,7 +166,7 @@ try {
   assert.equal(await pc.innerText('.sb-enemy em'),defender)
   const {run}=(await board()).active
   assert.equal(run.stag.setup.mode,'raid')
-  assert.equal(run.stag.setup.quick,true)
+  assert.equal(run.stag.setup.hero.stamina,120)
   assert.ok(run.stakes.win.every(id=>before.territory[id]===run.opponent))
   await pc.keyboard.down('d')
   await pc.waitForTimeout(320)

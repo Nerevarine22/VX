@@ -69,9 +69,7 @@ export function home(s:Session,settle:boolean){
     ${resetButton(s)}
     ${s.recent[0]?logLine(s.recent[0]):''}
     ${ended(s)?primary('rank','Season complete · Standings'):''}
-    ${local?`<div class="ks-drills"><b>Stag King <button class="ks-link" data-do="quick">Quick combat</button></b>
-      <button class="ks-primary ks-duel" data-do="duel">${icon('Swords',18)} King’s Duel ${icon('ChevronRight',16)}</button>
-      <div class="ks-quick"><button data-do="targets">Targets</button><button data-do="parry">Parry</button><button data-do="charge">Charge</button><button data-do="full">Full fight</button></div></div>`:''}
+    ${local?primary('duel','King’s Duel'):''}
     <div class="ks-extras"><button data-do="settings">${icon('CircleHelp',16)} How to play</button><a href="/?world">Classic world</a></div>`
 }
 function logLine(c:Session['recent'][number]){
@@ -183,8 +181,6 @@ export function practiceResult(d:string,heading:string,stats?:BattleStats){
     ${stats?combatStats(stats,true):''}
     ${explain('No land or items spent.')}
     ${primary('practice','Fight again')}
-    ${d==='Full fight'||d==='Quick combat'?`<button class="ks-link" data-do="${d==='Full fight'?'quick':'full'}">Compare · ${d==='Full fight'?'Quick combat':'Standard combat'}</button>`:''}
-    ${local?'<div class="ks-quick"><button data-do="parry">Parry</button><button data-do="charge">Charge</button><button data-do="full">Full fight</button></div>':''}
     <button class="ks-link" data-do="practice-exit">Back to raids</button>`
 }
 export function result(s:Session,r:Report){

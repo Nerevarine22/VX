@@ -7,6 +7,7 @@ import { detailLimits, type Profile } from './detail.ts'
 import { foreground } from './foreground.ts'
 import { props } from './props.ts'
 import type { Site } from './scenery.ts'
+import { paints } from './paint.ts'
 import { surfaces } from './surface.ts'
 import type { Size, View } from './camera.ts'
 
@@ -49,7 +50,8 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
   const scene=new Scene(),camera=new OrthographicCamera(-1,1,1,-1,.1,180)
   scene.background=new Color(0x1a3c48)
   let objects:ReturnType<typeof props>|undefined
-  const floor=surfaces()
+  const paint=paints(invalidate)
+  const floor=surfaces(paint)
   scene.add(floor.sea)
   const ambient=foreground(renderer,camera,scene,floor)
   const parts=new Map<number,ReturnType<typeof terrain>>()
@@ -98,8 +100,8 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
       initialized=true
       if(pending)return
       objects?.dispose()
-      objects=props(scene,data.sites,ambient.time)
-      // Link the five small animation programs while terrain is streaming.
+      objects=props(scene,data.sites,ambient.time,paint,floor.sky)
+      // Link the small animation programs while terrain is streaming.
       // Otherwise the first sight of a distant flock or school of fish can
       // force a synchronous WebGL program query mid-gesture.
       renderer.compile(objects.moving,camera,scene)
@@ -219,9 +221,11 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     worker.terminate()
     clearTimeout(trimTimer)
     for(const land of parts.values())discard(land)
+    paint.dispose()
     floor.political.value.dispose()
     floor.detail.value.dispose()
     floor.sky.value.dispose()
+    floor.shelfMap.value.dispose()
     floor.sea.geometry.dispose()
     floor.sea.material.dispose()
     objects?.dispose(true)

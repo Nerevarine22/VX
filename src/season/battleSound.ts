@@ -111,7 +111,7 @@ export function battleSound(signal:AbortSignal,enabled:boolean,duel=false) {
           ring(980,.16,.15)
         } else voice('wind',940,4200,.14,.22,.045)
         break
-      case 'roll': voice('wind',740,250,.34,.44,.025); break
+      case 'dash': voice('wind',740,250,.34,.44,.025); break
       case 'evade': voice('wind',340,4600,.36,.46,.17); voice('sine',310,1140,.35,.11,.14); break
       case 'shot': voice('wind',3800,1100,.16,.44); voice('triangle',380,85,.08,.18); break
       case 'wall':

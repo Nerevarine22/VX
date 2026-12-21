@@ -1,9 +1,10 @@
-import { DataTexture, LinearFilter, LinearMipMapLinearFilter, CanvasTexture, Mesh, PlaneGeometry, RGBAFormat, RGFormat, RepeatWrapping, ShaderMaterial } from 'three'
+import { DataTexture, LinearFilter, LinearMipMapLinearFilter, CanvasTexture, Mesh, PlaneGeometry, RedFormat, RGBAFormat, RGFormat, RepeatWrapping, ShaderMaterial } from 'three'
 import { roster as realms } from '../roster.ts'
-import { worldCells, type Territory } from '../../map.ts'
+import { byId, PITCH, worldCells, type Territory } from '../../map.ts'
 import { roll } from '../atlas.ts'
 import { patches, type TerrainData } from './land.ts'
 import { coverSize } from './cover.ts'
+import { materials, type Paints } from './paint.ts'
 import { daylight, sky } from './daylight.ts'
 import type { RaidMark } from '../../ui.ts'
 import type { SitePlan } from '../settlement.ts'
@@ -111,6 +112,27 @@ function cover(data:TerrainData){
   return texture
 }
 
+// Distance to the nearest coastal hex in quarters of a map unit. The
+// padding is wider than the shelf, so clamping gives deep sea on all sides.
+const shelfWidth=512,shelfHeight=384,padding=12,resolution=4
+export function coastalShelf(){
+  const pixels=new Uint8Array(shelfWidth*shelfHeight).fill(255)
+  const reach=8*resolution
+  for(const cell of worldCells){
+    if(cell.neighbors.every(id=>byId[id]))continue
+    const x=(cell.x/PITCH+padding)*resolution-.5,z=(cell.y/PITCH+padding)*resolution-.5
+    for(let j=Math.ceil(z-reach);j<=z+reach;j++)for(let i=Math.ceil(x-reach);i<=x+reach;i++){
+      const k=j*shelfWidth+i
+      const d=Math.sqrt((i-x)**2+(j-z)**2)
+      pixels[k]=Math.min(pixels[k],Math.round(255*d/reach))
+    }
+  }
+  const texture=new DataTexture(pixels,shelfWidth,shelfHeight,RedFormat)
+  texture.minFilter=texture.magFilter=LinearFilter
+  texture.needsUpdate=true
+  return texture
+}
+
 const vertex=`
   attribute vec4 cell;
   attribute vec3 base;
@@ -144,23 +166,40 @@ const vertex=`
 const waterLight=`
   ${daylight}
   uniform bool cacheView;
+  uniform sampler2D shelfMap;
   varying vec3 pos;
   // Cache alpha 1 is opaque scenery, .5 is ground and smaller values
   // store the strength of the current out to the shoreline.
   vec4 finish(vec3 ink,float wet){
     if(cacheView)return vec4(ink,.5-.5*wet);
-    return vec4(daylight(ink,pos.xz,wet),1.);
+    return vec4(daylight(ink,pos,wet),1.);
   }
   vec3 offshore(vec3 brush){
     vec2 uv=pos.xz*vec2(.027,.062);
     float swell=texture2D(sky,uv).r-.5;
     float crest=texture2D(detail,uv*vec2(2.,3.)).b;
-    return vec3(.082,.224,.294)+vec3(.116,.191,.194)*swell
-      +vec3(.41,.61,.64)*(.079*(brush.g-.5)+.24*brush.b+.15*crest);
+    vec2 st=(pos.xz+${padding}.)*${resolution}./vec2(textureSize(shelfMap,0));
+    float d=max(0.,texture2D(shelfMap,st).r*8.-.53+.41*swell+.085*(brush.g-.5));
+    vec3 sea=mix(vec3(.037,.134,.223),vec3(.079,.221,.329),1.-smoothstep(.6,7.8,d));
+    sea=mix(sea,vec3(.123,.393,.477),1.-smoothstep(0.,1.83,d));
+    float band=abs(fract(d*1.63+.16*swell)-.5);
+    float tide=texture2D(sky,pos.xz*vec2(.081,.195)).r-.5;
+    float coast=1.-smoothstep(.19,2.7,d);
+    sea+=coast*vec3(.15,.28,.25)*(tide+.12*brush.r);
+    float chart=1.-smoothstep(10.,26.,scale);
+    float channel=d+.43*tide+.18*swell;
+    float contour=abs(fract(channel*.64+.144)-.5);
+    float shoals=(1.-smoothstep(.016,.052,contour))*(1.-smoothstep(2.7,5.8,d));
+    sea+=chart*vec3(.31,.56,.61)*(.22*shoals+.13*tide);
+    sea=mix(sea,vec3(.031,.108,.178),smoothstep(4.,8.,d)*.39);
+    float lace=(1.-smoothstep(.012,.115,band))*(1.-smoothstep(.28,2.46,d));
+    return sea+vec3(.085,.159,.18)*swell
+      +vec3(.62,.92,.94)*(.14*lace+.063*(brush.g-.5)+.31*brush.b+.19*crest);
   }`
 
 const fragment=`
   ${waterLight}
+  ${materials}
   uniform sampler2D shade;
   uniform float grid, seconds;
   varying vec3 pigment, tint, trim;
@@ -194,7 +233,9 @@ const fragment=`
     float sun=clamp(.491+.716*lit,.31,1.19);
     float dapple=clamp(1.+.72*wash.g+.23*wash.r,.68,1.2);
     vec3 light=mix(vec3(.6,.78,1.04),vec3(1.097,1.045,.891),smoothstep(.18,.99,lit));
-    vec3 color=pigment*light*(sun*dapple+.49*grain+.58*cloud);
+    vec3 color=pigment*light*(sun*dapple+.44*grain+.49*cloud);
+    // Small brush strokes stay anchored in the meadow during orbit.
+    vec2 tuft=texture2D(detail,pos.xz*.81).rg-.5;
     color+=vec3(.032,.046,.076)*(1.-lit);
     // Break up the snowline and exposed faces using the same two brush reads.
     float crag=rock*(1.-smoothstep(.48,.83,normal.y+wash.g*.67));
@@ -202,7 +243,8 @@ const fragment=`
     color+=vec3(.096,.111,.13)*rock*smoothstep(1.17,1.92,h+cloud)*smoothstep(.48,.88,lit);
     // Sunlit flower heads, warmer on the plain than on exposed rock.
     float meadow=smoothstep(.09,.19,h)*(1.-smoothstep(.43,.64,h));
-    float blossom=smoothstep(.235,.47,grain)*meadow;
+    color+=vec3(.135,.178,.073)*(tuft.r+.57*tuft.g)*meadow*closeup;
+    float blossom=smoothstep(.18,.43,grain)*meadow;
     color+=mix(vec3(.23,.19,.33),vec3(.394,.296,.085),smoothstep(-.24,.09,cloud))*blossom;
     color+=vec3(.094,.055,-.017)*meadow*smoothstep(.011,.17,wash.g+.32*cloud);
     if(cover.b>.01){
@@ -212,23 +254,97 @@ const fragment=`
     float road=cover.g*smoothstep(.043,.126,h)*(1.-smoothstep(.39,.65,h));
     float wear=road+.32*grain+.24*cloud+.18*wash.r;
     float rut=1.-smoothstep(.02,.145,abs(road-.837+.08*cloud));
-    vec3 dirt=mix(vec3(.44,.325,.224),vec3(.878,.761,.557),.5+.3*rut+.81*grain+.53*wash.r);
-    color=mix(color,dirt*sun*dapple,smoothstep(.27,.754,wear));
+    vec3 dirt=mix(vec3(.53,.349,.215),vec3(.985,.835,.562),.5+.3*rut+.81*grain+.53*wash.r);
+    color=mix(color,dirt*sun*dapple,smoothstep(.21,.694,wear));
+    // Hand-painted wildflowers, fallen rock and the paving between cart
+    // tracks. Break up the long repeats with the same low-frequency field
+    // on both sides of every chunk boundary.
+    float nearby=smoothstep(13.,66.,scale);
+    vec3 granite=vec3(.4);
+    // At world scale the local material weights are zero. Skip both
+    // distortion reads and all four fine material samples on that view.
+    if(hasEarth&&scale<36.){
+      vec2 ridgeUV=mat2(.102,.031,-.031,.102)*pos.xz;
+      vec3 belt=swatch(vec2(0.),ridgeUV);
+      vec3 relief=swatch(vec2(1.,0.),pos.xz*.115+pos.y*.043);
+      float contrast=mix(tone(belt)-.38,tone(relief)-.37,rock);
+      color*=1.+(1.-smoothstep(12.,36.,scale))*(1.26*contrast-.037);
+    }
+    if(hasEarth&&scale>13.){
+      vec2 warp=texture2D(sky,pos.xz*.073).rr+texture2D(sky,pos.zx*.129).rr*.33;
+      vec2 field=mat2(.42,.116,-.116,.42)*pos.xz+vec2(.19,-.163)*warp;
+      vec3 grass=swatch(vec2(0.),field);
+      granite=swatch(vec2(1.,0.),pos.xz*.32+vec2(.12,.3)*pos.y+warp*.092);
+      vec3 face=swatch(vec2(1.,0.),vec2(pos.x*.41+pos.z*.293,-.51*pos.y)+warp*.091);
+      granite=mix(granite,face,bankFace*max(rock,1.-smoothstep(.11,.24,h))*.83);
+      vec3 stones=swatch(vec2(0.,1.),mat2(.61,-.23,.23,.61)*pos.xz+warp*.1);
+      float trail=smoothstep(.21,.7,wear);
+      float plant=nearby*meadow*(1.-trail)*(1.-cover.b)*(.48+.32*warp.x);
+      float fleck=tone(grass)-.398;
+      color*=1.+plant*(1.36*fleck-.064);
+      color+=plant*(grass-vec3(.419,.418,.173))*vec3(.46,.41,.54);
+      color+=plant*vec3(.155,.116,.048)*smoothstep(.16,.32,fleck);
+      color=mix(color,(stones*vec3(1.02,.98,.91)+vec3(.086,.064,.051))*sun*dapple,
+                nearby*trail*.83);
+      color+=vec3(.04,.038,.013)*rut*trail;
+      // The harvested furrows follow the worker's plot orientation.
+      color*=1.+cover.b*(.41*fleck+.27*grain+.22*cloud)*nearby;
+      color*=1.-.11*exp(-22.*abs(wear-.32))*nearby;
+      color*=1.+nearby*rock*(tone(granite)-.37)*1.39;
+      // Chipped ledges run across a cliff, following the slope. Let snow
+      // settle on their upper lips and leave cold fissures in the recesses.
+      float relief=tone(granite)-.376;
+      float slope=1.-smoothstep(.663,.964,normal.y);
+      float vein=fract(pos.y*4.3+pos.x*.604+pos.z*.293+wash.g*1.4+1.35*relief);
+      float shelfLight=smoothstep(.68,.979,vein)-.87*(1.-smoothstep(.0,.182,vein));
+      float ledge=nearby*rock*(.32+.68*slope);
+      color=mix(color,granite*vec3(.81,.91,1.04)*sun,nearby*crag*.46);
+      color+=ledge*(vec3(.056,.069,.083)*shelfLight+relief*vec3(.421,.487,.554));
+      color+=ledge*vec3(.112,.119,.117)*smoothstep(.885,1.787,h)*smoothstep(.45,.95,shelfLight+lit*.28);
+    }
     // A mineral shelf under translucent water, with broken foam over the
     // last few centimetres. Suppress hard triangle normals on the banks.
     float deep=smoothstep(.31,.67,-h);
     float shallow=smoothstep(-.26,.027,shelf+.092*wash.g);
-    vec3 river=mix(vec3(.065,.306,.398),vec3(.206,.588,.566),shallow);
-    river=mix(river,vec3(.088,.235,.314),deep);
+    vec3 river=mix(vec3(.078,.183,.29),vec3(.161,.351,.413),shallow);
+    river=mix(river,vec3(.046,.123,.227),deep);
     float surf=(1.-smoothstep(.001,.025,abs(shelf+.019)))*smoothstep(-.2,.16,cloud+wash.g+.036);
     river+=vec3(.283,.189,.125)*smoothstep(-.068,.013,shelf);
-    river+=vec3(.427,.398,.357)*surf+vec3(.665,.826,.92)*(.41*brush.b+.112*wash.g+.05*cloud);
+    float rip=1.-smoothstep(.003,.017,abs(shelf+.078+.096*wash.g));
+    river+=vec3(.276,.294,.31)*surf+vec3(.665,.826,.92)*(.48*brush.b+.22*wash.g+.11*cloud+.092*rip);
+    float strata=tone(granite)-.4;
+    river+=nearby*shallow*strata*vec3(.35,.53,.46);
+    river+=nearby*vec3(.35,.42,.39)*surf*smoothstep(.34,.53,tone(granite));
+    float flow=texture2D(sky,pos.xz*vec2(.21,.45)).r-.5;
+    river+=vec3(.078,.135,.14)*(flow+wash.g*.6);
+    river+=vec3(.15,.24,.19)*surf*smoothstep(.025,.28,flow+cloud);
     color=mix(color,river,water);
     float bank=smoothstep(.001,.024,shelf)*(1.-smoothstep(.065,.153,shelf));
     vec3 gravel=mix(vec3(.298,.273,.235),vec3(.784,.663,.458),smoothstep(.006,.073,shelf+wash.g*.11));
     color=mix(color,gravel*(.69+.31*sun+.91*grain+.73*cloud),bank*.9);
+    // Blend an exposed, moss-capped rock face from the waterline to the
+    // grass. Reuse the wall sample and the brush sheet at the river scale.
+    float bluff=bank*nearby;
+    float seam=smoothstep(.03,.152,shelf+strata*.064+.047*cloud);
+    vec3 slate=granite*vec3(.83,.965,1.126)*(.86+sun*.29)+vec3(.008,.028,.053);
+    vec3 moss=vec3(.302,.425,.238)*(.88+strata+.35*cloud);
+    color=mix(color,mix(slate,moss,seam*.63),bluff*(.66+.22*bankFace));
+    color+=bluff*(clamp(strata,-.124,.214)*.53+.233*tuft.r);
+    color-=bluff*vec3(.038,.029,.014)*(1.-seam);
+    color+=nearby*water*shallow*vec3(.312,.386,.432)*smoothstep(.158,.342,tuft.r+.18*cloud)*surf;
     float shadeAmount=clamp(cover.r*(1.+.21*cloud),0.,1.);
-    color=mix(color,color*vec3(.321,.442,.584)+vec3(.018,.041,.072),shadeAmount);
+    color=mix(color,color*vec3(.29,.445,.639)+vec3(.015,.043,.089),shadeAmount);
+    // Preserve the cool shadows in rock and snow without clipping sunlit ridges.
+    color-=.56*rock*max(vec3(0.),color-vec3(.76,.785,.82));
+    // Blue evening skylight in the woods. Let the last warm highlights
+    // pick out the meadow, leaving ownership colours for the next stage.
+    float value=tone(color);
+    float rimLight=smoothstep(.44,.85,value);
+    vec3 skylight=mix(vec3(.658,.691,.94),vec3(.819,.8,.878),rimLight);
+    vec3 land=mix(vec3(value),color,.61)*skylight;
+    land+=vec3(.003,.019,.052)*(1.-rimLight);
+    land+=vec3(.061,.027,.001)*rimLight*meadow;
+    color=mix(color,land,(1.-water)*(.68+.32*nearby));
     float wet=water*(1.-shadeAmount)*(.45+.55*shallow);
     if(edge.w<0.){
       float ocean=smoothstep(.12,.51,-edge.z);
@@ -259,19 +375,20 @@ const fragment=`
       // Keep the underlying forms and cast shadows visible through the dye.
       float luma=dot(color,vec3(.28,.58,.14));
       vec3 dye=mix(tint,trim,.19)*(.112+luma*1.36);
-      float opacity=mix(.54,.229,closeup)+.11*atlas+major*.156;
+      float opacity=mix(.56,.184,closeup)+.11*atlas+major*.145;
       color=mix(color,dye,opacity*(1.-.8*water)*(1.-.53*road));
       if(taken>.5){
         float stripe=.5+.5*cos((pos.x-pos.z)*39.);
         color=mix(color,trim,.13+.19*closeup*smoothstep(.5,.87,stripe));
       }
       if(edge.y>.5) {
-        float thickness=mix(.61,1.62,closeup)+major*mix(.51,1.45,closeup);
+        float thickness=mix(.76,1.53,closeup)+major*mix(.51,1.45,closeup);
         float fade=1.-smoothstep(0.,.193,edge.x);
         color=mix(color,tint,(.32+.16*major)*fade);
-        vec3 ink=mix(tint*.87,trim,.68+.32*major);
+        vec3 ink=mix(tint*.87,trim,.78+.22*major);
+        ink=mix(ink,vec3(1.,.85,.593),.24*closeup);
         color=mix(color,vec3(.038,.07,.074),(.87-.46*atlas)*(1.-smoothstep(thickness+.78-edgeAA,thickness+1.+edgeAA,px)));
-        color=mix(color,ink,1.-smoothstep(thickness-edgeAA,thickness+edgeAA,px));
+        color=mix(color,ink,(1.-closeup*.136)*(1.-smoothstep(thickness-edgeAA,thickness+edgeAA,px)));
         color=mix(color,vec3(.04,.06,.05),major*.76*(1.-smoothstep(0.,1.18,px)));
       }
       if(role>2.5 && role<4.5){
@@ -289,18 +406,18 @@ const fragment=`
     }
     if(role>=-.01 && edge.y<.5) {
       float line=(1.-smoothstep(.0,1.06,px))*grid*closeup;
-      color=mix(color,vec3(.985,.948,.831),line*.245*(1.-water*.64));
+      color=mix(color,vec3(.985,.948,.831),line*.164*(1.-water*.64));
     }
     gl_FragColor=finish(color,wet);
   }`
 
-export function surfaces(){
+export function surfaces(paint:Paints){
   const state=heraldry()
   const weather={detail:{value:grain()},sky:{value:sky()},wind:{value:0},scale:{value:50}}
-  const shared={...weather,cacheView:{value:false},political:{value:state.texture},grid:{value:1},
+  const shared={...weather,shelfMap:{value:coastalShelf()},cacheView:{value:false},political:{value:state.texture},grid:{value:1},
     seconds:{value:10},hover:{value:-1}}
   const sea=new Mesh(new PlaneGeometry(720,720).rotateX(-Math.PI/2),new ShaderMaterial({
-    uniforms:{...weather,cacheView:shared.cacheView},
+    uniforms:{...weather,shelfMap:shared.shelfMap,cacheView:shared.cacheView},
     vertexShader:`varying vec3 pos;
       void main(){pos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`${waterLight}
@@ -312,7 +429,7 @@ export function surfaces(){
     patch(data:TerrainData){
       const {x,z}=patches[data.id]??{x:0,z:0}
       return new ShaderMaterial({
-        uniforms:{...shared,shade:{value:cover(data)},center:{value:[x,z]}},
+        uniforms:{...shared,...paint.earth,shade:{value:cover(data)},center:{value:[x,z]}},
         vertexShader:vertex,fragmentShader:fragment,
       })
     },

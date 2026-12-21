@@ -4,7 +4,7 @@ import {chromium,webkit,devices} from 'playwright'
 import {existsSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
-const url=new URL('/#targets',process.argv[2]).href
+const url=new URL('/',process.argv[2]).href
 for(const engine of [webkit,chromium]){
   const browser=await engine.launch(engine===chromium?{
     channel:existsSync(engine.executablePath())?undefined:'chrome',args:['--enable-unsafe-swiftshader'],
@@ -15,6 +15,7 @@ for(const engine of [webkit,chromium]){
     p.on('pageerror',e=>errors.push(e.message))
     p.setDefaultTimeout(10000)
     await p.goto(url)
+    await p.locator('[data-duel-start]').tap()
     await p.waitForSelector('[data-stick=move]')
     const touch=engine===chromium?await p.context().newCDPSession(p):null
     const center=async name=>{

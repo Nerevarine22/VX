@@ -23,34 +23,14 @@ async function open(seat) {
     gl.drawElementsInstanced=function(...args){window.sceneDraws++;return draw.apply(this,args)}
   })
   await page.goto(env.origin+'/?world')
-  await page.waitForSelector('#sync.online')
-  await page.click('[data-seat="'+seat+'"]')
-  await page.waitForSelector('[data-action=confirm]')
-  if(seat) {
-    assert.ok((await page.locator('#board').boundingBox()).height >= page.viewportSize().height*.8)
-    await page.tap('[data-action=details]')
-    await page.waitForSelector('.my-castle')
-    await page.tap('[data-action=map]')
-    await page.waitForSelector('[data-action=details]')
-  }
+  await page.waitForSelector('#board[data-revision]')
+  assert.ok((await page.locator('#board').boundingBox()).height>=page.viewportSize().height*.8)
+  assert.equal(await page.locator('[data-action=defense], [data-action=raid-test], [data-action=confirm]').count(),0)
   assert.equal(await page.locator('.capital').count(),48)
   assert.equal(await page.locator('#board').getAttribute('data-renderer'),'three')
   await page.waitForSelector('.relief canvas[data-ready="ready"]')
   assert.match(await page.locator('.relief canvas').getAttribute('aria-label'),/5040 hexes/)
   return page
-}
-
-async function checkStakes(page) {
-  await page.waitForTimeout(360)
-  const conflicts=await page.evaluate(()=>{
-    const boxes=[...document.querySelectorAll('.capital .banner')].filter(el=>getComputedStyle(el).visibility==='visible').map(el=>el.getBoundingClientRect())
-    const claims=[...document.querySelectorAll('.claim')].map(el=>el.getBoundingClientRect())
-    const map=document.getElementById('board').getBoundingClientRect()
-    return claims.filter(c=>c.top<map.top || c.bottom>map.bottom || c.left<0 || c.right>map.right ||
-      boxes.some(b=>b.top<c.bottom && b.bottom>c.top && b.right>c.left && b.left<c.right)).length
-  })
-  assert.equal(conflicts,0)
-  assert.equal(await page.locator('.claim').count(),6)
 }
 
 async function checkHover(page,id){
@@ -106,6 +86,8 @@ async function checkScenery(page,touch){
   await shot(page,touch?'medium-touch':'medium-desktop')
   if(!touch)await checkHover(page,1)
   await page.click('[data-camera=center]')
+  // Motion can already be live before the 260 ms camera return starts.
+  await page.waitForTimeout(340)
   await ready()
 }
 
@@ -121,7 +103,7 @@ async function checkLayers(page,touch) {
   if(!touch)await checkHover(page,0)
   await toggle()
   assert.equal(await layers.getAttribute('aria-pressed'),'true')
-  await checkStakes(page)
+  assert.equal(await page.locator('.claim.capture,.claim.risk').count(),0)
   assert.deepEqual(await canvas.evaluate(el=>[el.width,el.height]),before)
 }
 
@@ -134,8 +116,7 @@ async function checkCamera(page,touch) {
     const a=pos('E6'),b=pos('J6')
     return Math.hypot(a.x-b.x,a.y-b.y)
   })
-  const selected=touch?'.summary strong':'.realm-id strong'
-  const label=await page.innerText(selected)
+  assert(await page.locator('#castle-info').isHidden())
   const before=await distance()
   if(touch) {
     const cdp=await page.context().newCDPSession(page)
@@ -160,7 +141,7 @@ async function checkCamera(page,touch) {
   await page.waitForTimeout(250)
   assert.ok(Math.abs(await rotation())>.45,'rotation did not change')
   assert.ok(await distance()>before*1.23,'zoom did not change')
-  assert.equal(await page.innerText(selected),label,'accidental selection')
+  assert(await page.locator('#castle-info').isHidden(),'accidental selection')
   await shot(page,touch?'twist':'orbit')
   assert.equal(await page.locator('.relief canvas').evaluate(el=>el.style.scale),'','scale should return to native sharpness')
   await page.click('[data-camera=north]')
@@ -180,12 +161,6 @@ async function checkCamera(page,touch) {
       })
     })
     assert.equal(obscured,false,'toolbar covers a name after rotating')
-    const mark=page.locator('.claim.capture').first()
-    const tile=await mark.locator('b').textContent()
-    const bounds=await mark.boundingBox()
-    await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2)
-    await page.waitForTimeout(80)
-    assert.ok((await page.innerText('#inspector')).includes(tile),'rotated ray selected the wrong cell')
     await page.click('[data-camera=center]')
     await page.waitForTimeout(380)
   }
@@ -194,12 +169,12 @@ async function checkCamera(page,touch) {
 try {
   const desktop=await open(0), phone=await open(1)
   for(const [page,name] of [[desktop,'desktop'],[phone,'phone']]) {
-    await checkStakes(page)
+    assert.equal(await page.locator('.claim.capture,.claim.risk').count(),0)
     if(page===desktop)await checkHover(page,0)
     await checkScenery(page,name==='phone')
     await checkLayers(page,name==='phone')
     await checkCamera(page,name==='phone')
-    await checkStakes(page)
+    assert.equal(await page.locator('.claim.capture,.claim.risk').count(),0)
     await shot(page,name)
     await page.click('[data-camera=all]')
     await shot(page,name+'-overview')
@@ -207,77 +182,36 @@ try {
     assert.equal(await page.getAttribute('.relief canvas','data-keeps'),'distant')
     if(page===desktop)await checkHover(page,7)
     await page.click('[data-castle="AI27"]')
-    assert.match(await page.innerText('#arena'),/No shared border/)
-    assert.equal(await page.locator('[data-action=confirm]').count(),0)
-    await page.locator('[data-action=nearby]').first().click()
-    await shot(page,name+'-nearby')
-    const eligible=await page.locator('.neighbor-list button:not(:has(small+small))').evaluateAll(items=>items.map(el=>Number(el.dataset.id)))
-    assert.ok(eligible.length>=3 && eligible.includes(7))
-    for (const id of eligible) {
-      await page.click('[data-action=select][data-id="'+id+'"]')
-      assert.ok((await page.innerText('#arena')).includes(realms[id].handle))
-      await page.waitForSelector('[data-action=confirm]')
-      await checkStakes(page)
-      await page.click('[data-action=nearby]')
-    }
-    await page.click('[data-action=select][data-id="7"]')
-    await shot(page,name+'-npc')
+    await page.waitForSelector('#castle-info')
+    assert.ok((await page.innerText('#castle-info')).includes(realms.find(c=>c.home==='AI27').handle))
+    await shot(page,name+'-castle')
+    await page.click('#castle-info [data-do=duel]')
+    await page.waitForSelector('[data-duel-start]')
+    assert.equal(await page.innerText('#sb-sp'),'120 / 120')
+    assert.equal(await page.getAttribute('.relief canvas','data-motion'),'false')
+    await page.click('.sb-exit')
+    await page.click('.sb-forfeit')
+    await page.waitForSelector('#battle',{state:'hidden'})
+    assert.ok((await page.innerText('#castle-info')).includes('AI27'))
+    await page.click('#castle-info [data-close]')
+    assert(await page.locator('#castle-info').isHidden())
   }
-  const before=Number(await phone.locator('.capital[data-owner="7"] .land-count').textContent())
-  await phone.tap('[data-action=confirm]')
-  const stake=await phone.locator('.stake-line.capture .coords span').allTextContents()
-  await phone.tap('[data-action=start]')
-  await phone.waitForSelector('#combat')
-  assert.equal(await phone.getAttribute('.relief canvas','data-motion'),'false')
-  await desktop.waitForSelector('#arena[data-revision="1"]')
-  assert.match(await desktop.innerText('#arena'),/is raiding/)
-  assert.deepEqual(await desktop.locator('.claim.capture b').allTextContents(),stake)
-  assert.ok((await phone.textContent('.enemy-info')).includes(realms[7].handle))
-  await shot(phone,'phone-raid')
-  await phone.reload()
-  await phone.tap('[data-action=resume]')
-  await phone.waitForSelector('#combat')
-  await phone.tap('#pause')
-  phone.once('dialog',d=>d.accept())
-  await phone.tap('#pause-veil [data-action=forfeit]')
-  await phone.waitForSelector('.report')
-  await phone.tap('[data-action=raid-return]')
-  await desktop.waitForSelector('#arena[data-revision="2"]')
-  assert.equal(Number(await desktop.locator('.capital[data-owner="7"] .land-count').textContent()),before+3)
-  assert.doesNotMatch(await desktop.innerText('#arena'),/Shielded/)
-  await desktop.click('[data-action=log]')
-  assert.ok((await desktop.innerText('#arena')).includes(realms[7].handle))
-  assert.equal((await env.db.query('SELECT cell FROM world_transfers')).rows.length,3)
-  await phone.tap('[data-action=confirm]')
-  await phone.tap('[data-action=start]')
-  await phone.waitForSelector('#combat')
-  await desktop.waitForSelector('#arena[data-revision="3"]')
-  assert.ok((await phone.textContent('.enemy-info')).includes(realms[7].handle))
-  assert.equal((await env.db.query('SELECT cell FROM world_transfers')).rows.length,3)
+  assert.equal((await env.db.query('SELECT cell FROM world_transfers')).rows.length,0)
   const fallback=await browser.newPage()
   await fallback.addInitScript(()=>{
     const get=HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext=function(t,...args){return t==='webgl2'?null:get.call(this,t,...args)}
   })
   await fallback.goto(env.origin+'/?world')
-  await fallback.waitForSelector('#sync.online')
+  await fallback.waitForSelector('#board[data-revision]')
   assert.equal(await fallback.locator('#board').getAttribute('data-renderer'),'svg')
   assert.equal(await fallback.locator('.cell').count(),5040)
-  await phone.tap('#pause')
-  phone.once('dialog',d=>d.accept())
-  await phone.tap('#pause-veil [data-action=forfeit]')
-  await phone.waitForSelector('.report')
-  await fallback.waitForSelector('#arena[data-revision="4"]')
-  await fallback.click('[data-seat="0"]')
-  // A click during the async session handshake is deliberately ignored.
-  await fallback.waitForSelector('.world-user')
-  await fallback.waitForSelector('#arena:not([aria-busy])')
   await checkHover(fallback,2)
   await fallback.click('[data-castle="D2"]')
-  assert.ok((await fallback.innerText('#arena')).includes(realms[2].handle))
+  assert.ok((await fallback.innerText('#castle-info')).includes(realms[2].handle))
   await fallback.close()
   assert.deepEqual(errors,[])
-  console.log('PASS layers, sharpness restoration, orbit, pinch, twist, rotated picks, SVG fallback, 48 castles, 5040 cells, every eligible border, mobile NPC raid, resume, loss, live update and immediate rematch')
+  console.log('PASS frontier camera, motion, layers, 48 castles, SVG fallback, duel entry and return without writes')
 } finally {
   await browser.close()
   await env.close()

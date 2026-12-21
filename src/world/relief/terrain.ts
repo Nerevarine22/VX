@@ -1,7 +1,7 @@
 import { gridIndex } from '../../map.ts'
 import { cover } from './cover.ts'
 import { columns, rows } from '../atlas.ts'
-import { height, moisture, distanceToKeep, autumn, clamp, smooth, patches, north, rowStep,
+import { height, moisture, distanceToKeep, autumn, noise, clamp, smooth, patches, north, rowStep,
   patchRows, patchWidth, type TerrainData } from './land.ts'
 import type { Site, Road } from './scenery.ts'
 
@@ -14,10 +14,14 @@ function paint(x:number,z:number,h:number) {
   }
   const wet=moisture(x,z),warm=autumn(x,z)
   // The alluvial flats stay green, while higher ground dries to straw.
-  const meadow=blend([183,165,94],[37,93,75],clamp(.39+wet*1.12))
-  const fall=blend([190,132,68],[83,113,69],clamp(.42+wet*1.2))
-  let c=blend(meadow,fall,clamp(warm*.97))
-  c=blend(c,[109,133,78],.32*(1-smooth(.17,.33,h)))
+  // Broad forest belts follow the same moisture and noise as the tree
+  // placement pass. Keep their cool understory visible at atlas scale.
+  const woods=smooth(.08,.69,wet+.27+noise(x*.22,z*.22)*.57)
+  const meadow=blend([195,178,103],[88,150,91],clamp(.61+wet*1.4))
+  const fall=blend([214,148,63],[148,153,65],clamp(.42+wet*1.2))
+  let c=blend(meadow,fall,clamp(warm))
+  c=blend(c,blend([23,75,70],[99,77,45],clamp(warm)),woods*.83)
+  c=blend(c,[104,161,91],.34*(1-smooth(.17,.33,h)))
   const d=distanceToKeep(x,z)
   c=blend([142,124,93],c,smooth(.43,.95,d))
   c=blend([205,189,148],c,smooth(.027,.123,h))
@@ -28,10 +32,10 @@ function paint(x:number,z:number,h:number) {
     const toward=height(x-.397,z+.184),away=height(x+.397,z-.184)
     const slope=away-toward,crest=clamp((2*h-toward-away)*1.38,-1,1)
     const sun=smooth(-.61,.64,slope+.18*crest)
-    const rock=blend([53,73,91],[162,146,119],sun)
+    const rock=blend([38,59,87],[166,155,139],sun)
     const snowline=h+.32*crest-.36*Math.abs(slope)-.33*wet
-    const snow=smooth(1.23,1.98,snowline)
-    const alpine=blend(rock,blend([104,139,176],[243,238,216],sun),snow)
+    const snow=smooth(.97,1.74,snowline)
+    const alpine=blend(rock,blend([99,144,193],[251,247,227],sun),snow)
     const shade=clamp(.94+.22*crest+.16*wet,.63,1.04)
     c=blend(c,[alpine[0]*shade,alpine[1]*shade,alpine[2]*shade],smooth(.44,.88,h+wet*.045))
   }
@@ -109,9 +113,11 @@ export function buildTerrain(id:number,sites:Site[],paths:Road[]):TerrainData {
       if(src<0){
         h=height(x,z)
         const rgb=paint(x,z,h)
-        colors[p]=rgb[0]
-        colors[p+1]=rgb[1]
-        colors[p+2]=rgb[2]
+        // Near-white snow can exceed 255 on a sunlit peak. Saturate
+        // each channel before the byte conversion would wrap it to blue.
+        colors[p]=Math.min(255,rgb[0])
+        colors[p+1]=Math.min(255,rgb[1])
+        colors[p+2]=Math.min(255,rgb[2])
       }else{
         h=sides[4*src+3]
         colors[p]=colors[3*src]

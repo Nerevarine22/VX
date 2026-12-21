@@ -1,5 +1,5 @@
 import { bindTouch } from '../raid/touch.ts'
-import { buttons, duelSteer, duelSteerMs, stepMs, usesDuelControls, type Battle, type Frame, type Point } from './stag.ts'
+import { buttons, duelSteer, duelSteerMs, stepMs, type Battle, type Frame, type Point } from './stag.ts'
 import type { battleScene } from './battleScene.ts'
 
 type Move=Exclude<keyof typeof buttons,'reset'>
@@ -12,8 +12,7 @@ export function battleControls(root:HTMLElement,s:Battle,scene:ReturnType<typeof
   const keys=new Set<string>()
   const pointers=new Map<number,Move>()
   const options={signal}
-  const duel=usesDuelControls(s.setup)
-  const runButton=duel?root.querySelector<HTMLButtonElement>('[data-skill="sprint"]'):null
+  const runButton=root.querySelector<HTMLButtonElement>('[data-skill="sprint"]')
   let touchRun=false,startedRun=false
   function setRun(on:boolean) {
     touchRun=on
@@ -38,12 +37,12 @@ export function battleControls(root:HTMLElement,s:Battle,scene:ReturnType<typeof
   const pad=bindTouch(root,signal,control=>{
     if (control==='cast') {
       mouse=null
-      if(s.setup.quick)aimX=aimY=0
+      aimX=aimY=0
       request('light')
-      if(duel&&!paused&&!pad.cast.x&&!pad.cast.y)centered={start:s.ticks*stepMs}
+      if(!paused&&!pad.cast.x&&!pad.cast.y)centered={start:s.ticks*stepMs}
     }
     if (control==='dodge') request('dodge')
-  },duel?{
+  },{
     drag(direction){
       // One correction for a press that started inside the dead zone. Use the
       // input clock, not browser event times, so slow practice keeps its window.
@@ -54,7 +53,7 @@ export function battleControls(root:HTMLElement,s:Battle,scene:ReturnType<typeof
       centered=null
       if(!mouseLight&&!keys.has('KeyJ'))pressed&=~buttons.light
     },
-  }:undefined)
+  })
   function reset() {
     keys.clear()
     pointers.clear()
@@ -74,11 +73,12 @@ export function battleControls(root:HTMLElement,s:Battle,scene:ReturnType<typeof
       if (!e.repeat) retry()
       return
     }
-    if (/^(?:Digit|Numpad)[1-4]$/.test(e.code)) {
+    if (s.bag.length && /^(?:Digit|Numpad)[1-4]$/.test(e.code)) {
       e.preventDefault()
       if (!e.repeat) slot=Number(e.code.at(-1))
       return
     }
+    if (e.code==='KeyE'&&!s.setup.hero.spell)return
     if (!commands[e.code] && !['KeyW','KeyA','KeyS','KeyD'].includes(e.code)) return
     e.preventDefault()
     if (e.repeat || keys.has(e.code)) return
@@ -132,7 +132,7 @@ export function battleControls(root:HTMLElement,s:Battle,scene:ReturnType<typeof
     if (e.pointerType!=='touch') attack(e)
   },options)
   function releaseMouse(e:PointerEvent) {
-    if((e.pointerType==='mouse'||duel&&e.pointerType==='pen')&&(!(e.buttons&1)||e.type==='pointercancel'))mouseLight=false
+    if((e.pointerType==='mouse'||e.pointerType==='pen')&&(!(e.buttons&1)||e.type==='pointercancel'))mouseLight=false
   }
   for(const type of ['pointerup','pointercancel','pointermove'] as const)
     window.addEventListener(type,releaseMouse,options)
@@ -166,16 +166,14 @@ export function battleControls(root:HTMLElement,s:Battle,scene:ReturnType<typeof
     if (clearing) { clearing=false; return [1,0,0,0,0,buttons.reset,0] }
     if (paused || document.hidden) return [1,0,0,0,0,0,0]
     const x=walkX(),y=walkY()
-    // Duel stores a click's direction in the queue itself. In older modes,
-    // keep sending the clicked direction until the queued command starts.
-    if(click && !(pressed&click.key) && (duel||s.queue?.key!==click.key))click=null
-    const touchAim=duel&&(pad.firing||pad.tap||!!centered?.drag)
+    if(click && !(pressed&click.key))click=null
+    const touchAim=(pad.firing||pad.tap||!!centered?.drag)
     const steer=centered?.drag && !(pressed&buttons.light) && (s.queue?.key===buttons.light||
       s.action?.kind==='light'&&s.action.start>=centered.start)
     if(click)remember(click.x,click.y)
     else if(centered?.drag)remember(centered.drag.x,centered.drag.y)
     else if(pad.firing||pad.tap)remember(pad.cast.x,pad.cast.y)
-    else if(s.setup.quick&&mouseLight&&mouse){
+    else if(mouseLight&&mouse){
       const p=scene.aimAt(mouse.x,mouse.y)
       remember(p.x-s.player.x,p.y-s.player.y)
     }else if(x||y)remember(x,y)
@@ -183,7 +181,7 @@ export function battleControls(root:HTMLElement,s:Battle,scene:ReturnType<typeof
     let held=0
     for (const key of keys) if (commands[key]) held|=buttons[commands[key]]
     for (const action of pointers.values()) held|=buttons[action]
-    if(s.setup.quick&&(mouseLight||pad.firing))held|=buttons.light
+    if((mouseLight||pad.firing))held|=buttons.light
     if(touchRun){
       const moving=!!(pad.move.x||pad.move.y)
       if(s.exhausted||(startedRun&&!moving))setRun(false)
@@ -193,7 +191,7 @@ export function battleControls(root:HTMLElement,s:Battle,scene:ReturnType<typeof
         if(!(held&buttons.light))held|=buttons.sprint
       }
     }
-    held&=buttons.block|buttons.sprint|(s.setup.quick?buttons.light:0)
+    held&=buttons.block|buttons.sprint|buttons.light
     // Each discrete press occupies one tick. Insert the release if a second
     // physical press follows in the immediately adjacent simulation tick.
     const release=pressed&s.held

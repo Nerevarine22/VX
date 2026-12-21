@@ -1,15 +1,15 @@
 {
   "version": "stag-1.2",
-  "mode": "practice",
+  "mode": "duel",
   "seed": 42,
   "stepMs": 10,
   "limitMs": 120000,
   "arenaRadius": 9,
   "hero": {
-    "maxHp": 100, "maxStamina": 100, "regenPerSec": 10,
+    "maxHp": 100, "maxStamina": 120, "regenPerSec": 15,
     "damage": 10, "armor": 0, "critChance": 0.05, "critMultiplier": 2,
-    "speed": 1, "move": 1, "walkMps": 5.2, "sprintMps": 6.75, "radius": 0.45,
-    "spellDamage": 0, "items": ["health"]
+    "speed": 1, "move": 1, "walkMps": 6.2, "sprintMps": 8, "radius": 0.45,
+    "spellDamage": 0
   },
   "boss": {
     "maxHp": 300, "armor": 0.1, "damage": 12, "radius": 0.8,
@@ -21,15 +21,12 @@
     "roles": ["shield", "sword", "spear", "bow"]
   },
   "combat": {
-    "inputBufferMs": 120, "lightCost": 10, "heavyCost": 25,
-    "heavyMultiplier": 2.2, "lightCycleMs": 1000, "heavyCycleMs": 1650,
-    "rollCost": 20, "rollMs": 500, "invulnerableMs": 350,
-    "perfectRollMs": 180, "perfectRefund": 10, "perfectBonus": 0.3,
-    "perfectBonusMs": 2000, "blockCost": 15, "blockReduction": 0.8,
+    "inputBufferMs": 210, "lightCost": 0, "heavyCost": 20,
+    "dashCost": 16, "dashMs": 500, "invulnerableMs": 350,
+    "perfectDashMs": 180, "perfectRefund": 10, "perfectBonus": 0.3,
+    "perfectBonusMs": 2000, "blockCost": 10, "blockReduction": 0.8,
     "parryMs": 180, "parryGain": 15, "parryRearmMs": 450,
-    "openingMs": 1200, "counterContactMs": 180,
-    "sprintPerSec": 10,
-    "spellCost": 40, "spellCastMs": 600, "spellCooldownMs": 12000,
-    "itemCooldownMs": 5000
+    "openingMs": 1200, "sprintPerSec": 8, "spellCost": 40,
+    "spellCastMs": 600, "spellCooldownMs": 12000, "itemCooldownMs": 5000
   }
 }

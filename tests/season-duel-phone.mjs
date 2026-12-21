@@ -35,15 +35,10 @@ try{
     await p.locator('.sb-exit').tap()
     await p.locator('.sb-forfeit').tap()
     await p.waitForSelector('[data-duel-start]')
-    await p.goto(origin+'/#targets')
-    await p.waitForSelector('.sb-clock strong:text-is("∞")')
-    await p.locator('[data-stick=cast]').tap()
-    await p.waitForFunction(()=>document.querySelector('.sb-enemy div b').textContent.startsWith('295.1'))
-    await p.locator('.sb-exit').tap()
-    await p.locator('.sb-forfeit').tap()
-    await p.waitForSelector('[data-duel-start]')
+    assert.equal(await p.locator('#sb-sp').textContent(),'120 / 120')
+    assert.equal(await p.locator('[data-skill=dodge] span').textContent(),'Dash')
     assert.equal(new URL(p.url()).hash,'')
     assert.deepEqual(errors,[])
-    console.log('PASS standalone phone duel, no external resources, defeat, restart, attack, targets, return')
+    console.log('PASS standalone phone duel, no external resources, defeat, restart, attack, return')
   }catch(err){await shot('error');console.log(errors);throw err}
 }finally{await browser.close()}

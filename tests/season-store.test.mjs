@@ -225,7 +225,7 @@ test('symmetric three-tile risk, checkpoint recovery, immutable defense, escrow 
   g.time=now+86395000
   const {run}=await g.cmd(0,next)
   assert.equal(run.setup.mode,'raid')
-  assert(run.setup.quick)
+  assert.equal(run.setup.hero.regen,15)
   assert.equal(run.setup.hero.stamina,120)
   assert.deepEqual(run.setup.enemy,run.defense.enemy)
   assert.equal((await g.act(0,'loadout',{items:[]})).status,409)
