@@ -163,7 +163,7 @@ const vertex=`
   }`
 // The last ring of coast and the open sea use the same water pigment.
 // All textures are anchored to the map, including the distant swells.
-const waterLight=`
+export const waterLight=`
   ${daylight}
   uniform bool cacheView;
   uniform sampler2D shelfMap;
@@ -174,12 +174,21 @@ const waterLight=`
     if(cacheView)return vec4(ink,.5-.5*wet);
     return vec4(daylight(ink,pos,wet),1.);
   }
+  float borderDistance(){
+    vec2 st=(pos.xz+${padding}.)*${resolution}./vec2(textureSize(shelfMap,0));
+    return texture2D(shelfMap,st).r*8.;
+  }
+  // Shared pigment across the irregular overlap of the two terrain meshes.
+  vec3 pasture(vec3 brush,vec2 wash) {
+    vec3 meadow=mix(vec3(.184,.298,.241),vec3(.511,.478,.295),
+      smoothstep(-.19,.23,wash.r+.56*wash.g+.36*(brush.g-.5)));
+    return meadow*(.97+.62*(brush.r-.5)+.65*(brush.g-.5)+.68*wash.g+.4*brush.b);
+  }
   vec3 offshore(vec3 brush){
     vec2 uv=pos.xz*vec2(.027,.062);
     float swell=texture2D(sky,uv).r-.5;
     float crest=texture2D(detail,uv*vec2(2.,3.)).b;
-    vec2 st=(pos.xz+${padding}.)*${resolution}./vec2(textureSize(shelfMap,0));
-    float d=max(0.,texture2D(shelfMap,st).r*8.-.53+.41*swell+.085*(brush.g-.5));
+    float d=max(0.,borderDistance()-.53+.41*swell+.085*(brush.g-.5));
     vec3 sea=mix(vec3(.037,.134,.223),vec3(.079,.221,.329),1.-smoothstep(.6,7.8,d));
     sea=mix(sea,vec3(.123,.393,.477),1.-smoothstep(0.,1.83,d));
     float band=abs(fract(d*1.63+.16*swell)-.5);
@@ -201,6 +210,7 @@ const fragment=`
   ${waterLight}
   ${materials}
   uniform sampler2D shade;
+  uniform bool mainland;
   uniform float grid, seconds;
   varying vec3 pigment, tint, trim;
   varying vec4 edge;
@@ -347,6 +357,10 @@ const fragment=`
     color=mix(color,land,(1.-water)*(.68+.32*nearby));
     float wet=water*(1.-shadeAmount)*(.45+.55*shallow);
     if(edge.w<0.){
+      if(mainland){
+        gl_FragColor=finish(mix(color,pasture(brush,wash),smoothstep(.52,1.1,borderDistance())),wet);
+        return;
+      }
       float ocean=smoothstep(.12,.51,-edge.z);
       gl_FragColor=finish(mix(color,offshore(brush),ocean),mix(wet,.47,ocean));
       return;
@@ -411,12 +425,14 @@ const fragment=`
     gl_FragColor=finish(color,wet);
   }`
 
-export function surfaces(paint:Paints){
+export function surfaces(paint:Paints,mainland=false){
   const state=heraldry()
   const weather={detail:{value:grain()},sky:{value:sky()},wind:{value:0},scale:{value:50}}
   const shared={...weather,shelfMap:{value:coastalShelf()},cacheView:{value:false},political:{value:state.texture},grid:{value:1},
-    seconds:{value:10},hover:{value:-1}}
-  const sea=new Mesh(new PlaneGeometry(720,720).rotateX(-Math.PI/2),new ShaderMaterial({
+    seconds:{value:10},hover:{value:-1},mainland:{value:mainland}}
+  // The atlas can pan beyond the old island in either direction. This
+  // remains a single pair of triangles even over the outer provinces.
+  const sea=new Mesh(new PlaneGeometry(1600,1600).rotateX(-Math.PI/2),new ShaderMaterial({
     uniforms:{...weather,shelfMap:shared.shelfMap,cacheView:shared.cacheView},
     vertexShader:`varying vec3 pos;
       void main(){pos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -425,7 +441,7 @@ export function surfaces(paint:Paints){
   }))
   sea.position.y=-.001
   return {
-    ...shared,weather,sea,write:state.write,
+    ...shared,weather,sea,earth:paint.earth,write:state.write,
     patch(data:TerrainData){
       const {x,z}=patches[data.id]??{x:0,z:0}
       return new ShaderMaterial({

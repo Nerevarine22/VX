@@ -1,0 +1,1053 @@
+{
+  "X": 415,
+  "Y": 279,
+  "W": 816,
+  "H": 640,
+  "step": 0.8660254037844386,
+  "ox": 363.5,
+  "oz": 244.4212456584772,
+  "counts": [
+    0,
+    44738,
+    91723,
+    170401,
+    284447,
+    322560
+  ],
+  "opening": [
+    0,
+    112,
+    161,
+    228,
+    295,
+    570
+  ],
+  "lords": [
+    {
+      "x": 415.5,
+      "y": 279.29319272048144,
+      "name": "Crownhold",
+      "hexes": 5040,
+      "rank": -1,
+      "ink": 0,
+      "color": "55a795"
+    },
+    {
+      "x": 443.5,
+      "y": 234.25987172369065,
+      "name": "Highwatch",
+      "hexes": 2870,
+      "rank": 44,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 482.5,
+      "y": 272.3649894902059,
+      "name": "Merrow",
+      "hexes": 3443,
+      "rank": 54,
+      "ink": 10,
+      "color": "c3846b"
+    },
+    {
+      "x": 439.5,
+      "y": 332.98676775511666,
+      "name": "Oakfell",
+      "hexes": 3015,
+      "rank": 59,
+      "ink": 8,
+      "color": "7899a3"
+    },
+    {
+      "x": 394.5,
+      "y": 234.25987172369065,
+      "name": "Elmsford",
+      "hexes": 2726,
+      "rank": 61,
+      "ink": 1,
+      "color": "bb7155"
+    },
+    {
+      "x": 376.5,
+      "y": 336.4508693702544,
+      "name": "Bracken",
+      "hexes": 3981,
+      "rank": 64,
+      "ink": 9,
+      "color": "87905e"
+    },
+    {
+      "x": 344.5,
+      "y": 279.29319272048144,
+      "name": "Greyford",
+      "hexes": 3775,
+      "rank": 73,
+      "ink": 8,
+      "color": "7899a3"
+    },
+    {
+      "x": 490,
+      "y": 325.1925391210567,
+      "name": "Longbarrow",
+      "hexes": 3305,
+      "rank": 76,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 493.5,
+      "y": 225.59961768584625,
+      "name": "Asterholt",
+      "hexes": 2986,
+      "rank": 86,
+      "ink": 9,
+      "color": "87905e"
+    },
+    {
+      "x": 293.5,
+      "y": 274.0970402977748,
+      "name": "Rowan",
+      "hexes": 3121,
+      "rank": 95,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 314,
+      "y": 332.1207423513322,
+      "name": "Alderwyn",
+      "hexes": 3508,
+      "rank": 101,
+      "ink": 1,
+      "color": "bb7155"
+    },
+    {
+      "x": 313.5,
+      "y": 222.1355160707085,
+      "name": "Dunmere",
+      "hexes": 3480,
+      "rank": 112,
+      "ink": 2,
+      "color": "8e9d56"
+    },
+    {
+      "x": 485.5,
+      "y": 369.3598347140631,
+      "name": "Westwick",
+      "hexes": 2726,
+      "rank": 114,
+      "ink": 6,
+      "color": "4e908b"
+    },
+    {
+      "x": 422,
+      "y": 384.0822665783985,
+      "name": "Osprey",
+      "hexes": 2784,
+      "rank": 115,
+      "ink": 10,
+      "color": "c3846b"
+    },
+    {
+      "x": 424.5,
+      "y": 175.3701442663488,
+      "name": "Skeld",
+      "hexes": 3877,
+      "rank": 116,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 540.5,
+      "y": 277.56114191291255,
+      "name": "Ironmere",
+      "hexes": 3135,
+      "rank": 125,
+      "ink": 4,
+      "color": "ba934b"
+    },
+    {
+      "x": 556.5,
+      "y": 327.79061533241,
+      "name": "Rivenhold",
+      "hexes": 3403,
+      "rank": 127,
+      "ink": 1,
+      "color": "bb7155"
+    },
+    {
+      "x": 344.5,
+      "y": 388.4123935973207,
+      "name": "Flint",
+      "hexes": 2703,
+      "rank": 127,
+      "ink": 4,
+      "color": "ba934b"
+    },
+    {
+      "x": 292.5,
+      "y": 184.0303983041932,
+      "name": "Torren",
+      "hexes": 3059,
+      "rank": 135,
+      "ink": 4,
+      "color": "ba934b"
+    },
+    {
+      "x": 254,
+      "y": 226.4656430896307,
+      "name": "Evershore",
+      "hexes": 3441,
+      "rank": 135,
+      "ink": 9,
+      "color": "87905e"
+    },
+    {
+      "x": 477.5,
+      "y": 170.17399184364217,
+      "name": "Valen",
+      "hexes": 3565,
+      "rank": 136,
+      "ink": 1,
+      "color": "bb7155"
+    },
+    {
+      "x": 529.5,
+      "y": 386.6803427897518,
+      "name": "Mistfall",
+      "hexes": 3372,
+      "rank": 142,
+      "ink": 11,
+      "color": "6677a2"
+    },
+    {
+      "x": 298.5,
+      "y": 372.8239363292008,
+      "name": "Moorhaven",
+      "hexes": 3544,
+      "rank": 142,
+      "ink": 7,
+      "color": "a45856"
+    },
+    {
+      "x": 345,
+      "y": 188.36052532311538,
+      "name": "Cairn",
+      "hexes": 3741,
+      "rank": 145,
+      "ink": 7,
+      "color": "a45856"
+    },
+    {
+      "x": 431,
+      "y": 423.9194351524827,
+      "name": "Thorne",
+      "hexes": 3197,
+      "rank": 149,
+      "ink": 4,
+      "color": "ba934b"
+    },
+    {
+      "x": 549.5,
+      "y": 230.7957701085529,
+      "name": "Sable",
+      "hexes": 4097,
+      "rank": 150,
+      "ink": 6,
+      "color": "4e908b"
+    },
+    {
+      "x": 254.5,
+      "y": 326.05856452484113,
+      "name": "Rockford",
+      "hexes": 3654,
+      "rank": 152,
+      "ink": 6,
+      "color": "4e908b"
+    },
+    {
+      "x": 393,
+      "y": 420.4553335373449,
+      "name": "Lorn",
+      "hexes": 1913,
+      "rank": 158,
+      "ink": 11,
+      "color": "6677a2"
+    },
+    {
+      "x": 600.5,
+      "y": 287.9534467583258,
+      "name": "Vesper",
+      "hexes": 1939,
+      "rank": 157,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 228.5,
+      "y": 281.02524352805034,
+      "name": "Highmark",
+      "hexes": 2679,
+      "rank": 164,
+      "ink": 4,
+      "color": "ba934b"
+    },
+    {
+      "x": 244,
+      "y": 177.96822047770212,
+      "name": "Winterfellows",
+      "hexes": 3404,
+      "rank": 172,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 493,
+      "y": 429.11558757518935,
+      "name": "Windscar",
+      "hexes": 3389,
+      "rank": 175,
+      "ink": 9,
+      "color": "87905e"
+    },
+    {
+      "x": 617,
+      "y": 337.3168947740388,
+      "name": "Farrow",
+      "hexes": 2525,
+      "rank": 176,
+      "ink": 9,
+      "color": "87905e"
+    },
+    {
+      "x": 442,
+      "y": 126.00669625063581,
+      "name": "Blackmere",
+      "hexes": 2993,
+      "rank": 176,
+      "ink": 9,
+      "color": "87905e"
+    },
+    {
+      "x": 540,
+      "y": 171.04001724742662,
+      "name": "Willowfell",
+      "hexes": 3053,
+      "rank": 178,
+      "ink": 8,
+      "color": "7899a3"
+    },
+    {
+      "x": 327.5,
+      "y": 424.78546055626714,
+      "name": "Thornwall",
+      "hexes": 3305,
+      "rank": 180,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 379,
+      "y": 136.3990010960491,
+      "name": "Estmere",
+      "hexes": 3624,
+      "rank": 186,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 598.5,
+      "y": 383.2162411746141,
+      "name": "Flintmoor",
+      "hexes": 3429,
+      "rank": 194,
+      "ink": 4,
+      "color": "ba934b"
+    },
+    {
+      "x": 206,
+      "y": 236.85794793504397,
+      "name": "Stormwatch",
+      "hexes": 2428,
+      "rank": 195,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 625.5,
+      "y": 234.25987172369065,
+      "name": "Galehaven",
+      "hexes": 3638,
+      "rank": 194,
+      "ink": 9,
+      "color": "87905e"
+    },
+    {
+      "x": 644,
+      "y": 273.2310148939904,
+      "name": "Lysmere",
+      "hexes": 1625,
+      "rank": 195,
+      "ink": 11,
+      "color": "6677a2"
+    },
+    {
+      "x": 265.5,
+      "y": 123.4086200392825,
+      "name": "Saltfield",
+      "hexes": 3545,
+      "rank": 196,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 236.5,
+      "y": 381.4841903670452,
+      "name": "Redvale",
+      "hexes": 3829,
+      "rank": 198,
+      "ink": 9,
+      "color": "87905e"
+    },
+    {
+      "x": 512,
+      "y": 129.47079786577356,
+      "name": "Stonehelm",
+      "hexes": 3717,
+      "rank": 198,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 325,
+      "y": 120.81054382792918,
+      "name": "Oldmarch",
+      "hexes": 3589,
+      "rank": 201,
+      "ink": 2,
+      "color": "8e9d56"
+    },
+    {
+      "x": 408,
+      "y": 470.68480695684235,
+      "name": "Kelwyn",
+      "hexes": 3705,
+      "rank": 202,
+      "ink": 0,
+      "color": "55a795"
+    },
+    {
+      "x": 484.5,
+      "y": 469.81878155305793,
+      "name": "North Crownhold",
+      "hexes": 3071,
+      "rank": 215,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 598,
+      "y": 183.16437290040875,
+      "name": "North Highwatch",
+      "hexes": 3293,
+      "rank": 215,
+      "ink": 7,
+      "color": "a45856"
+    },
+    {
+      "x": 469,
+      "y": 87.90157848412052,
+      "name": "North Merrow",
+      "hexes": 2098,
+      "rank": 219,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 195.5,
+      "y": 329.52266613997887,
+      "name": "North Oakfell",
+      "hexes": 2248,
+      "rank": 219,
+      "ink": 2,
+      "color": "8e9d56"
+    },
+    {
+      "x": 188.5,
+      "y": 272.3649894902059,
+      "name": "North Elmsford",
+      "hexes": 3076,
+      "rank": 224,
+      "ink": 10,
+      "color": "c3846b"
+    },
+    {
+      "x": 667,
+      "y": 328.65664073619445,
+      "name": "North Bracken",
+      "hexes": 2113,
+      "rank": 225,
+      "ink": 6,
+      "color": "4e908b"
+    },
+    {
+      "x": 567.5,
+      "y": 128.60477246198914,
+      "name": "North Greyford",
+      "hexes": 3610,
+      "rank": 225,
+      "ink": 9,
+      "color": "87905e"
+    },
+    {
+      "x": 559,
+      "y": 432.5796891903271,
+      "name": "North Longbarrow",
+      "hexes": 3426,
+      "rank": 229,
+      "ink": 10,
+      "color": "c3846b"
+    },
+    {
+      "x": 177,
+      "y": 186.62847451554651,
+      "name": "North Asterholt",
+      "hexes": 3633,
+      "rank": 232,
+      "ink": 4,
+      "color": "ba934b"
+    },
+    {
+      "x": 659.5,
+      "y": 379.75213955947635,
+      "name": "North Rowan",
+      "hexes": 3511,
+      "rank": 235,
+      "ink": 0,
+      "color": "55a795"
+    },
+    {
+      "x": 275.5,
+      "y": 438.64186701681814,
+      "name": "North Alderwyn",
+      "hexes": 4061,
+      "rank": 236,
+      "ink": 6,
+      "color": "4e908b"
+    },
+    {
+      "x": 406,
+      "y": 80.973375253845,
+      "name": "North Dunmere",
+      "hexes": 1593,
+      "rank": 239,
+      "ink": 7,
+      "color": "a45856"
+    },
+    {
+      "x": 350,
+      "y": 474.14890857198014,
+      "name": "North Westwick",
+      "hexes": 3808,
+      "rank": 239,
+      "ink": 7,
+      "color": "a45856"
+    },
+    {
+      "x": 628.5,
+      "y": 428.2495621714049,
+      "name": "North Osprey",
+      "hexes": 3355,
+      "rank": 242,
+      "ink": 8,
+      "color": "7899a3"
+    },
+    {
+      "x": 149,
+      "y": 223.00154147449294,
+      "name": "North Skeld",
+      "hexes": 3505,
+      "rank": 242,
+      "ink": 1,
+      "color": "bb7155"
+    },
+    {
+      "x": 208.5,
+      "y": 433.4457145941115,
+      "name": "North Ironmere",
+      "hexes": 3600,
+      "rank": 243,
+      "ink": 2,
+      "color": "8e9d56"
+    },
+    {
+      "x": 614,
+      "y": 136.3990010960491,
+      "name": "North Rivenhold",
+      "hexes": 3129,
+      "rank": 244,
+      "ink": 1,
+      "color": "bb7155"
+    },
+    {
+      "x": 304,
+      "y": 79.24132444627614,
+      "name": "North Flint",
+      "hexes": 3115,
+      "rank": 245,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 196.5,
+      "y": 128.60477246198914,
+      "name": "North Torren",
+      "hexes": 3671,
+      "rank": 249,
+      "ink": 11,
+      "color": "6677a2"
+    },
+    {
+      "x": 686,
+      "y": 219.53743985935517,
+      "name": "North Evershore",
+      "hexes": 2864,
+      "rank": 251,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 358.5,
+      "y": 87.03555308033607,
+      "name": "North Valen",
+      "hexes": 2739,
+      "rank": 252,
+      "ink": 9,
+      "color": "87905e"
+    },
+    {
+      "x": 141,
+      "y": 325.1925391210567,
+      "name": "North Mistfall",
+      "hexes": 3402,
+      "rank": 253,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 660.5,
+      "y": 184.0303983041932,
+      "name": "North Moorhaven",
+      "hexes": 3635,
+      "rank": 255,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 175,
+      "y": 377.15406334812303,
+      "name": "North Cairn",
+      "hexes": 3491,
+      "rank": 256,
+      "ink": 11,
+      "color": "6677a2"
+    },
+    {
+      "x": 240.5,
+      "y": 74.91119742735394,
+      "name": "North Thorne",
+      "hexes": 3380,
+      "rank": 263,
+      "ink": 10,
+      "color": "c3846b"
+    },
+    {
+      "x": 111.5,
+      "y": 275.8290911053437,
+      "name": "North Sable",
+      "hexes": 2506,
+      "rank": 265,
+      "ink": 8,
+      "color": "7899a3"
+    },
+    {
+      "x": 533.5,
+      "y": 473.28288316819567,
+      "name": "North Rockford",
+      "hexes": 2946,
+      "rank": 265,
+      "ink": 0,
+      "color": "55a795"
+    },
+    {
+      "x": 706,
+      "y": 181.43232209283988,
+      "name": "North Lorn",
+      "hexes": 2500,
+      "rank": 267,
+      "ink": 4,
+      "color": "ba934b"
+    },
+    {
+      "x": 601,
+      "y": 86.16952767655164,
+      "name": "North Vesper",
+      "hexes": 2635,
+      "rank": 269,
+      "ink": 11,
+      "color": "6677a2"
+    },
+    {
+      "x": 189.5,
+      "y": 81.83940065762945,
+      "name": "North Highmark",
+      "hexes": 2944,
+      "rank": 273,
+      "ink": 6,
+      "color": "4e908b"
+    },
+    {
+      "x": 111.5,
+      "y": 184.0303983041932,
+      "name": "North Winterfellows",
+      "hexes": 3460,
+      "rank": 274,
+      "ink": 9,
+      "color": "87905e"
+    },
+    {
+      "x": 385,
+      "y": 41.13620667976083,
+      "name": "North Windscar",
+      "hexes": 904,
+      "rank": 274,
+      "ink": 4,
+      "color": "ba934b"
+    },
+    {
+      "x": 189.5,
+      "y": 473.28288316819567,
+      "name": "North Farrow",
+      "hexes": 2682,
+      "rank": 273,
+      "ink": 10,
+      "color": "c3846b"
+    },
+    {
+      "x": 157.5,
+      "y": 125.14067084685138,
+      "name": "North Blackmere",
+      "hexes": 3616,
+      "rank": 277,
+      "ink": 2,
+      "color": "8e9d56"
+    },
+    {
+      "x": 585,
+      "y": 481.0771118022556,
+      "name": "North Willowfell",
+      "hexes": 2226,
+      "rank": 279,
+      "ink": 2,
+      "color": "8e9d56"
+    },
+    {
+      "x": 120.5,
+      "y": 386.6803427897518,
+      "name": "North Thornwall",
+      "hexes": 4551,
+      "rank": 279,
+      "ink": 4,
+      "color": "ba934b"
+    },
+    {
+      "x": 149.5,
+      "y": 435.1777654016804,
+      "name": "North Estmere",
+      "hexes": 3405,
+      "rank": 279,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 543,
+      "y": 56.72466394788073,
+      "name": "North Flintmoor",
+      "hexes": 2577,
+      "rank": 280,
+      "ink": 4,
+      "color": "ba934b"
+    },
+    {
+      "x": 97,
+      "y": 228.19769389719957,
+      "name": "North Stormwatch",
+      "hexes": 2744,
+      "rank": 282,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 335,
+      "y": 520.9142803763398,
+      "name": "North Galehaven",
+      "hexes": 1932,
+      "rank": 285,
+      "ink": 6,
+      "color": "4e908b"
+    },
+    {
+      "x": 430,
+      "y": 526.1104327990464,
+      "name": "North Lysmere",
+      "hexes": 1059,
+      "rank": 286,
+      "ink": 1,
+      "color": "bb7155"
+    },
+    {
+      "x": 641,
+      "y": 475.880959379549,
+      "name": "North Saltfield",
+      "hexes": 1803,
+      "rank": 286,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 259,
+      "y": 491.4694166476689,
+      "name": "North Redvale",
+      "hexes": 1637,
+      "rank": 286,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 681,
+      "y": 427.38353676762046,
+      "name": "North Stonehelm",
+      "hexes": 3962,
+      "rank": 287,
+      "ink": 1,
+      "color": "bb7155"
+    },
+    {
+      "x": 732.5,
+      "y": 345.11112340809876,
+      "name": "North Oldmarch",
+      "hexes": 1965,
+      "rank": 290,
+      "ink": 10,
+      "color": "c3846b"
+    },
+    {
+      "x": 394,
+      "y": 531.306585221753,
+      "name": "North Kelwyn",
+      "hexes": 2078,
+      "rank": 290,
+      "ink": 2,
+      "color": "8e9d56"
+    },
+    {
+      "x": 727.5,
+      "y": 270.6329386826371,
+      "name": "Elder Crownhold",
+      "hexes": 763,
+      "rank": 295,
+      "ink": 7,
+      "color": "a45856"
+    },
+    {
+      "x": 321.5,
+      "y": 35.074028853269766,
+      "name": "Elder Highwatch",
+      "hexes": 1431,
+      "rank": 295,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 737,
+      "y": 231.66179551233733,
+      "name": "Elder Merrow",
+      "hexes": 1390,
+      "rank": 296,
+      "ink": 6,
+      "color": "4e908b"
+    },
+    {
+      "x": 71.5,
+      "y": 275.8290911053437,
+      "name": "Elder Oakfell",
+      "hexes": 1265,
+      "rank": 303,
+      "ink": 7,
+      "color": "a45856"
+    },
+    {
+      "x": 651.5,
+      "y": 83.57145146519832,
+      "name": "Elder Elmsford",
+      "hexes": 1630,
+      "rank": 303,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 519,
+      "y": 520.9142803763398,
+      "name": "Elder Bracken",
+      "hexes": 1240,
+      "rank": 306,
+      "ink": 8,
+      "color": "7899a3"
+    },
+    {
+      "x": 132.5,
+      "y": 475.01493397576456,
+      "name": "Elder Greyford",
+      "hexes": 2419,
+      "rank": 314,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 200,
+      "y": 35.9400542570542,
+      "name": "Elder Longbarrow",
+      "hexes": 1827,
+      "rank": 315,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 52.5,
+      "y": 343.3790726005299,
+      "name": "Elder Asterholt",
+      "hexes": 2184,
+      "rank": 319,
+      "ink": 10,
+      "color": "c3846b"
+    },
+    {
+      "x": 65.5,
+      "y": 421.3213589411294,
+      "name": "Elder Rowan",
+      "hexes": 2385,
+      "rank": 322,
+      "ink": 6,
+      "color": "4e908b"
+    },
+    {
+      "x": 730.5,
+      "y": 137.2650264998335,
+      "name": "Elder Alderwyn",
+      "hexes": 834,
+      "rank": 325,
+      "ink": 0,
+      "color": "55a795"
+    },
+    {
+      "x": 700,
+      "y": 108.68618817494705,
+      "name": "Elder Dunmere",
+      "hexes": 2268,
+      "rank": 329,
+      "ink": 2,
+      "color": "8e9d56"
+    },
+    {
+      "x": 42.5,
+      "y": 218.67141445557075,
+      "name": "Elder Westwick",
+      "hexes": 1105,
+      "rank": 331,
+      "ink": 4,
+      "color": "ba934b"
+    },
+    {
+      "x": 258,
+      "y": 22.083647796503183,
+      "name": "Elder Osprey",
+      "hexes": 2201,
+      "rank": 332,
+      "ink": 7,
+      "color": "a45856"
+    },
+    {
+      "x": 49,
+      "y": 160.64771240201335,
+      "name": "Elder Skeld",
+      "hexes": 1283,
+      "rank": 338,
+      "ink": 11,
+      "color": "6677a2"
+    },
+    {
+      "x": 146.5,
+      "y": 43.73428289111415,
+      "name": "Elder Ironmere",
+      "hexes": 1669,
+      "rank": 339,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 749,
+      "y": 404.86687626922503,
+      "name": "Elder Rivenhold",
+      "hexes": 2896,
+      "rank": 341,
+      "ink": 2,
+      "color": "8e9d56"
+    },
+    {
+      "x": 76,
+      "y": 126.00669625063581,
+      "name": "Elder Flint",
+      "hexes": 3141,
+      "rank": 352,
+      "ink": 3,
+      "color": "668ab0"
+    },
+    {
+      "x": 113.5,
+      "y": 85.3035022727672,
+      "name": "Elder Torren",
+      "hexes": 3225,
+      "rank": 353,
+      "ink": 10,
+      "color": "c3846b"
+    },
+    {
+      "x": 31,
+      "y": 126.00669625063581,
+      "name": "Elder Evershore",
+      "hexes": 1157,
+      "rank": 388,
+      "ink": 0,
+      "color": "55a795"
+    },
+    {
+      "x": 66,
+      "y": 86.16952767655164,
+      "name": "Elder Valen",
+      "hexes": 1964,
+      "rank": 393,
+      "ink": 5,
+      "color": "97698d"
+    },
+    {
+      "x": 89,
+      "y": 44.60030829489859,
+      "name": "Elder Mistfall",
+      "hexes": 847,
+      "rank": 404,
+      "ink": 0,
+      "color": "55a795"
+    }
+  ]
+}

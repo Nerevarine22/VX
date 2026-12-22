@@ -13,9 +13,12 @@ try{
   page.on('pageerror',error=>errors.push(error.message))
   page.on('request',request=>{if(request.method()!=='GET')writes.push(request.url())})
   const home=server.resolvedUrls.local[0]
+  // Keep the static route check isolated if dist was built with a world URL.
+  await page.routeWebSocket('**/*',socket=>socket.close())
   for(const query of ['','?world','?raids','?practice','?season']){
     await page.goto(home+query)
-    await page.waitForSelector('#board .capital')
+    // Local banners now stay hidden until the camera enters the 3D frontier.
+    await page.waitForSelector('#board.atlas-mode .atlas-pin:visible, #board[data-renderer=svg] .capital:visible')
     assert.equal(page.url(),home)
     assert.equal(await page.locator('[data-do=duel]').count(),1)
     assert.equal(await page.locator('#battle').isVisible(),false)

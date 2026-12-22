@@ -256,7 +256,7 @@ function batch(scene:Group,items:Site[],near:Design,far:Design,material:ShaderMa
   const scales=fort||group==='flag'
   const bins=new Map<number,number[]>()
   items.forEach((p,i)=>{
-    const key=Math.floor(p.x/6)+32*Math.floor(p.z/6)
+    const key=Math.floor(p.x/6)+256*Math.floor(p.z/6)
     if(!bins.has(key))bins.set(key,[])
     bins.get(key)!.push(i)
   })
@@ -281,9 +281,9 @@ function batch(scene:Group,items:Site[],near:Design,far:Design,material:ShaderMa
     const rx=Math.abs(cos)*dx+Math.abs(sin)*dz/tilt,rz=Math.abs(sin)*dx+Math.abs(cos)*dz/tilt
     const lift=Math.sin(v.tilt)
     const step=trees&&v.scale<13?2:1
-    for(let z=Math.max(0,Math.floor((v.z-rz)/6));z<=Math.min(12,(v.z+rz)/6);z++)
-    for(let x=Math.max(0,Math.floor((v.x-rx)/6));x<=Math.min(17,(v.x+rx)/6);x++){
-      const ids=bins.get(x+32*z)
+    for(let z=Math.floor((v.z-rz)/6);z<=(v.z+rz)/6;z++)
+    for(let x=Math.floor((v.x-rx)/6);x<=(v.x+rx)/6;x++){
+      const ids=bins.get(x+256*z)
       if(!ids)continue
       for(let j=0;j<ids.length;j+=step){
         const i=ids[j],p=items[i],x=p.x-v.x,z=p.z-v.z
@@ -380,7 +380,7 @@ export function props(scene:Scene,sites:Site[],time:{value:number},paint?:Paints
   const glow=lamps.build()
   group.add(glow.mesh)
   return {moving,render:(v:View,size:Size,detail:ReturnType<typeof detailLimits>,sizes:number[])=>{
-    if(sizes.length===castles.length)castles.forEach((resize,i)=>resize(sizes[i]))
+    if(sizes.length<=castles.length)sizes.forEach((size,i)=>castles[i](size))
     glow.update(v.scale,detail.castles)
     let active=false
     for(const draw of batches)if(draw(v,size,detail))active=true

@@ -1,4 +1,5 @@
 import { holdings } from './world/castleSize.ts'
+import { WheelZoom } from './world/relief/wheel.ts'
 import { castleHover } from './castleHover.ts'
 import { roster } from './world/roster.ts'
 import type { SitePlan } from './world/settlement.ts'
@@ -233,6 +234,7 @@ interface Camera { x: number; y: number; zoom: number }
 let camera: Camera = {x: 0, y: 0, zoom: 1}
 let cameraReady = false
 let frame = 0
+const wheel = new WheelZoom()
 let w = 0, h = 0, baseW = 0, baseH = 0
 let paintedW = 0, paintedH = 0
 
@@ -275,6 +277,7 @@ function updateCamera() {
 
 function moveTo(target: Camera, smooth = true) {
   cancelAnimationFrame(frame)
+  wheel.stop()
   if (!smooth || reduced.matches) {
     camera = target
     return updateCamera()
@@ -336,10 +339,12 @@ export function focusCastle(id:number,seat:number|null) {
 
 const maxZoom=()=>expanded ? Math.max(2,WIDTH/baseW*1.2) : 3.5
 const limit = (zoom: number) => Math.min(maxZoom(), Math.max(1, zoom))
-function zoomAt(factor: number, x: number, y: number, smooth = true) {
-  const zoom = limit(camera.zoom * factor)
+function anchored(zoom: number, x: number, y: number) {
   const ratio = zoom / camera.zoom
-  moveTo({ x: x - (x-camera.x) * ratio, y: y - (y-camera.y) * ratio, zoom }, smooth)
+  return { x: x - (x-camera.x) * ratio, y: y - (y-camera.y) * ratio, zoom }
+}
+function zoomAt(factor: number, x: number, y: number, smooth = true) {
+  moveTo(anchored(limit(camera.zoom * factor), x, y), smooth)
 }
 
 export function compassRose() {
@@ -429,6 +434,7 @@ export function initMap(select: (id: CreatorId, castle: boolean) => void, atlas=
     if (e.button !== 0 || !(e.target as Element).closest('#world')) return
     clearInspector()
     cancelAnimationFrame(frame)
+    wheel.stop()
     const pt: [number, number] = [e.clientX, e.clientY]
     if (!points.size) { dragged = false; initial = pt }
     points.set(e.pointerId, pt)
@@ -464,9 +470,21 @@ export function initMap(select: (id: CreatorId, castle: boolean) => void, atlas=
   window.addEventListener('pointercancel', release)
   board.addEventListener('wheel', e => {
     e.preventDefault()
+    const dy = e.deltaY * (e.deltaMode===1 ? 16 : e.deltaMode===2 ? h : 1)
+    if (!dy) return
     clearInspector()
     const rect = board.getBoundingClientRect()
-    zoomAt(Math.exp(-Math.min(200, Math.max(-200, e.deltaY))*.00165), e.clientX-rect.left, e.clientY-rect.top, false)
+    const x=e.clientX-rect.left, y=e.clientY-rect.top
+    const delta = -Math.min(200, Math.max(-200, dy))*.00165
+    if (reduced.matches || e.ctrlKey) return zoomAt(Math.exp(delta), x, y, false)
+    cancelAnimationFrame(frame)
+    wheel.push(camera.zoom, delta, limit, performance.now())
+    const run = (time: number) => {
+      camera = anchored(wheel.sample(time), x, y)
+      updateCamera()
+      if (wheel.active) frame = requestAnimationFrame(run)
+    }
+    frame = requestAnimationFrame(run)
   }, {passive:false})
   board.addEventListener('click', e => {
     if ((dragged && e.detail) || e.detail > 1) return

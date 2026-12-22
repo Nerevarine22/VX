@@ -9,6 +9,8 @@ import { props } from './props.ts'
 import type { Site } from './scenery.ts'
 import { paints } from './paint.ts'
 import { surfaces } from './surface.ts'
+import type { globe } from './globe.ts'
+import type { outer } from './outer.ts'
 import type { Size, View } from './camera.ts'
 
 // Project the whole patch, including the extra ring of coastal hexes and
@@ -45,15 +47,35 @@ function terrain(data:TerrainData,material:ShaderMaterial) {
   return new Mesh(geo,material)
 }
 
-export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingContext,invalidate:()=>void) {
+export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingContext,invalidate:()=>void,
+  atlas?:{sky:ReturnType<typeof globe>;outside:typeof outer}) {
   const renderer=new WebGLRenderer({canvas,context,alpha:false})
   const scene=new Scene(),camera=new OrthographicCamera(-1,1,1,-1,.1,180)
   scene.background=new Color(0x1a3c48)
   let objects:ReturnType<typeof props>|undefined
   const paint=paints(invalidate)
-  const floor=surfaces(paint)
+  const floor=surfaces(paint,!!atlas)
   scene.add(floor.sea)
+  const sky=atlas?.sky
+  const rim=atlas?.outside(scene,atlas.sky.maps,floor)
   const ambient=foreground(renderer,camera,scene,floor)
+  // Upload just one surface per idle period instead of stalling the first
+  // 3D frame with all the texture decodes, mipmaps and transfers at once.
+  const uploads=sky?[paint.earth.earth,paint.canopy.canopy,floor.detail,floor.sky,
+    floor.shelfMap,{value:sky.maps.elevation}]:[]
+  let warmup=0
+  function warm(){
+    warmup=0
+    if(canvas.dataset.layer!=='globe'||document.hidden||context.isContextLost())return
+    const i=uploads.findIndex(x=>x.value!==null)
+    if(i<0)return
+    renderer.initTexture(uploads.splice(i,1)[0].value!)
+    queueUpload()
+  }
+  function queueUpload(){
+    if(!warmup&&uploads.length&&sky?.ready)
+      warmup=window.requestIdleCallback?window.requestIdleCallback(warm):window.setTimeout(warm,70)
+  }
   const parts=new Map<number,ReturnType<typeof terrain>>()
   const grounds:Mesh[]=[]
   const strips=Array.from({length:rows/patchRows},(_,i)=>-i-1)
@@ -84,6 +106,7 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     if(used.size>limit&&oldest.length>4)trimTimer=window.setTimeout(()=>trim(limit),32)
   }
   const worker=new Worker(new URL('./land.worker.ts',import.meta.url),{type:'module'})
+  worker.postMessage(!!atlas)
   let wanted:number[]=[],loading=false
   const ray=new Raycaster()
   const cursor=new Vector2()
@@ -100,7 +123,7 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
       initialized=true
       if(pending)return
       objects?.dispose()
-      objects=props(scene,data.sites,ambient.time,paint,floor.sky)
+      objects=props(scene,sky?data.sites.concat(sky.sites):data.sites,ambient.time,paint,floor.sky)
       // Link the small animation programs while terrain is streaming.
       // Otherwise the first sight of a distant flock or school of fish can
       // force a synchronous WebGL program query mid-gesture.
@@ -121,6 +144,10 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
       chunk.material.depthWrite=false
     }else used.set(data.id,tick)
     scene.add(chunk)
+    // Start linking the terrain, keeps, sea and distant grid as soon as the
+    // first coarse strip arrives. This leaves the overview interactive while
+    // the driver compiles the programs, before the first flight to a castle.
+    if(sky&&data.id===-1)void renderer.compileAsync(scene,camera)
     loading=false
     wanted=wanted.filter(i=>i!==data.id)
     load()
@@ -129,8 +156,12 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     if(!loading || (data.id>=0&&!wanted.length) ||
       ((data.id>=0||overview)&&performance.now()-lastDraw>=33))invalidate()
   }
-  let prevW=0,prevH=0,viewport=1
-  function render(v:View,size:Size,elapsed:number,ratio:number,motion:{seconds:number;animate:boolean;profile:Profile;sizes:number[]}){
+  let prevW=0,prevH=0,viewport=1,veil=false
+  function animate(seconds:number){
+    ambient.animate(seconds)
+    if(veil)sky?.paint(renderer,camera,seconds)
+  }
+  function render(v:View,size:Size,elapsed:number,ratio:number,motion:{seconds:number;animate:boolean;profile:Profile;sizes:number[];chart?:{view:View;lift:number;mix:number}}){
     const {seconds,animate,profile,sizes}=motion
     const {w,h}=size
     const resized=w!==prevW||h!==prevH
@@ -148,6 +179,25 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
       canvas.style.scale=ratio<1?String(1/ratio):''
     }
     lastDraw=performance.now()
+    const chart=motion.chart
+    const mix=chart?.mix??1
+    const layer=mix===0?'globe':mix<1?'blend':'terrain'
+    if(canvas.dataset.layer!==layer)canvas.dataset.layer=layer
+    if(canvas.dataset.quality!==profile)canvas.dataset.quality=profile
+    if(sky&&chart&&mix===0){
+      grounds.length=0
+      if(wanted.length)wanted=[]
+      load()
+      queueUpload()
+      if(sky.ready)sky.draw(renderer,camera,chart.view,size,chart.lift,seconds,0,floor.grid.value)
+      const status=sky.ready?'ready':'loading'
+      if(canvas.dataset.ready!==status)canvas.dataset.ready=status
+      const live=animate&&sky.ready
+      if(canvas.dataset.motion!==String(live))canvas.dataset.motion=String(live)
+      return live
+    }
+    const outside=rim?.update(v,size)
+    veil=!!chart&&(mix<1||!!outside)
     const visible=patchVisibility(v,size)
     floor.seconds.value=elapsed
     floor.scale.value=v.scale
@@ -161,7 +211,6 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     grounds.length=0
     wanted=[]
     const detail=detailLimits(size,profile)
-    if(canvas.dataset.quality!==profile)canvas.dataset.quality=profile
     const cutoff=detail.terrain
     // Hysteresis prevents repeated swaps around the detail threshold.
     overview=v.scale<cutoff*(overview?1.08:.96)
@@ -198,9 +247,10 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     // Draw open water behind the depth-tested landscape. The temporary
     // overview strips don't write depth, so draw water first while loading.
     floor.sea.renderOrder=backdrop.size?-2:1
-    const live=animate && !incomplete && !overview && ratio===1 &&
-      (visibleMotion||!grounds.length||grounds.some(p=>p.geometry.boundingBox!.min.y===0))
+    const live=animate && mix===1 && !incomplete && !overview && ratio===1 &&
+      (veil||visibleMotion||!grounds.length||grounds.some(p=>p.geometry.boundingBox!.min.y===0))
     ambient.paint(objects?.moving,live,seconds)
+    if(veil&&sky&&chart)sky.draw(renderer,camera,chart.view,size,chart.lift,seconds,mix,floor.grid.value)
     const status=incomplete?'loading':'ready'
     if(canvas.dataset.lod!==(overview?'regional':'local'))canvas.dataset.lod=overview?'regional':'local'
     const keeps=v.scale<detail.castles?'distant':'full'
@@ -217,10 +267,16 @@ export function createScene(canvas:HTMLCanvasElement,context:WebGL2RenderingCont
     const mesh=hit.object as Mesh
     return worldCells[mesh.geometry.attributes.cell.getX(hit.face.a)]
   }
-  return {render,pick,floor,rebuild,ambient,dispose:()=>{
+  return {render,pick,floor,rebuild,ambient:{...ambient,animate},dispose:()=>{
     worker.terminate()
+    if(warmup){
+      if(window.cancelIdleCallback)window.cancelIdleCallback(warmup)
+      else clearTimeout(warmup)
+    }
     clearTimeout(trimTimer)
     for(const land of parts.values())discard(land)
+    rim?.dispose()
+    sky?.dispose()
     paint.dispose()
     floor.political.value.dispose()
     floor.detail.value.dispose()

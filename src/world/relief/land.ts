@@ -146,17 +146,34 @@ export function distanceToKeep(x:number,z:number){
   return Math.sqrt(d)
 }
 export const plinth=.235
+// Each landscape owns its own worker. The standalone board still has a
+// coastline. In the atlas its edge meets the neighboring provinces at grade.
+let mainland=false
+export function setMainland(enabled:boolean){mainland=enabled}
+// Only the inner terrain and its flat overlap can carry local scenery.
+// Past it the independently sampled outer heightfield takes over.
+export function supportsSite(x:number,z:number){
+  if(!mainland)return true
+  const r=Math.round((z-north)/rowStep),c=Math.round(x-1)
+  for(let j=r-3;j<=r+3;j++)for(let i=c-3;i<=c+3;i++){
+    if(i<0||i>=columns||!(gridIndex[j*columns+i]>=0))continue
+    if((x-i-1-(j&1)*.5)**2+(z-north-j*rowStep)**2<=2.65**2)return true
+  }
+  return false
+}
 export function height(x:number,z:number) {
   const d=distanceToKeep(x,z)
   if(d<.81)return plinth
   const bank=river(x,z),land=shore(x,z)
-  const wet=Math.min(bank,land)
-  if(wet<-.08 && d>1.62)return Math.max(-.68,wet*.83)
+  const join=mainland?smooth(.06,.63,land):1
+  if(join===0)return plinth
+  const wet=mainland?bank:Math.min(bank,land)
+  if(wet<-.08 && d>1.62)return mix(plinth,Math.max(-.68,wet*.83),join)
   const lawn=.255+.139*noise(x*.42,z*.42)+.043*noise(x*1.46,z*1.46)
   const h=lawn+range(x,z)*smooth(.16,.93,wet)*smooth(1.08,2.37,d)
   // Soft banks have a shallow sand shelf. Leave negative depths for shading.
   const shoreHeight=wet<0?wet*.83:mix(Math.min(h,.038+wet*.96),h,smooth(.05,.44,wet))
-  return mix(plinth,shoreHeight,smooth(.81,1.58,d))
+  return mix(plinth,shoreHeight,smooth(.81,1.58,d)*join)
 }
 export const ground=(x:number,z:number)=>Math.max(0,height(x,z))
 export function moisture(x:number,z:number) {

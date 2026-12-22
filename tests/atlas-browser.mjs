@@ -2,11 +2,14 @@ import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync } from 'node:fs'
 import { localWorld } from '../world-server/local.mjs'
-import { realms } from '../src/map.ts'
+import { realms, byId, PITCH } from '../src/map.ts'
+import { home } from '../src/world/relief/camera.ts'
 
 const env=await localWorld({port:8794,ui:4184})
 const browser=await chromium.launch({channel:existsSync(chromium.executablePath())?undefined:'chrome'})
 const errors=[]
+const settled=(page,layer='terrain')=>page.waitForSelector(
+  '#board:not([data-flying=true]) .relief canvas[data-layer='+layer+'][data-ready=ready]')
 mkdirSync('test-results',{recursive:true})
 const shot=async (page,name)=>{
   await page.waitForTimeout(360)
@@ -28,9 +31,41 @@ async function open(seat) {
   assert.equal(await page.locator('[data-action=defense], [data-action=raid-test], [data-action=confirm]').count(),0)
   assert.equal(await page.locator('.capital').count(),48)
   assert.equal(await page.locator('#board').getAttribute('data-renderer'),'three')
-  await page.waitForSelector('.relief canvas[data-ready="ready"]')
+  await settled(page,'globe')
+  await page.click('[data-camera=center]')
+  await settled(page)
   assert.match(await page.locator('.relief canvas').getAttribute('aria-label'),/5040 hexes/)
   return page
+}
+
+// The world now opens a globe, which cannot show every local keep at once.
+// Pan to the same distant castle on the actual terrain using the real drag input.
+async function distantCastle(page,touch) {
+  await page.click('[data-camera=center]')
+  await settled(page)
+  for(let i=0;i<(touch?2:4);i++){
+    await page.click('[data-camera=out]')
+    await page.waitForTimeout(260)
+  }
+  await settled(page)
+  if(!touch)await checkHover(page,7)
+  const {x,y,width:w,height:h}=await page.locator('#board').boundingBox()
+  const a=await page.locator('[data-castle=E6]').boundingBox()
+  const b=await page.locator('[data-castle=J6]').boundingBox()
+  const scale=(b.x+b.width/2-a.x-a.width/2)/5
+  const origin=home({w,h},touch)
+  const target=byId.AI27
+  const dx=(target.x/PITCH-origin.x)*scale
+  const dy=(target.y/PITCH-origin.z)*scale*Math.cos(origin.tilt)
+  const steps=Math.ceil(Math.max(Math.abs(dx)/w,Math.abs(dy)/h)*1.75)
+  for(let i=0;i<steps;i++){
+    await page.mouse.move(x+w/2+dx/(2*steps),y+h/2+dy/(2*steps))
+    await page.mouse.down()
+    await page.mouse.move(x+w/2-dx/(2*steps),y+h/2-dy/(2*steps),{steps:5})
+    await page.mouse.up()
+  }
+  await settled(page)
+  await page.click('[data-castle="AI27"]')
 }
 
 async function checkHover(page,id){
@@ -177,11 +212,10 @@ try {
     assert.equal(await page.locator('.claim.capture,.claim.risk').count(),0)
     await shot(page,name)
     await page.click('[data-camera=all]')
+    await settled(page,'globe')
     await shot(page,name+'-overview')
-    assert.equal(await page.getAttribute('.relief canvas','data-motion'),'false')
-    assert.equal(await page.getAttribute('.relief canvas','data-keeps'),'distant')
-    if(page===desktop)await checkHover(page,7)
-    await page.click('[data-castle="AI27"]')
+    assert.ok(await page.isVisible('#atlas-hud'))
+    await distantCastle(page,name==='phone')
     await page.waitForSelector('#castle-info')
     assert.ok((await page.innerText('#castle-info')).includes(realms.find(c=>c.home==='AI27').handle))
     await shot(page,name+'-castle')

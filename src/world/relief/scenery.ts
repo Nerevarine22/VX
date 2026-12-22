@@ -1,6 +1,6 @@
 import { roll } from '../atlas.ts'
 import { profileFor } from '../../map.ts'
-import { autumn, clamp, eastFork, ford, ground, height, locations, moisture, noise,
+import { supportsSite, autumn, clamp, eastFork, ford, ground, height, locations, moisture, noise,
   crowded, distanceToKeep, patches, patchWidth, patchRows, plinth, rowStep, seedLocations } from './land.ts'
 
 export type MovingProp = 'flag'|'rotor'|'gull'|'fish'|'stag'
@@ -270,5 +270,5 @@ export function scenery(){
       if(clear(x,z,.263*size))place('stone',x,z,size,bank?0xb4c6be:0xc2c6d2,y-.093*size,.247*size)
     }
   }
-  return {sites,paths}
+  return {sites:sites.filter(s=>s.kind==='gull'||supportsSite(s.x,s.z)),paths}
 }

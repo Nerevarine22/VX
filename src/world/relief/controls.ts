@@ -1,4 +1,4 @@
-import { gesture, shortest, type Contact, type Size, type View } from './camera.ts'
+import { gesture, shortest, transitionStart, type Contact, type Size, type View } from './camera.ts'
 import { icon, region } from '../../ui.ts'
 import { compassRose } from '../../board.ts'
 import { realms } from '../../map.ts'
@@ -6,7 +6,9 @@ import { realms } from '../../map.ts'
 type Controls={
   size:Size
   view:()=>View
+  current?:()=>View
   set:(next:View,animate?:number)=>void
+  wheel?:(point:Contact,delta:number)=>void
   home:()=>void
   all:()=>void
   grid:()=>void
@@ -28,7 +30,12 @@ export function controls(world:HTMLElement,ui:Controls,signal?:AbortSignal){
   }
   const center=()=>({x:size.w/2,y:size.h/2})
   const turn=(yaw:number,tilt=0)=>ui.set(gesture(ui.view(),size,center(),center(),1,yaw,tilt),235)
-  const zoom=(scale:number)=>ui.set(gesture(ui.view(),size,center(),center(),scale,0),195)
+  const regional=(v:View)=>v.atlas&&v.scale<transitionStart(size)
+  const zoom=(direction:1|-1)=>{
+    const view=ui.view()
+    const step=regional(view)?1.55:1.3
+    ui.set(gesture(view,size,center(),center(),step**direction,0),195)
+  }
   const north=region('#compass')
   north.removeAttribute('aria-hidden')
   north.innerHTML=`<button type="button" title="Face north" aria-label="Face north" data-camera="north">${compassRose()}</button>`
@@ -63,8 +70,8 @@ export function controls(world:HTMLElement,ui:Controls,signal?:AbortSignal){
     const el=(e.target as Element).closest('button')
     switch (el?.dataset.camera){
       case 'tools':options(!tools.classList.contains('more'));break
-      case 'in':zoom(1.3);break
-      case 'out':zoom(1/1.3);break
+      case 'in':zoom(1);break
+      case 'out':zoom(-1);break
       case 'grid':ui.grid();break
       case 'motion':ui.motion();break
       case 'left':turn(-Math.PI/4);break
@@ -76,6 +83,14 @@ export function controls(world:HTMLElement,ui:Controls,signal?:AbortSignal){
   window.addEventListener('keydown',e=>{
     if(board.closest('[hidden],[inert]') || e.ctrlKey||e.metaKey||e.altKey||e.repeat || (e.target as Element)?.closest('input,select,textarea'))return
     if(e.code==='KeyQ' || e.code==='KeyE')turn((e.code==='KeyQ'?-1:1)*Math.PI/4)
+    if(ui.view().atlas){
+      if(e.key==='+'||e.key==='=')zoom(1)
+      else if(e.key==='-')zoom(-1)
+      else if(e.key==='0')ui.all()
+      else if(e.key==='Home')ui.home()
+      else return
+      e.preventDefault()
+    }
   },{signal})
   const contacts=new Map<number,Contact>()
   let dragged=false,orbit=false,start:Contact,gestureStarted=false,terrainTap=false
@@ -89,6 +104,10 @@ export function controls(world:HTMLElement,ui:Controls,signal?:AbortSignal){
   world.addEventListener('pointerdown',e=>{
     if(contacts.size>=2 || e.button>2)return
     if(!contacts.size){
+      // Grab the ground beneath the pointer, even mid-flight. Subsequent
+      // pinch deltas still compose against the previous gesture target.
+      const current=ui.current?.()
+      if(current?.atlas&&current!==ui.view())ui.set({...current})
       origin=board.getBoundingClientRect()
       orbit=e.button!==0||e.shiftKey
       start=point(e)
@@ -124,30 +143,53 @@ export function controls(world:HTMLElement,ui:Controls,signal?:AbortSignal){
       ui.set(gesture(ui.view(),size,a,b,a.distance?b.distance/a.distance:1,shortest(b.angle-a.angle)))
     }
   })
+  function choose(p:Contact,target:Element){
+    const id=target.closest<HTMLElement>('[data-castle]')?.dataset.owner
+    ui.select(p,id===undefined?undefined:Number(id),target.closest<HTMLElement>('[data-plot]')?.dataset.plot)
+  }
   const release=(e:PointerEvent)=>{
     if(!contacts.delete(e.pointerId))return
-    if(!contacts.size){origin=undefined;board.classList.remove('dragging')}
+    if(e.type!=='pointerup')dragged=true
+    if(contacts.size)return
+    origin=undefined
+    board.classList.remove('dragging')
+    if(!dragged&&e.pointerType==='touch'&&ui.view().atlas&&e.target instanceof Element){
+      // A browser may suppress the next synthetic click immediately after
+      // a pan or pinch. Handle a clean tap once, at its real coordinates.
+      dragged=true
+      choose(start,e.target)
+    }
+  }
+  const cancel=()=>{
+    if(contacts.size)dragged=true
+    origin=undefined
+    contacts.clear()
+    board.classList.remove('dragging')
   }
   window.addEventListener('pointerup',release,{signal})
   window.addEventListener('pointercancel',release,{signal})
-  window.addEventListener('blur',()=>{origin=undefined;contacts.clear();board.classList.remove('dragging')},{signal})
-  window.addEventListener('resize',()=>{origin=undefined},{signal})
+  world.addEventListener('lostpointercapture',e=>{if(e.target===world)release(e)},{signal})
+  window.addEventListener('blur',cancel,{signal})
+  window.addEventListener('resize',cancel,{signal})
   world.addEventListener('pointerleave',()=>ui.inspect())
   world.addEventListener('wheel',e=>{
     e.preventDefault()
     const p=point(e)
     const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?size.h:1)
     const amount=Math.min(200,Math.max(-200,dy))
+    if(!amount)return
     ui.inspect()
-    ui.set(gesture(ui.view(),size,p,p,Math.exp(-amount*(e.ctrlKey?.008:.00165)),0),Math.abs(amount)>50?115:0)
+    const view=ui.view()
+    const gain=e.ctrlKey?.008:regional(view)?.0025:.00165
+    // A trackpad pinch (ctrl+wheel) already follows the fingers directly.
+    if(ui.wheel&&!e.ctrlKey)return ui.wheel(p,-amount*gain)
+    ui.set(gesture(view,size,p,p,Math.exp(-amount*gain),0),Math.abs(amount)>50?115:0)
   },{passive:false})
   world.addEventListener('click',e=>{
     if(dragged && gestureStarted && e.detail)return
     const raw=gestureStarted && terrainTap && e.detail
     gestureStarted=false
     if(raw)return ui.select(start)
-    const target=e.target as Element
-    const id=target.closest<HTMLElement>('[data-castle]')?.dataset.owner
-    ui.select(point(e),id===undefined?undefined:Number(id),target.closest<HTMLElement>('[data-plot]')?.dataset.plot)
+    choose(point(e),e.target as Element)
   })
 }
